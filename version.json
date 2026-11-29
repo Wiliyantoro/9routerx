@@ -1,12 +1,12 @@
 {
-  "latestVersion": "1.5.65",
+  "latestVersion": "1.5.66",
   "downloadUrl": "https://github.com/yanstd888/9routerx/releases/latest",
   "downloadUrls": {
-    "linux_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.65/9routerx-linux-amd64",
-    "linux_arm64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.65/9routerx-linux-arm64",
-    "darwin_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.65/9routerx-darwin-amd64",
-    "darwin_arm64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.65/9routerx-darwin-arm64",
-    "windows_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.65/9routerx-windows-amd64.exe"
+    "linux_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.66/9routerx-linux-amd64",
+    "linux_arm64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.66/9routerx-linux-arm64",
+    "darwin_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.66/9routerx-darwin-amd64",
+    "darwin_arm64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.66/9routerx-darwin-arm64",
+    "windows_amd64": "https://github.com/yanstd888/9routerx/releases/download/v1.5.66/9routerx-windows-amd64.exe"
   },
   "sha256s": {
     "darwin_amd64": "51bec1047fdaa0658fdb4ce6574dcca3f2d63d463f73c3df43be14528c3e3f5d",
@@ -15,7 +15,7 @@
     "linux_arm64": "17a1bf672b84d638804864558c5d6c29059311ad5502c5cc6d739e50c850b25e",
     "windows_amd64": "4bc735bf3f570cb68824212648ccb93b61aafe2c5b8a5688762173786289a73f"
   },
-  "releaseNotes": "\n\n- Release sections carry the `v` prefix (`## [v1.0.0]`), matching what the\n  release workflow's notes extraction and the dashboard changelog both expect;\n  the pending-fragment splice now lands under this Unreleased heading instead\n  of above the file title.\n",
-  "releaseUrl": "https://github.com/yanstd888/9routerx/releases/tag/v1.5.65",
+  "releaseNotes": "\n\n### Fixed\n- Dashboard login now enforces TOTP as a second factor, audit writes are hash-chained with an admin verification endpoint, and Gemini request-body dumps require an opt-in flag.\n- Guardrail JSON-schema policies can be saved and enforced from the dashboard; inbound violations name the offending field.\n- Provider counts are generated from code; duplicate Gemini ids, the duplicate Naga entry and the shadowed mimocode row are removed; dead chat lanes are hidden or removed.\n- Check All no longer disables cooldown models, reports which connection was probed, finalizes stuck statuses, and combo strategies now work on messages/responses lanes too.\n\n### Verification\n- All four release PRs passed CI 8/8, including the full e2e suite after two flaky selectors and a clock-sensitive chart test were fixed.\n",
+  "releaseUrl": "https://github.com/yanstd888/9routerx/releases/tag/v1.5.66",
   "publishedAt": "2026-11-28T06:49:54Z"
 }
