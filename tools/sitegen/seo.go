@@ -24,7 +24,7 @@ var pageDescriptions = map[string]string{
 	"mcp":               "Enable the built-in MCP server with ROUTERX_MCP_TOKEN and connect agents over stdio or HTTP.",
 	"migration":         "Move an existing 9Router installation to 9RouterX while preserving its compatible SQLite data.",
 	"dashboard":         "Manage provider connections, API keys, combos and request analytics from the embedded dashboard.",
-	"providers":         "Explore 155 providers and 248 free models across 36 providers, with authentication requirements explained.",
+	"providers":         "Explore 394 providers and 227 free models across 35 providers, with authentication requirements explained.",
 	"combos":            "Group models into routing combos with fallback, round-robin, sticky, capacity and fusion strategies.",
 	"security":          "Protect the local gateway with API key authentication, session controls and credential safeguards.",
 	"token-saver":       "Configure RTK compression and per-tool filters to reduce tool-output token consumption.",
@@ -162,7 +162,7 @@ func softwareSchema(version string) json.RawMessage {
 	data := map[string]any{
 		"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "9RouterX",
 		"applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows",
-		"description": "9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 155 providers, 248 free models, automatic fallback and 20-40% token savings.",
+		"description": "9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings.",
 		"url":         siteBaseURL, "downloadUrl": "https://github.com/yanstd888/9routerx/releases",
 		"author":  map[string]any{"@type": "Person", "name": "Muhammad Dian", "url": "https://yanstd888.github.io/"},
 		"offers":  map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
