@@ -22,7 +22,7 @@ const (
 	NousAgentKeyURL                    = "https://portal.nousresearch.com/api/oauth/agent-key"
 	NousOAuthClientID                  = "hermes-cli"
 	NousOAuthScope                     = "inference:invoke inference:mint_agent_key"
-	NousValidationModel                = "poolside/laguna-xs-2.1:free"
+	NousValidationModel                = "upstage/solar-mini4:free"
 	NousAttributionHostname            = "inference-api.nousresearch.com"
 	NousAttributionChatCompletionsPath = "/v1/chat/completions"
 )

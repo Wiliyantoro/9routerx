@@ -781,7 +781,7 @@ func TestHandleValidateProvider_CustomAnthropicNodeProbeModel(t *testing.T) {
 }
 
 func TestHandleValidateProvider_Nous(t *testing.T) {
-	t.Run("valid key probes with laguna-xs-2.1:free", func(t *testing.T) {
+	t.Run("valid key probes with upstage/solar-mini4:free", func(t *testing.T) {
 		calls := staticProbeStub(t, http.StatusOK)
 		rec, out := postValidate(t, `{"provider":"nous","apiKey":"portal-key"}`)
 		if rec.Code != http.StatusOK {
@@ -811,8 +811,8 @@ func TestHandleValidateProvider_Nous(t *testing.T) {
 		if err := json.Unmarshal([]byte(call.body), &reqBody); err != nil {
 			t.Fatalf("failed to unmarshal probe body: %v", err)
 		}
-		if reqBody.Model != "poolside/laguna-xs-2.1:free" {
-			t.Errorf("expected model poolside/laguna-xs-2.1:free, got %q", reqBody.Model)
+		if reqBody.Model != "upstage/solar-mini4:free" {
+			t.Errorf("expected model upstage/solar-mini4:free, got %q", reqBody.Model)
 		}
 		if reqBody.MaxTokens != 1 || reqBody.Stream != false {
 			t.Errorf("unexpected probe body parameters: %+v", reqBody)
