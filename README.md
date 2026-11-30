@@ -6,7 +6,7 @@
 
 **High-performance local AI gateway and OpenAI/Anthropic-compatible LLM router compiled into a single Go binary.**
 
-Cut tool-output token consumption by **20–40%**, automate multi-tier failover (**Subscription → Cheap → Free**), and route across **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN --> AI providers** and **248 free models** with zero Node.js runtime overhead.
+Cut tool-output token consumption by **20–40%**, automate multi-tier failover (**Subscription → Cheap → Free**), and route across **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> AI providers** and **248 free models** with zero Node.js runtime overhead.
 
 **9RouterX is the self-hosted 9Router & LiteLLM alternative** — one native Go binary you own: per-key financial governance, semantic cache, and 248 free models (24 keyless) running locally on port `20128`.
 
@@ -23,7 +23,7 @@ If 9RouterX helps your workflow, please give the repository a star — it helps 
 
 [Quick Start](#quick-start) • [Why 9RouterX?](#why-9routerx) • [Comparison](#9routerx-vs-9router-vs-omniroute) • [Key Features](#key-features) • [Supported Clients](#supported-ai-coding-clients) • [Free Providers](#free-ai-providers-and-keyless-models-catalog) • [Database Sharing](#sharing-a-database-with-9router) • [Screenshots](#screenshots) • [Setup Guide](#setup-guide-summary-and-wiki-documentation) • [Architecture Matrix](#architecture-comparison) • [FAQ](#frequently-asked-questions-faq) • [Docs](#docs) • [Wiki](https://yanstd888.github.io/9routerx/)
 
-**<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN -->** Built-in Providers · **<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN -->** OAuth-category Entries · **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN -->** Free-category Entries · **248** Cataloged Free Models (**24** Keyless) · **5** Build Targets · **1** Binary
+**<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN -->** Built-in Providers · **<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN -->** OAuth-category Entries · **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN -->** Free-category Entries · **248** Cataloged Free Models (**24** Keyless) · **5** Build Targets · **1** Binary
 
 </div>
 
@@ -31,7 +31,7 @@ If 9RouterX helps your workflow, please give the repository a star — it helps 
 
 > **What is 9RouterX?**
 >
-> **9RouterX** is an open-source, self-hosted LLM gateway written in Go with an embedded Svelte 5 + Vite + Tailwind 4 dashboard, listening on loopback port `20128` by default. It exposes Chat Completions, Anthropic Messages, Responses, embeddings, model catalogs, Ollama-compatible chat, MCP, and A2A routes. The registry contains **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN --> built-in provider entries** grouped as **<!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API-key**, **<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth**, **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free**, and **<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie** entries. These are catalog categories, not guaranteed authentication-flow counts: auth modes vary by provider. The static free catalog lists **248 models across 36 providers**, including **24 keyless models**; Antigravity still requires Google OAuth. See [Providers](https://yanstd888.github.io/9routerx/providers.html) for actual browser-login and credential support.
+> **9RouterX** is an open-source, self-hosted LLM gateway written in Go with an embedded Svelte 5 + Vite + Tailwind 4 dashboard, listening on loopback port `20128` by default. It exposes Chat Completions, Anthropic Messages, Responses, embeddings, model catalogs, Ollama-compatible chat, MCP, and A2A routes. The registry contains **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in provider entries** grouped as **<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API-key**, **<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth**, **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free**, and **<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie** entries. These are catalog categories, not guaranteed authentication-flow counts: auth modes vary by provider. The static free catalog lists **248 models across 36 providers**, including **24 keyless models**; Antigravity still requires Google OAuth. See [Providers](https://yanstd888.github.io/9routerx/providers.html) for actual browser-login and credential support.
 
 ## Why 9RouterX?
 
@@ -53,7 +53,7 @@ AI-assisted software engineering workflows suffer from fragmented monthly subscr
 | **GitHub Stars (Nov 14, 2026)** | 68 | 32,422 | 87,366 |
 | **Language / Runtime** | **Go, single native binary + Svelte 5 dashboard** | JavaScript / Node.js + Next.js | TypeScript / Node.js |
 | **Installation Footprint** | **One native binary (~48 MB linux-amd64), zero runtime dependencies** | `npm i -g 9router` (6 deps, requires Node.js runtime) | npm (~105 deps) / Docker / pnpm |
-| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN -->** (`<!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> cookie`) | 40+ | 375–380 (150+ free) |
+| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN -->** (`<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> cookie`) | 40+ | 375–380 (150+ free) |
 | **Cataloged Free Models** | **248 across 36 providers (24 keyless)** | 100+ | 1,400+ models (~1.62B free tokens/mo) |
 | **Embedded Dashboard** | **Svelte 5 + Vite + Tailwind 4, embedded in binary** | Next.js React web app | Desktop / PWA |
 | **Database Engine** | **Embedded SQLite, drop-in schema-compatible** | Same SQLite schema | SQLite |
@@ -108,7 +108,7 @@ The architectural difference manifests in day-to-day operations (*on paper throu
 └──────────────────┼────────────────────────┼────────────────────────┼────────────────┘
                    ▼                        ▼                        ▼
        [Tier 1: Subscription]      [Tier 2: Cheap API]     [Tier 3: Free / Keyless]
-        <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth-category Entries  <!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API-category Entries  248 Free Models across
+        <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth-category Entries  <!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API-category Entries  248 Free Models across
         <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> Web Cookie Providers      (DeepSeek, Groq...)     36 Providers (24 Keyless)
 ```
 
@@ -119,7 +119,7 @@ The architectural difference manifests in day-to-day operations (*on paper throu
 | **Routing & Fallback** | **Auto 3-Tier Fallback** (`Subscription → Cheap → Free`), **Combo Routing** (`fallback`, `round-robin`, `sticky`, `capacity`, `fusion`, `cache-optimized`, `auto`, `quota-weighted`, `reset-aware` via `internal/routing`, `internal/combos` & `internal/combopresets`), multi-account round-robin load balancing, active **Model Health** probing (`internal/modelhealth`), and 3-stage circuit-breaker resilience (`internal/resilience`). |
 | **Token Saver Suite** | **20–40% tool-output token savings** (`internal/tokensaver`, `internal/compression`), **RTK Compression**, **50+ ready-made per-tool output filters** (for `git diff`, `grep`, `docker logs`, `npm install`, `terraform plan`, and friends), **GCF/Tabular Headroom** (`internal/compression/gcf`, `internal/headroom`), **Context Squeezer** for long histories, **Output Style Directives** (`Caveman`, `Ponytail`, `ADHD`), **Anti-Slop Injector** (`internal/tokensaver/antislop`), and automated **Tool-Call Repair Fallback**. |
 | **Governance per Key** | **Daily Cost Ceiling + Hard Cutoff** (`internal/budget`, checked per request), per-key request rate limits, **IP Whitelist**, per-key custom system prompts, granular endpoint permissions, reusable **Plan Templates** (`internal/policy`, `internal/guardrails`, `internal/keikey`), SSRF dispatch protection, PII masking, encrypted credential storage (`internal/vault`, `internal/sessionvault`), and audit logs (`internal/securitylog`). |
-| **Providers & Auth** | **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN --> built-in entries**, grouped as <!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API-key, <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth, <!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free, and <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie. Categories are not auth-flow counts. Custom endpoints, custom headers, Kiro JSON import, cookie paste, and supported browser capture/import are available; persistent profiles and Xvfb apply only to the generic runner. See the [provider support matrix](https://yanstd888.github.io/9routerx/providers.html#browser-based-login). |
+| **Providers & Auth** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in entries**, grouped as <!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API-key, <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth, <!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free, and <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie. Categories are not auth-flow counts. Custom endpoints, custom headers, Kiro JSON import, cookie paste, and supported browser capture/import are available; persistent profiles and Xvfb apply only to the generic runner. See the [provider support matrix](https://yanstd888.github.io/9routerx/providers.html#browser-based-login). |
 | **Free Tier & Keyless** | **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free-tier providers** (<!-- GEN:PROVIDERCOUNT freeTier -->22<!-- /GEN --> `CategoryFreeTier` + <!-- GEN:PROVIDERCOUNT free -->10<!-- /GEN --> `CategoryFree`) and **248 free models cataloged across 36 providers**, including **24 cataloged keyless models** without a user-supplied upstream API key (`antigravity`, `opencode`, `blackbox`); Antigravity requires Google OAuth login once. Tracks daily, monthly, credit, one-time, and uncapped quota regimes automatically. |
 | **Cache & Performance** | **Semantic Cache** (`internal/semanticcache`) for vector-matched query deduplication, upstream **Prompt Cache** optimization (`internal/promptcache`), **Cache-Aware Sticky TTL** (reduces cached input costs by up to ~90%), and high-throughput **FastJSON** serialization (`internal/fastjson`). |
 | **Observability** | **Extended Logging + Payload Inspector**, custom usage analytics windows (`12h`, `14d`, custom date ranges), Tremor-inspired data visualizations (`bits-ui` + `layerchart`), distributed **Tracing** (`internal/tracing`, `internal/observ`), **Uptime** monitoring (`internal/uptime`), **Security Log**, multi-target **Webhooks + Notifications** (`internal/notifications`), and **Telegram Bot** alerts (`internal/telegram`). |
@@ -376,9 +376,9 @@ export GEMINI_API_KEY="sk-YOUR-KEY"
 
 ## Provider Categories Breakdown
 
-9RouterX groups **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN --> built-in entries** into four catalog categories. These are not four mutually exclusive authentication architectures; follow each provider's credential form:
+9RouterX groups **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in entries** into four catalog categories. These are not four mutually exclusive authentication architectures; follow each provider's credential form:
 
-1. **<!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API-key category entries:** Includes OpenAI, Anthropic, Gemini, DeepSeek, and other API services. Header requirements vary by upstream.
+1. **<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API-key category entries:** Includes OpenAI, Anthropic, Gemini, DeepSeek, and other API services. Header requirements vary by upstream.
 2. **<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth-category entries:** Includes browser, device-code, token-import, and API-key forms. For example, `muse` uses API-key auth despite its category; this is not a promise of <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> one-click flows.
 3. **<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free-category entries:** <!-- GEN:PROVIDERCOUNT freeTier -->22<!-- /GEN --> `CategoryFreeTier` and <!-- GEN:PROVIDERCOUNT free -->10<!-- /GEN --> `CategoryFree`. Free quota and eligibility belong to the upstream service and can change.
 4. **<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie entries:** `claude-web`, `deepseek-web`, `gemini-web`, `grok-web`, `muse-web` (Baidu Yiyan/ERNIE, not Meta Muse), and `perplexity-web`. Generic Grok/Perplexity/Yiyan capture uses persistent profiles; dedicated Gemini/DeepSeek/Claude login uses temporary profiles. Import/reset support is not universal. See [Providers](https://yanstd888.github.io/9routerx/providers.html#browser-based-login).
@@ -421,7 +421,7 @@ Factual capability matrix comparing **9RouterX**, upstream **9router-go**, and t
 | **Default Port** | **`20128`** | `20128` | `20128` |
 | **Database Compatibility** | **Drop-in `DATA_DIR/db/data.sqlite` sharing** | `DATA_DIR/db/data.sqlite` | `~/.9router/db/data.sqlite` |
 | **Embedded Dashboard** | **Svelte 5 + Vite + Tailwind 4 (`shadcn-svelte` + `layerchart`)** | Embedded Web UI | Next.js React Web App |
-| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->340<!-- /GEN --> Providers (`<!-- GEN:PROVIDERCOUNT apikey -->263<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> Free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> Cookie`)** | Core Provider Subset | Core JS Providers |
+| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> Providers (`<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> Free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> Cookie`)** | Core Provider Subset | Core JS Providers |
 | **Cataloged Free Models** | **248 Free Models across 36 Providers (24 Keyless)** | Static Subset | Manual Configuration |
 | **Token Saver Suite** | **20–40% RTK Compression, 50+ Tool Filters, GCF Headroom, Context Squeezer, Tool Repair** | Not Included | Not Included |
 | **Per-Key Governance** | **Daily Cost Cutoff, Request Limits, IP Whitelist, Plan Templates, PII Masking** | Basic Key Auth | Basic Key Auth |

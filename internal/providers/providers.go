@@ -196,7 +196,45 @@ var modelsListURL = map[string]string{
 	"sumopod": "https://ai.sumopod.com/v1/models",
 	// MartLLM publishes its catalogue on the standard OpenAI /v1/models shape
 	// without a key, so Check Latest Models works before a key is pasted.
-	"martllm": "https://api.martllm.com/v1/models",
+	"martllm":             "https://api.martllm.com/v1/models",
+	"cheapllm":            "https://cheapllm.shop/v1/models",
+	"powertokens":         "https://api.powertokens.ai/v1/models",
+	"radeon":              "https://developer.amd.com.cn/radeon/api/v1/models",
+	"pollinations-direct": "https://gen.pollinations.ai/v1/models",
+	"moondream":           "https://api.moondream.ai/v1/models",
+	"blockrun":            "https://api.blockrun.ai/v1/models",
+	"inferbase":           "https://api.inferbase.ai/v1/models",
+	"kenari":              "https://kenari.id/v1/models",
+	"kiosapi":             "https://api.kiosapi.id/v1/models",
+	"llmtr":               "https://llmtr.com/v1/models",
+	"lucidity":            "https://composite.lucidity.sh/v1/models",
+	"meldport":            "https://api.meldport.com/v1/models",
+	"novai":               "https://aiapi-pro.com/v1/models",
+	"silvr":               "https://api.silvrai.net/v1/models",
+	"waterfall":           "https://api.getwaterfall.org/v1/models",
+	"iteracompute":        "https://api.iteracompute.com/v1/models",
+	"dreamprompting":      "https://dreamprompting.com/api/v1/models",
+	"simplellm":           "https://api.simplellm.eu/v1/models",
+	"zro":                 "https://zro.moonmath.ai/v1/models",
+	"clod":                "https://api.clod.io/v1/models",
+	"aclide":              "https://aclide.com/v1/models",
+	"gizmo":               "https://api.gizmoplatforms.com/api/v1/models",
+	"nabh":                "https://api.nabh.cloud/v1/models",
+	"nutrient":            "https://api.nutrient.io/ai/v1/models",
+	"experiential":        "https://api.experientiallabs.ai/v1/models",
+	"septor":              "https://api.septorlabs.com/v1/models",
+	"apinex":              "https://api.apinex.bond/v1/models",
+	"blaze":               "https://api.blazeapi.org/paid/v1/models",
+	"plugsky":             "https://plugsky.com/v1/models",
+	"sail":                "https://api.sailresearch.com/v1/models",
+	"deeprelay":           "https://api.deeprelay.ai/v1/models",
+	"opendesign-go":       "https://amr-link.open-design.ai/v1/models",
+	"qwencloud":           "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/models",
+	"x5lab":               "https://api.x5lab.dev/v1/models",
+	"maxai":               "https://api.maxai.me/v1/models",
+	"chat-oripe":          "https://api.oriper.com/v1/models",
+	"meta-llama":          "https://api.llama.com/compat/v1/models",
+	"jamai":               "https://api.jamaibase.com/api/v1/models",
 	// AI/ML API lists every model it serves (chat, image, video, speech) in one
 	// catalogue; the dashboard keeps only the chat-completions rows
 	// (FilterAimlapiChatModels), since those are what the chat lane can route.
@@ -2716,6 +2754,106 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.daoxe.com/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+	},
+	"x5lab":         {BaseURL: "https://api.x5lab.dev/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"maxai":         {BaseURL: "https://api.maxai.me/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"chat-oripe":    {BaseURL: "https://api.oriper.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"meta-llama":    {BaseURL: "https://api.llama.com/compat/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"inner-ai":      {BaseURL: "https://chatapi.innerai.com/chat", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"twinmind":      {BaseURL: "https://api2.twinmind.com/api/v3", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"promptql":      {BaseURL: "https://data.prompt.ql.app/promptql/playground-v2-hge/v1/graphql", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"deepai":        {BaseURL: "https://api.deepai.org", AuthHeader: "api-key", AuthScheme: "raw"},
+	"deeprelay":     {BaseURL: "https://api.deeprelay.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"opendesign-go": {BaseURL: "https://amr-link.open-design.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"qwencloud":     {BaseURL: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer", PreserveCacheControl: true},
+	"rime":          {BaseURL: "https://coda.api.rime.ai/v1", AuthHeader: "Authorization", AuthScheme: "bearer", TTSURL: "https://coda.api.rime.ai/v1/tts", STTURL: "https://stt.api.rime.ai/ws"},
+	"speechflow":    {BaseURL: "https://api.speechflow.io/asr/file/v1", AuthHeader: "X-API-Key", AuthScheme: "raw", STTURL: "https://api.speechflow.io/asr/file/v1"},
+	"typecast":      {BaseURL: "https://api.typecast.ai/v1", AuthHeader: "X-API-KEY", AuthScheme: "raw", TTSURL: "https://api.typecast.ai/v1/text-to-speech"},
+	"freetts":       {BaseURL: "https://freetts.org/api/v1", AuthHeader: "x-api-key", AuthScheme: "raw", TTSURL: "https://freetts.org/api/v1/tts"},
+	"roboflow":      {BaseURL: "https://serverless.roboflow.com/clip", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"gizmo":         {BaseURL: "https://api.gizmoplatforms.com/api/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"nabh":          {BaseURL: "https://api.nabh.cloud/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"nutrient":      {BaseURL: "https://api.nutrient.io/ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"experiential":  {BaseURL: "https://api.experientiallabs.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"septor":        {BaseURL: "https://api.septorlabs.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"apinex":        {BaseURL: "https://api.apinex.bond/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"blaze":         {BaseURL: "https://api.blazeapi.org/paid/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"plugsky":       {BaseURL: "https://plugsky.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"serpsearch":    {BaseURL: "https://api.serpsearch.com/api/v1/search", AuthHeader: "Authorization", AuthScheme: "bearer", SearchURL: "https://api.serpsearch.com/api/v1/search", SearchMethod: "POST"},
+	"outcrawl":      {BaseURL: "https://api.outcrawl.ai/v1/search", AuthHeader: "Authorization", AuthScheme: "bearer", SearchURL: "https://api.outcrawl.ai/v1/search", SearchMethod: "POST"},
+	"varosity":      {BaseURL: "https://varosity.ai/api", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"apify":         {BaseURL: "https://api.apify.com", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"speechify":     {BaseURL: "https://api.speechify.ai/v1", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"sail":          {BaseURL: "https://api.sailresearch.com/v1/responses", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"jamai":         {BaseURL: "https://api.jamaibase.com/api/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"blockrun": {
+		BaseURL: "https://api.blockrun.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"inferbase": {
+		BaseURL: "https://api.inferbase.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"kenari": {
+		BaseURL: "https://kenari.id/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"kiosapi": {
+		BaseURL: "https://api.kiosapi.id/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"llmtr": {
+		BaseURL: "https://llmtr.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"lucidity": {
+		BaseURL: "https://composite.lucidity.sh/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"meldport": {
+		BaseURL: "https://api.meldport.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"novai": {
+		BaseURL: "https://aiapi-pro.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"silvr": {
+		BaseURL: "https://api.silvrai.net/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"waterfall": {
+		BaseURL: "https://api.getwaterfall.org/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"iteracompute": {
+		BaseURL: "https://api.iteracompute.com/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"dreamprompting": {
+		BaseURL: "https://dreamprompting.com/api/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"simplellm": {
+		BaseURL: "https://api.simplellm.eu/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"zro": {
+		BaseURL: "https://zro.moonmath.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"clod": {
+		BaseURL: "https://api.clod.io/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"aclide": {
+		BaseURL: "https://aclide.com/v1/responses", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	// Free-tier providers ported from FreeLLMAPI (batch 1). OpenAI-compatible
+	// chat lanes unless noted; puter uses a native /drivers/call protocol and
+	// stays hidden until a dedicated executor exists.
+	"cheapllm": {
+		BaseURL: "https://cheapllm.shop/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"powertokens": {
+		BaseURL: "https://api.powertokens.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"radeon": {
+		BaseURL: "https://developer.amd.com.cn/radeon/api/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"pollinations-direct": {
+		BaseURL: "https://gen.pollinations.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"moondream": {
+		BaseURL: "https://api.moondream.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer",
+	},
+	"puter": {
+		BaseURL: "https://api.puter.com/drivers/call", AuthHeader: "Authorization", AuthScheme: "bearer",
 	},
 	"bazaarlink": {
 		BaseURL:    "https://bazaarlink.ai/api/v1/chat/completions",
