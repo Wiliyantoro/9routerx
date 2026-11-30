@@ -12,7 +12,7 @@ not counts of guaranteed authentication flows; for example, `muse` is grouped
 under OAuth but uses API-key authentication. The grouped catalog also includes
 two custom endpoint templates, which are not built-in providers.
 
-The static catalog contains 248 free models across 36 providers, including 24
+The static catalog contains 227 free models across 35 providers, including 24
 keyless models. Antigravity requires one Google OAuth login; OpenCode offers
 zero-login access. Catalog inclusion does not guarantee current upstream
 availability or quota. Provider-specific credentials and dispatch paths remain
