@@ -194,6 +194,12 @@ tell "this endpoint is saturated" from "this caller is abusive".
 - `PPROF_ENABLED=true` — exposes `/debug/pprof/*` behind admin auth. Keep it off
   on untrusted networks.
 
+## Memory limit
+`9ROUTERX_GOMEMLIMIT` sets a soft Go heap limit when present, using Go byte-size
+syntax (`512MiB`, `1.5GiB`). Leave it unset to keep the runtime default; a bad
+value is logged and ignored at startup. This is optional: small hosts may set
+it to bound GC pressure, but the gateway behaves as before without it.
+
 ## Server timeouts
 
 The listener's read-header, idle, and max-header-byte limits are compiled in

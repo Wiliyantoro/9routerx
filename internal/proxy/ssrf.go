@@ -199,6 +199,113 @@ func ambientProxyAllowlist() *proxyAllowlist {
 // layer admitted because the operator opted in still has to get past this hook:
 // the WithAllowLoopback marker admits only loopback, everything else needs
 // ALLOW_PRIVATE_NETWORKING.
+// addrCacheEntry is one cached DNS answer. A successful answer is kept for
+// ttl; an error (including NXDOMAIN) is kept only for errTTL so a temporary
+// resolver outage cannot poison routing for minutes.
+type addrCacheEntry struct {
+	addr string
+	err  error
+	at   time.Time
+	ttl  time.Duration
+}
+
+// addrCache resolves a hostname to one preferred address and reuses it until
+// its TTL expires. The SSRF guard is not part of this cache: ControlContext
+// still checks the resolved address on every dial, so a cached answer never
+// bypasses the private-IP check.
+type addrCache struct {
+	mu      sync.Mutex
+	entries map[string]addrCacheEntry
+	ttl     time.Duration
+	errTTL  time.Duration
+	now     func() time.Time
+	resolve func(context.Context, string) (string, error)
+}
+
+const (
+	dnsCacheTTL      = 45 * time.Second
+	dnsErrorCacheTTL = 3 * time.Second
+)
+
+func (c *addrCache) get(ctx context.Context, host string) (string, error) {
+	now := c.now()
+	c.mu.Lock()
+	if e, ok := c.entries[host]; ok && now.Sub(e.at) < e.ttl {
+		c.mu.Unlock()
+		return e.addr, e.err
+	}
+	c.mu.Unlock()
+
+	addr, err := c.resolve(ctx, host)
+	ttl := c.ttl
+	if err != nil {
+		ttl = c.errTTL
+	}
+	c.mu.Lock()
+	if c.entries == nil {
+		c.entries = make(map[string]addrCacheEntry)
+	}
+	c.entries[host] = addrCacheEntry{addr: addr, err: err, at: now, ttl: ttl}
+	c.mu.Unlock()
+	return addr, err
+}
+
+func newAddrCache() *addrCache {
+	return &addrCache{
+		entries: make(map[string]addrCacheEntry),
+		ttl:     dnsCacheTTL,
+		errTTL:  dnsErrorCacheTTL,
+		now:     time.Now,
+		resolve: func(ctx context.Context, host string) (string, error) {
+			addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return "", err
+			}
+			for _, a := range addrs {
+				if ip := netguard.ParseIP(a.String()); ip != nil && !ip.IsLoopback() {
+					return a.String(), nil
+				}
+			}
+			if len(addrs) > 0 {
+				return addrs[0].String(), nil
+			}
+			return "", errors.New("dns: no addresses for " + host)
+		},
+	}
+}
+
+var sharedAddrCache = newAddrCache()
+
+// newSafeDialerForProxyWithCache installs a caching resolver in front of the
+// guarded dialer. Hostnames go through the cache first; the resulting address
+// is then passed to the guarded DialContext so ControlContext still sees and
+// judges the resolved IP. Literals skip the resolver entirely.
+// cachedDialer resolves hostnames through addrCache, then delegates to the
+// guarded net.Dialer so ControlContext still sees the resolved address.
+type cachedDialer struct {
+	base  *net.Dialer
+	cache *addrCache
+}
+
+func (d *cachedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return d.base.DialContext(ctx, network, address)
+	}
+	if netguard.ParseIP(host) != nil {
+		return d.base.DialContext(ctx, network, address)
+	}
+	resolved, err := d.cache.get(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	return d.base.DialContext(ctx, network, net.JoinHostPort(resolved, port))
+}
+
+func newSafeDialerForProxyWithCache(allow *proxyAllowlist, cache *addrCache) *cachedDialer {
+	return &cachedDialer{base: newSafeDialerForProxy(allow), cache: cache}
+}
+
 func newSafeDialerForProxy(allow *proxyAllowlist) *net.Dialer {
 	return &net.Dialer{
 		Timeout:   30 * time.Second,
@@ -253,10 +360,10 @@ func NewSafeTransportForProxy(proxyURL string) *http.Transport {
 	if proxyURL != "" {
 		if u, err := url.Parse(proxyURL); err == nil && u.Host != "" {
 			t.Proxy = http.ProxyURL(u)
-			t.DialContext = newSafeDialerForProxy(newProxyAllowlist(u.Host)).DialContext
+			t.DialContext = newSafeDialerForProxyWithCache(newProxyAllowlist(u.Host), sharedAddrCache).DialContext
 			return t
 		}
 	}
-	t.DialContext = newSafeDialerForProxy(ambientProxyAllowlist()).DialContext
+	t.DialContext = newSafeDialerForProxyWithCache(ambientProxyAllowlist(), sharedAddrCache).DialContext
 	return t
 }

@@ -259,6 +259,10 @@ docker run -d \
 
 * **Caveat:** Do not run both 9Router and 9RouterX against the same SQLite file simultaneously. Stop the old process first (or run `9routerx service take-over` / back up `data.sqlite` before switching) so only one binary holds the SQLite write lock.
 
+### Optional runtime environment
+| Variable | Effect |
+| :--- | :--- |
+| `9ROUTERX_GOMEMLIMIT` | Optional soft Go heap limit in byte syntax (`512MiB`, `1.5GiB`). Unset keeps the Go default. Invalid values are logged and ignored at startup. |
 ## Screenshots
 
 Every screen ships in dark and light themes, at desktop and mobile widths. The

@@ -36,6 +36,11 @@ func binaryName() string {
 }
 
 func main() {
+	// Only set a soft memory limit when the operator opted in; the Go default
+	// stays in place otherwise so existing installations keep their behaviour.
+	if err := app.ApplyMemoryLimit(os.Getenv("9ROUTERX_GOMEMLIMIT")); err != nil {
+		log.Printf("invalid 9ROUTERX_GOMEMLIMIT: %v", err)
+	}
 	self := binaryName()
 	app := &cli.App{
 		Name:  self,

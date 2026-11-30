@@ -44,6 +44,31 @@ func ResolveDefaultStallTimeout() time.Duration {
 	return DefaultStallTimeout
 }
 
+// FreeTierStallBudget is the tighter idle budget for free-tier providers.
+// Free capacity is shared and rate-limited; holding a stalled upstream slot
+// for six minutes starves the retry chain for no useful result.
+const FreeTierStallBudget = 120 * time.Second
+
+// ResolveStallTimeoutForRegime returns the idle budget for a provider. An
+// explicit per-provider value wins; otherwise a free-tier provider gets the
+// tighter budget and everyone else keeps the global default (which itself
+// honours the STREAM_STALL_TIMEOUT_MS env override). When the env override is
+// set it wins over the regime default so an operator's explicit choice is
+// never silently ignored.
+func ResolveStallTimeoutForRegime(regime string, providerTimeoutMs int64) time.Duration {
+	if providerTimeoutMs > 0 {
+		return time.Duration(providerTimeoutMs) * time.Millisecond
+	}
+	global := ResolveDefaultStallTimeout()
+	if global != DefaultStallTimeout {
+		return global
+	}
+	if regime == "free" || regime == "freetier" || regime == "free-tier" {
+		return FreeTierStallBudget
+	}
+	return DefaultStallTimeout
+}
+
 // ErrStreamStall reports that the stall watchdog fired, so a pending Read
 // fails with this instead of the bare "file already closed" the Close would
 // otherwise produce. Callers that must tell a timeout apart from a lost
