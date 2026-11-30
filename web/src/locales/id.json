@@ -1454,5 +1454,10 @@
   "Save changes": "Simpan perubahan",
   "Delete webhook target": "Hapus target webhook",
   "Stop sending notifications to this destination? The target is removed immediately.": "Berhenti mengirim notifikasi ke tujuan ini? Target langsung dihapus.",
-  "No webhook targets yet — add one below to start receiving notifications.": "Belum ada target webhook — tambahkan satu di bawah untuk mulai menerima notifikasi."
+  "No webhook targets yet — add one below to start receiving notifications.": "Belum ada target webhook — tambahkan satu di bawah untuk mulai menerima notifikasi.",
+  "daily reset": "reset harian",
+  "monthly reset": "reset bulanan",
+  "one-off credit": "kredit sekali pakai",
+  "no key": "tanpa kunci",
+  "Free tiers by reset regime": "Tier gratis berdasarkan rezim reset"
 }

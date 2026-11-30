@@ -2824,5 +2824,10 @@
   "— up to 2 KB. Any other key is refused, so a typo cannot silently drop the key out of the resale report.": "——最多 2 KB。任何其他 key 都会被拒绝，因此拼写错误不会让该 key 悄悄从转售报告中消失。",
   "→ OpenAI": "→ OpenAI",
   "→ Target": "→ 目标",
-  "→ localhost": "→ localhost"
+  "→ localhost": "→ localhost",
+  "daily reset": "每日重置",
+  "monthly reset": "每月重置",
+  "one-off credit": "一次性额度",
+  "no key": "无需密钥",
+  "Free tiers by reset regime": "按重置机制分组的免费额度"
 }
