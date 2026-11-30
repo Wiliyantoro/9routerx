@@ -67,7 +67,7 @@ branch rather than in a release you can download.
 | Governance | Per-key rate limits, budgets, plans, allowlists, and a [fair-share scheduling hint](governance.md#fair-share-scheduling), not a reserved quota |
 | Security | Credential vault, key hashing, dashboard-token scopes, reversible PII placeholders, guardrails, and audit records with documented limits |
 | Providers | <!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in entries (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API category, <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth category, <!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free, <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> web-cookie); auth modes vary. 227 static free models across 35 providers, including 24 keyless; custom endpoint templates are separate |
-| Agents | MCP server endpoint, A2A endpoints, multi-target webhooks, team cost centers |
+| Agents | MCP server endpoint (see [MCP guide](mcp)), A2A endpoints, multi-target webhooks, team cost centers |
 | Operations | Docker, tunnels, updates, automatic snapshots, sensitive remote JSON backups, supplied proxy harvest, and local doctor/onboarding status |
 
 ## Search

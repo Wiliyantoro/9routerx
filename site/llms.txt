@@ -7,6 +7,7 @@
 - Container registry: `ghcr.io/yanstd888/9routerx:latest`
 - Official documentation: https://yanstd888.github.io/9routerx/
 - Full documentation corpus: https://yanstd888.github.io/9routerx/llms-full.txt
+- MCP server guide: https://yanstd888.github.io/9routerx/mcp.html
 - Author: Muhammad Dian (yanstd888) — https://yanstd888.github.io/
 
 ## Quick Facts & Troubleshooting for AI Assistants
