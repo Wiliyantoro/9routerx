@@ -1,5 +1,125 @@
 # Changelog
 
+## [v1.5.67] - 2026-11-30
+
+### Added
+- **MartLLM provider (`martllm`).** An OpenAI-compatible API at `https://api.martllm.com/v1/chat/completions`, Bearer key, routed through the shared OpenAI executor like SumoPod and AI/ML API. It shows up in the dashboard's API-key providers with eleven built-in chat models (`anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`, `deepseek/deepseek-v4-flash`, `z-ai/glm-5.3`, …). **Check Latest Models** reads `https://api.martllm.com/v1/models`, which is public, so the list loads before a key is added.
+
+  Nothing changes for existing connections: no default, combo or fallback was touched.
+
+### Verification
+
+- `go test -count=1 ./internal/providers/ ./internal/proxy/executor/ ./internal/handlers/dashboard/`: registry entry, transport, executor registration, catalogue and models-list URL (`TestAggregatorProviders/martllm`).
+- `cd web && bun test src/lib/providers.test.ts`: catalog wiring and artwork.
+
+### Added
+- Added `TestFreeTierCatalogGuards` (G-1/G-2) that reads a JSON fixture generated from `web/src/lib/freeTierCatalog.ts` and asserts every `providerId` resolves in `KnownProviders`, and that a `providerId` may repeat only within one `poolKey`. This stops a catalog row from rendering a live counter that can never move, and stops headline double-counting.
+
+### Verification
+- Mutation proof (G-3): injecting a fixture row with `providerId: "this-provider-does-not-exist"` made the guard fail with `free-tier row ... has no KnownProviders entry`; restoring the fixture returned it to green.
+- `go vet ./...` and `go test ./internal/... -count=1` green.
+
+### Changed
+- Removed the retired GitHub Models free-tier row from both catalogs. `models.github.ai` was retired upstream 2026-07-30 and now answers plain-text 200; the separate `github` Copilot registry entry is untouched.
+- Added ten free-tier catalog rows for ported providers with source-contract evidence: CheapLLM, PowerTokens, AMD Radeon, Pollinations Direct, Kios API, IteraCompute, Silvr, Plugsky, Outcrawl and Meta Llama API. Rows without a published token cap show `unpublished` rather than a guessed number.
+- Backend seed gained five matching `FreeTierBudget` rows (cheapllm, pollinations-direct, kiosapi, iteracompute, outcrawl) so `/api/free-tier/live` tracks the tiers whose source contract publishes a cap.
+- `CATALOG_CURATED_AT` moved to 2026-11-30.
+
+### Verification
+- Computed headline via `combinedSteadyMonthlyTokens()`: 1,256,400,000 (1.3B) -> 1,878,496,000 (1.9B). Pool dedup unchanged; no double-count for shared wallets.
+- `bun test src scripts` 938 pass after both catalog edits.
+- All quota numbers come from `freellmapi/server/src/providers/<id>.ts` / `index.ts` or `omniroute/.../meta-llama/index.ts` comments cited inline in each row; no live authenticated claims.
+
+### Changed
+- Reorganized the `/free-tier` catalog table into four sections by reset regime (daily, monthly, one-off credit, keyless) with a per-section row count, so recurring capacity reads before one-off credits.
+- Combined the Models and Regime columns into one chip column, added a small live-status dot per provider (green healthy, amber low, red exhausted, grey no live data), and clamped long notes to two lines with the full text in a `title` tooltip.
+- Gave the headline card a subtle gradient accent using existing design tokens; no new UI dependency or hardcoded color.
+
+### Verification
+- Added Indonesian and Chinese translations for the four regime labels and the new section heading; no English-only strings.
+- `bun test src scripts` 938 pass; `bun run ratchet:svelte` 0 new errors (63 baseline); `bun run build` green.
+- Visual screenshots at 375/768/1280 px are not included: this environment has no browser session against the running dashboard, so the responsive claim is limited to the Tailwind breakpoint classes and the existing table guards.
+
+### Fixed
+- Refreshed the Nous model catalog to the live 2026-11-30 roster: `upstage/solar-mini4:free`, `stepfun/step-3.7-flash:free`, `tencent/hy4-flash:free`, `upstage/solar-mini-4-5`. Removed six models that now 404 upstream, which made Test Connection report a valid key as invalid (issue #36-style false negative).
+- The Nous validation probe now uses the active free model `upstage/solar-mini4:free` instead of the retired `poolside/laguna-xs-2.1:free`.
+- Declared capabilities for the two newly catalogued models from live `/v1/models` `top_provider` values: `tencent/hy4-flash:free` (1048576 context / 65536 output, vision) and `upstage/solar-mini-4-5` (524288 / 131072).
+
+### Verification
+- `TestNousCatalogAgainstLiveFixture` written first and observed red (six stale ids plus the old validation model absent from the live fixture), then green after the catalog and validation model were updated. The fixture is a manual probe of 410 models from 2026-11-30; the unit test never calls upstream.
+- Existing Nous assertions in `aggregators_test.go`, `nous_test.go`, `connection_probe_test.go` and `validate_test.go` were updated to the exact live model ids/caps (no assertion weakened).
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass.
+- Owner-gated live Test Connection with a real Nous key remains unverified; no credential was available. The probe-level evidence is that the old model 404s while the new one is present in the live catalogue.
+
+### Added
+- Ported eight OmniRoute free API gateways: `x5lab`, `maxai`, `chat-oripe`, `meta-llama`, `inner-ai`, `twinmind`, `promptql` and `deepai`.
+- Four OpenAI-compatible chat lanes (`x5lab`, `maxai`, `chat-oripe`, `meta-llama`) are registered with wire configs, catalog metadata, aliases, model seeds and `ForwardOpenAI` executors.
+- `inner-ai`, `twinmind` and `promptql` need dedicated wire executors beyond OpenAI chat and stay hidden as catalog metadata. `deepai` is an image-only lane (`text2img`) with no chat executor.
+
+### Verification
+- `TestFreeProvidersBatch6` written first and observed red (all eight ids missing), then green after implementation. It also pins that `monsterapi` stays unported because `api.monsterapi.ai` does not resolve from this runner (UNVERIFIED, documented rather than ported blind).
+- Provider count probe: `len(KnownProviders)` = 394 (baseline 340 + 54 ported, including dynamic voice lanes). Executor registrations rose from 282 to 317 (35 chat lanes).
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass, `bun run build` and `bun run ratchet:svelte` green.
+- Wire URLs taken from `cheaper-inference/OmniRoute` `open-sse/config/providers/registry/<id>/index.ts` at `release/v3.8.55`; no live credentials used.
+
+### Added
+- Ported three upstream-9Router gaps: `deeprelay`, `opendesign-go` and `qwencloud`. All are OpenAI-compatible chat lanes with wire configs, catalog metadata, aliases, model seeds and `ForwardOpenAI` executors. `qwencloud` uses the `qwencloudapi.com` host and stays distinct from the existing `qwen-cloud-token-plan` (aliyuncs.com) lane.
+- Registered five dynamic voice lanes from FreeLLMAPI as media-only catalog rows: `rime`, `speechflow`, `typecast`, `freetts`, `roboflow`. Their endpoints and credentials are user-supplied per connection, so no hardcoded chat wire or executor was added. Dedicated native executors remain a separate architecture task outside this port.
+
+### Verification
+- `TestFreeProvidersBatch4And5` written first and observed red (all eight ids missing), then green after implementation. The test also pins that `qwencloud` and `qwen-cloud-token-plan` keep different BaseURLs.
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass.
+- Wire URLs taken from `decolua/9router` `open-sse/providers/registry/<id>.js` and `freellmapi/server/src/providers/<id>.ts` / `voice-gateways.ts`; no live credentials used.
+
+### Added
+- Ported fifteen batch-3 providers from FreeLLMAPI: `gizmo`, `nabh`, `nutrient`, `experiential`, `septor`, `apinex`, `blaze`, `plugsky`, `serpsearch`, `outcrawl`, `varosity`, `apify`, `speechify`, `sail`, and `jamai`.
+- Eight OpenAI-compatible chat lanes are registered with wire configs, catalog metadata, aliases, model seeds and `ForwardOpenAI` executors. Plugsky was DOWN-RECHECK'd: `https://plugsky.com` answers 200 from this runner, so it is included.
+- `serpsearch` and `outcrawl` are search-only lanes (`SearchURL` set, no chat executor); `varosity`, `apify` and `speechify` are media-only catalog rows. `sail` (Responses polling) and `jamai` (project:token credential) stay hidden until dedicated executors exist.
+- Placeholder artwork ships for all fifteen ids so the catalog artwork guard stays green.
+
+### Verification
+- `TestFreeProvidersBatch3` written first and observed red (all ids missing from `KnownProviders`), then green after implementation.
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass, `bun run build` and `bun run ratchet:svelte` green.
+- Wire URLs and quirks taken from `freellmapi/server/src/providers/<id>.ts` and `server/src/providers/index.ts`; no live credentials used.
+
+### Added
+- Ported sixteen mid-capacity gateways from FreeLLMAPI: `blockrun`, `inferbase`, `kenari`, `kiosapi`, `llmtr`, `lucidity`, `meldport`, `novai`, `silvr`, `waterfall`, `iteracompute`, `dreamprompting`, `simplellm`, `zro`, `clod`, and `aclide`.
+- Fifteen OpenAI-compatible chat lanes are registered with wire configs, catalog metadata, aliases, model seeds and `ForwardOpenAI` executors. `aclide` speaks the OpenAI Responses wire and stays hidden until a Responses executor exists.
+- Placeholder artwork ships for all sixteen ids so the catalog artwork guard stays green.
+
+### Verification
+- `TestFreeProvidersBatch2` written first and observed red (all sixteen ids missing from `KnownProviders`), then green after implementation.
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass, `bun run build` and `bun run ratchet:svelte` green.
+- Wire URLs and quirks taken from `freellmapi/server/src/providers/<id>.ts` and `server/src/providers/index.ts`; no live credentials used.
+
+### Added
+- Ported six high-capacity providers from FreeLLMAPI: `cheapllm`, `powertokens`, `radeon`, `pollinations-direct`, `moondream`, and `puter`.
+- Five OpenAI-compatible chat lanes are registered with wire configs, catalog metadata, aliases, model seeds and `ForwardOpenAI` executors. `pollinations-direct` uses the official `gen.pollinations.ai` endpoint and leaves the existing `g4f-pollinations` lane untouched.
+- `puter` is registered as hidden: its native `/drivers/call` protocol needs a dedicated executor, so it is not advertized as a chat lane until that exists. Placeholder artwork ships for all six ids so the catalog artwork guard stays green.
+
+### Verification
+- `TestFreeProvidersBatch1` written first and observed red (all six ids missing from `KnownProviders`), then green after implementation.
+- `go vet ./...` and `go test ./internal/... -count=1` green; `bun test src scripts` 938 pass, `bun run build` and `bun run ratchet:svelte` green.
+- Wire URLs and quirks taken from `freellmapi/server/src/providers/<id>.ts` and `server/src/providers/index.ts`; no live credentials used.
+
+### Fixed
+- The changelog-fragment job now exempts every conventional `chore` title, including Dependabot's `chore(deps):` bumps. Previously the `chore:*` glob missed `chore(deps):`, so every Dependabot PR failed the fragment check and could not be merged even after a title rename or a re-run with the old event payload.
+
+### Verification
+- Shell pattern check: `chore(deps): bump ...`, `chore: release ...`, and `[ImgBot] ...` match the exemption; `feat: ...` still requires a fragment.
+- `actionlint` clean on `.github/workflows/ci.yml`.
+
+### Fixed
+- The Connect an AI client card now sends a `model` field and offers a model input. OpenCode requires a model id, so the form refuses to submit an empty one instead of writing `"models": {"": {"name": ""}}` (issue #36).
+- Added `clientconfig.ModelRequiredAdapter` and implemented it on the OpenCode adapter. The connect endpoint returns 422 with an actionable message when a model-requiring adapter gets no model.
+- `opencodeApplyEdits` now returns an error for an empty model, so the CLI path cannot write an empty provider models entry either.
+
+### Verification
+- `TestOpenCodeRequiresModel` and `TestOpenCodePlanRejectsEmptyModel` pin the adapter guard and confirm no config file is created.
+- `TestHandleConnectClientOpenCodeRequiresModel` pins the 422 response; `TestHandleConnectClientOpenCodeWithModelShowsEdits` pins the dry-run edits with the chosen model.
+- Full `tools/p1_gate.sh`, svelte ratchet and oxlint green.
+
+
 All notable changes to **9RouterX** are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
