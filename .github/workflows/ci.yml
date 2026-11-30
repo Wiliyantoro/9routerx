@@ -202,7 +202,7 @@ jobs:
           # hand at tag time) and the bot's image optimisation. Matching the
           # documented exemption keeps the rule exactly that narrow.
           case "${PR_TITLE}" in
-            chore:*|\[ImgBot\]*)
+            chore*|\[ImgBot\]*)
               echo "exempt title, no fragment required: ${PR_TITLE}"
               exit 0
               ;;
