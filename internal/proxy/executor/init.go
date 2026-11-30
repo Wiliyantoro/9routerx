@@ -328,6 +328,7 @@ func RegisterAll() {
 	Register("daoxe", func() Executor { return ForwardOpenAI })
 	Register("nan", func() Executor { return ForwardOpenAI })
 	Register("openadapter", func() Executor { return ForwardOpenAI })
+	Register("freepi", func() Executor { return ForwardFreepi })
 	Register("cheapllm", func() Executor { return ForwardOpenAI })
 	Register("powertokens", func() Executor { return ForwardOpenAI })
 	Register("radeon", func() Executor { return ForwardOpenAI })

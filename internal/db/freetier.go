@@ -54,6 +54,7 @@ var freeTierCatalogSeed = []FreeTierBudget{
 	{Provider: "kiosapi", MonthlyQuota: 6_000_000, ResetDay: 1},             // 50 shared free req/day
 	{Provider: "iteracompute", MonthlyQuota: 30_000_000, ResetDay: 1},       // 30M tokens/month
 	{Provider: "outcrawl", MonthlyQuota: 4_000_000, ResetDay: 1},            // 1,000 credits/month at 4K tokens/request
+	{Provider: "freepi", MonthlyQuota: 0, ResetDay: 0},                      // ad-supported credits; no published monthly cap
 }
 
 // SeedFreeTierCatalogBudgets creates the catalog rows the tracking needs,

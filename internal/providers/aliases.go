@@ -194,6 +194,8 @@ var ProviderAliasMap = map[string]string{
 	"twm":            "twinmind",
 	"pql":            "promptql",
 	"dx":             "daoxe",
+	"fp":             "freepi",
+	"free-pi":        "freepi",
 	"oad":            "openadapter",
 	"bm":             "bluesminds",
 	"cbcn":           "codebuddy-cn",

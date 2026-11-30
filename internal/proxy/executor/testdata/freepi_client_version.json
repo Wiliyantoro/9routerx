@@ -1,0 +1,294 @@
+{
+  "min": "0.6.28",
+  "latest": "0.6.28",
+  "min_desktop_version": "0.0.0",
+  "latest_desktop_version": "0.3.6",
+  "min_web_version": "0.0.0",
+  "latest_web_version": "0.0.0",
+  "min_dsh_plugin_version": "0.0.0",
+  "latest_dsh_plugin_version": "0.1.0-beta.3",
+  "model": "DeepSeek V4 Flash",
+  "default_model": "particle",
+  "models": [
+    {
+      "id": "particle",
+      "name": "Particle-1 \u00b7 \ud83d\udd25 Free Unlimited: limited time",
+      "display_name": "Particle-1",
+      "free": true,
+      "access": "free_unlimited",
+      "usage_x": null,
+      "note": null
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash \u00b7 \ud83d\udd25 Free Unlimited: limited time",
+      "display_name": "DeepSeek V4.1 Flash",
+      "free": true,
+      "access": "free_unlimited",
+      "usage_x": null,
+      "note": null,
+      "stats_id": "deepseek/deepseek-v4.1-flash-1017"
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM 5.3 Flash \u00b7 \ud83d\udd25 Free Unlimited: limited time",
+      "display_name": "GLM 5.3 Flash",
+      "free": true,
+      "access": "free_unlimited",
+      "usage_x": null,
+      "note": null,
+      "stats_id": "z-ai/glm-5.3-flash"
+    },
+    {
+      "id": "abliterated-large-flash",
+      "name": "Abliterated Large Flash \u00b7 ~20x usage",
+      "display_name": "Abliterated Large Flash",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "20",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "abliterated-large-v2",
+      "name": "Abliterated Large V2 \u00b7 ~60x usage",
+      "display_name": "Abliterated Large V2",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "60",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017-ultrafast",
+      "name": "DeepSeek V4.1 Flash 600tps \u00b7 ~1.6x usage",
+      "display_name": "DeepSeek V4.1 Flash 600tps",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "1.6",
+      "note": null
+    },
+    {
+      "id": "deepseek-v4.1-flash-abliterated",
+      "name": "DeepSeek V4.1 Flash Abliterated \u00b7 ~20x usage",
+      "display_name": "DeepSeek V4.1 Flash Abliterated",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "20",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek V4 Pro \u00b7 ~5.9x usage",
+      "display_name": "DeepSeek V4 Pro",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "5.9",
+      "note": null,
+      "stats_id": "deepseek/deepseek-v4-pro"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon \u00b7 ~19x usage",
+      "display_name": "Gemini 4 Carbon",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "19",
+      "note": null,
+      "stats_id": "google/gemini-4-carbon"
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "name": "Gemini 4 Hydrogen \u00b7 ~14x usage",
+      "display_name": "Gemini 4 Hydrogen",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "14",
+      "note": null,
+      "stats_id": "google/gemini-4-hydrogen"
+    },
+    {
+      "id": "gemini-4-neon",
+      "name": "Gemini 4 Neon \u00b7 ~29x usage",
+      "display_name": "Gemini 4 Neon",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "29",
+      "note": null,
+      "stats_id": "google/gemini-4-neon"
+    },
+    {
+      "id": "gemma-4-uncensored",
+      "name": "Gemma 4 Uncensored \u00b7 ~20x usage",
+      "display_name": "Gemma 4 Uncensored",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "20",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "glm-4.7-flash-heretic",
+      "name": "GLM 4.7 Flash Heretic \u00b7 ~20x usage",
+      "display_name": "GLM 4.7 Flash Heretic",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "20",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra \u00b7 ~51x usage",
+      "display_name": "GPT-6.2 Astra",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "51",
+      "note": null,
+      "stats_id": "openai/gpt-6.2-astra"
+    },
+    {
+      "id": "gpt-oss-20b",
+      "name": "GPT-OSS 20B \u00b7 ~0.3x usage",
+      "display_name": "GPT-OSS 20B",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.3",
+      "note": null,
+      "stats_id": "openai/gpt-oss-20b"
+    },
+    {
+      "id": "hy4-flash",
+      "name": "Hy4 Flash \u00b7 ~0.2x usage",
+      "display_name": "Hy4 Flash",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.2",
+      "note": null,
+      "stats_id": "tencent/hy4-flash"
+    },
+    {
+      "id": "inkling-2-mini",
+      "name": "Inkling 2 Mini \u00b7 ~0.7x usage",
+      "display_name": "Inkling 2 Mini",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "0.7",
+      "note": null,
+      "stats_id": "thinkingmachines/inkling-2-mini"
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro \u00b7 premium credits \u00b7 ~22x usage",
+      "display_name": "Kimi K3.1 Pro",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "22",
+      "note": "premium credits",
+      "stats_id": "moonshotai/kimi-k3.1-pro"
+    },
+    {
+      "id": "ling-3.0-flash",
+      "name": "Ling 3.0 Flash \u00b7 ~0.2x usage",
+      "display_name": "Ling 3.0 Flash",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.2",
+      "note": null,
+      "stats_id": "inclusionai/ling-3.0-flash"
+    },
+    {
+      "id": "ling-3.1-flash",
+      "name": "Ling 3.1 Flash \u00b7 ~0.4x usage",
+      "display_name": "Ling 3.1 Flash",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.4",
+      "note": null,
+      "stats_id": "inclusionai/ling-3.1-flash"
+    },
+    {
+      "id": "mimo-v2.6-flash",
+      "name": "MiMo V2.6 Flash (Xiaomi) \u00b7 ~0.8x usage",
+      "display_name": "MiMo V2.6 Flash (Xiaomi)",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "0.8",
+      "note": null,
+      "stats_id": "xiaomi/mimo-v2.6-flash"
+    },
+    {
+      "id": "qwen3.5-35b-darkbloom",
+      "name": "Qwen3.5 35B (Darkbloom) \u00b7 ~2.1x usage",
+      "display_name": "Qwen3.5 35B (Darkbloom)",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "2.1",
+      "note": null
+    },
+    {
+      "id": "qwen3.6-plus-uncensored",
+      "name": "Qwen 3.6 Plus Uncensored \u00b7 ~37x usage",
+      "display_name": "Qwen 3.6 Plus Uncensored",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "37",
+      "note": null,
+      "section": "defense"
+    },
+    {
+      "id": "qwen3.7-flash",
+      "name": "Qwen 3.7 Flash \u00b7 ~0.9x usage",
+      "display_name": "Qwen 3.7 Flash",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.9",
+      "note": null,
+      "stats_id": "qwen/qwen3.7-flash"
+    },
+    {
+      "id": "solar-mini-4",
+      "name": "Solar Mini 4 \u00b7 ~0.4x usage",
+      "display_name": "Solar Mini 4",
+      "free": false,
+      "access": "free",
+      "usage_x": "0.4",
+      "note": null,
+      "stats_id": "upstage/solar-mini4"
+    },
+    {
+      "id": "solar-pro-4",
+      "name": "Solar Pro 4 \u00b7 ~1.2x usage",
+      "display_name": "Solar Pro 4",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "1.2",
+      "note": null,
+      "stats_id": "upstage/solar-pro4"
+    },
+    {
+      "id": "ultra-ultra-fast-credits",
+      "name": "Ultra Ultra Fast (credits) \u00b7 ~8.5x usage",
+      "display_name": "Ultra Ultra Fast (credits)",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "8.5",
+      "note": null
+    },
+    {
+      "id": "uncensored-1.2",
+      "name": "Uncensored 1.2 \u00b7 ~20x usage",
+      "display_name": "Uncensored 1.2",
+      "free": false,
+      "access": "premium_only",
+      "usage_x": "20",
+      "note": null,
+      "section": "defense"
+    }
+  ],
+  "fusion": {
+    "planner": "deepseek-v4-pro",
+    "executor": "particle"
+  }
+}

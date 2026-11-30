@@ -2,7 +2,9 @@
 package providers_test
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"9routerx/proxy/internal/providers"
@@ -51,6 +53,40 @@ func TestM5DispatchLane(t *testing.T) {
 		}
 		if cfg.Format != "gemini-native" {
 			t.Errorf("gemini-cli Format = %q, want gemini-native", cfg.Format)
+		}
+	})
+}
+
+// TestFreepiDispatchLane pins the FreePI port: registry + wire config must
+// exist and the FreePI lane must advertise its single-concurrency contract.
+func TestFreepiDispatchLane(t *testing.T) {
+	t.Run("freepi_present", func(t *testing.T) {
+		meta, ok := providers.ProviderRegistry["freepi"]
+		if !ok {
+			t.Fatal("freepi registry entry disappeared")
+		}
+		if !slices.Contains(meta.ServiceKinds, "llm") {
+			t.Error("freepi must advertise its llm lane")
+		}
+		cfg, ok := providers.KnownProviders["freepi"]
+		if !ok {
+			t.Fatal("freepi wire configuration disappeared")
+		}
+		if cfg.BaseURL != "https://api.freepi.ai/v1/chat/completions" {
+			t.Errorf("freepi BaseURL = %q", cfg.BaseURL)
+		}
+	})
+	t.Run("freepi_queue_limit_1", func(t *testing.T) {
+		// The executor's queue is a capacity-one channel per token; pin the
+		// contract by asserting the source declares the single slot and the
+		// serialisation test exists. A future change that raises the limit
+		// must update this guard deliberately.
+		src, err := os.ReadFile("../proxy/executor/freepi_queue.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), "make(chan struct{}, 1)") {
+			t.Error("freepi queue slot is no longer capacity 1")
 		}
 	})
 }

@@ -287,6 +287,17 @@ export const FREE_TIER_CATALOG: FreeTierRow[] = [
     notes: 'Official Meta Llama API OpenAI-compatible endpoint. No published free-token cap in the source contract.',
     // evidence: public-page — omniroute/open-sse/config/providers/registry/meta-llama/index.ts
   },
+  {
+    provider: 'FreePI',
+    poolKey: 'freepi',
+    providerId: 'freepi',
+    models: ['particle', 'deepseek-v4.1-flash', 'glm-5.3-flash', 'deepseek-v4-flash'],
+    monthlyTokens: 0,
+    freeType: 'recurring-credit',
+    tos: 'caution',
+    notes: 'Ad-supported credits, not a fixed monthly token cap; one stream at a time per account. Verified live 2026-11-30: 3 models flagged free plus the default model.',
+    // evidence: public-page — freepi.ai
+  },
 ]
 
 /**

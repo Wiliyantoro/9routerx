@@ -197,6 +197,7 @@ var modelsListURL = map[string]string{
 	// MartLLM publishes its catalogue on the standard OpenAI /v1/models shape
 	// without a key, so Check Latest Models works before a key is pasted.
 	"martllm":             "https://api.martllm.com/v1/models",
+	"freepi":              "https://api.freepi.ai/client-version",
 	"cheapllm":            "https://cheapllm.shop/v1/models",
 	"powertokens":         "https://api.powertokens.ai/v1/models",
 	"radeon":              "https://developer.amd.com.cn/radeon/api/v1/models",
@@ -2747,6 +2748,14 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"baidu": {
 		BaseURL:    "https://qianfan.baidubce.com/v2/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	// FreePI — OAuth device-flow / API-key gateway with native single-concurrency
+	// queue (one stream per account). The executor owns the required
+	// x-client-version header and its 426 auto-lift.
+	"freepi": {
+		BaseURL:    "https://api.freepi.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

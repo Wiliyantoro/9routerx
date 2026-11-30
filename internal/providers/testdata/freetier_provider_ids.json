@@ -80,6 +80,10 @@
     {
       "providerId": "meta-llama",
       "poolKey": "meta-llama"
+    },
+    {
+      "providerId": "freepi",
+      "poolKey": "freepi"
     }
   ]
 }
