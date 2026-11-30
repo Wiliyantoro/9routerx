@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -29,11 +30,38 @@ type lruItem struct {
 
 // LRUStore is a thread-safe, bounded in-memory LRU cache store.
 type LRUStore struct {
-	mu         sync.RWMutex
-	items      map[string]*list.Element
-	evictList  *list.List
-	maxEntries int
-	ttl        time.Duration
+	mu            sync.RWMutex
+	items         map[string]*list.Element
+	evictList     *list.List
+	maxEntries    int
+	ttl           time.Duration
+	maxBytes      int64
+	maxEntryBytes int64
+	bytes         int64
+}
+
+const (
+	DefaultMaxBytes      int64 = 64 << 20
+	DefaultMaxEntryBytes int64 = 512 << 10
+)
+
+func NewLRUStoreWithBytes(maxEntries int, ttl time.Duration, maxBytes, maxEntryBytes int64) *LRUStore {
+	s := NewLRUStore(maxEntries, ttl)
+	s.maxBytes = maxBytes
+	if s.maxBytes <= 0 {
+		s.maxBytes = DefaultMaxBytes
+	}
+	s.maxEntryBytes = maxEntryBytes
+	if s.maxEntryBytes <= 0 {
+		s.maxEntryBytes = DefaultMaxEntryBytes
+	}
+	return s
+}
+
+func (s *LRUStore) Bytes() int64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.bytes
 }
 
 // NewLRUStore creates a thread-safe LRUStore bounded by maxEntries and TTL.
@@ -76,28 +104,49 @@ func (s *LRUStore) Get(_ context.Context, key string) (Entry, bool) {
 func (s *LRUStore) Put(_ context.Context, key string, e Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
 	e.ResponseBody = bytes.Clone(e.ResponseBody)
 	if e.StoredAt.IsZero() {
 		e.StoredAt = time.Now()
 	}
-
-	// Update existing entry
+	size := int64(len(e.ResponseBody))
+	cap := s.maxEntryBytes
+	if cap <= 0 {
+		cap = DefaultMaxEntryBytes
+	}
+	if size > cap || (s.maxBytes > 0 && size > s.maxBytes) {
+		return errors.New("semantic cache: entry exceeds byte budget")
+	}
 	if elem, ok := s.items[key]; ok {
+		item := elem.Value.(*lruItem)
+		s.bytes -= int64(len(item.entry.ResponseBody))
+		s.bytes += size
+		item.entry = e
 		s.evictList.MoveToFront(elem)
-		elem.Value.(*lruItem).entry = e
+		s.evictUntilBytesFits()
 		return nil
 	}
-
-	// Evict oldest if capacity reached
 	for s.maxEntries > 0 && s.evictList.Len() >= s.maxEntries {
 		s.removeOldest()
 	}
-
 	item := &lruItem{key: key, entry: e}
 	elem := s.evictList.PushFront(item)
 	s.items[key] = elem
+	s.bytes += size
+	s.evictUntilBytesFits()
 	return nil
+}
+
+func (s *LRUStore) evictUntilBytesFits() {
+	budget := s.maxBytes
+	if budget <= 0 {
+		budget = DefaultMaxBytes
+	}
+	for s.bytes > budget {
+		if s.evictList.Back() == nil {
+			break
+		}
+		s.removeOldest()
+	}
 }
 
 // Delete removes an entry by key.
@@ -189,6 +238,10 @@ func (s *LRUStore) removeElement(elem *list.Element) {
 	s.evictList.Remove(elem)
 	item := elem.Value.(*lruItem)
 	delete(s.items, item.key)
+	s.bytes -= int64(len(item.entry.ResponseBody))
+	if s.bytes < 0 {
+		s.bytes = 0
+	}
 }
 
 func (s *LRUStore) removeOldest() {
@@ -211,4 +264,5 @@ func (s *LRUStore) Clear() {
 	defer s.mu.Unlock()
 	s.items = make(map[string]*list.Element)
 	s.evictList.Init()
+	s.bytes = 0
 }

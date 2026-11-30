@@ -5,7 +5,9 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"fmt"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -25,7 +27,26 @@ type Cache struct {
 }
 
 // New creates a Cache instance with default config and optional enabled predicate.
+// applyByteBudgetEnv honours optional env overrides for the semantic cache
+// byte budget. Unset keeps the conservative defaults.
+func applyByteBudgetEnv(cfg *Config) {
+	for _, pair := range []struct {
+		env string
+		dst *int64
+	}{
+		{"9ROUTERX_SEMANTIC_CACHE_MAX_BYTES", &cfg.MaxBytes},
+		{"9ROUTERX_SEMANTIC_CACHE_MAX_ENTRY_BYTES", &cfg.MaxEntryBytes},
+	} {
+		if v := os.Getenv(pair.env); v != "" {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+				*pair.dst = n
+			}
+		}
+	}
+}
+
 func New(cfg Config, store Store, enabledFn ...func() bool) *Cache {
+	applyByteBudgetEnv(&cfg)
 	if cfg.MaxEntries <= 0 {
 		cfg.MaxEntries = 1000
 	}
@@ -36,7 +57,7 @@ func New(cfg Config, store Store, enabledFn ...func() bool) *Cache {
 		cfg.SimilarityThreshold = 0.95
 	}
 	if store == nil {
-		store = NewLRUStore(cfg.MaxEntries, cfg.TTL)
+		store = NewLRUStoreWithBytes(cfg.MaxEntries, cfg.TTL, cfg.MaxBytes, cfg.MaxEntryBytes)
 	}
 
 	var fn func() bool
