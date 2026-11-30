@@ -29,6 +29,16 @@ type FreepiDeviceResult struct {
 	ExpiresIn    int    `json:"expires_in"`
 }
 
+// FreepiDeviceCode is the user-facing device authorization returned by FreePI.
+type FreepiDeviceCode struct {
+	SessionID               string `json:"session_id"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	Interval                int    `json:"interval"`
+	ExpiresIn               int    `json:"expires_in"`
+}
+
 // FreepiDeviceFlow implements device-code auth with consent recorded before
 // any token poll. Injected URLs let tests use a fixture server without changing
 // the production contract.
@@ -56,37 +66,40 @@ func freepiPOST(ctx context.Context, client *http.Client, url string, body []byt
 	return client.Do(req)
 }
 
-// Authenticate performs device-code request, consent, then token poll. The
-// consent step is bounded and must succeed; a 4xx breaks the flow rather than
-// polling a session that can never be authorised.
-func (f *FreepiDeviceFlow) Authenticate(ctx context.Context) (*FreepiDeviceResult, error) {
+func (f *FreepiDeviceFlow) Start(ctx context.Context) (*FreepiDeviceCode, error) {
 	resp, err := freepiPOST(ctx, f.client, f.deviceURL, []byte(`{}`))
 	if err != nil {
 		return nil, fmt.Errorf("freepi device code: %w", err)
 	}
+	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	_ = resp.Body.Close()
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("freepi device code returned %d: %s", resp.StatusCode, string(raw))
 	}
-	var dev struct {
-		SessionID string `json:"session_id"`
-		ExpiresIn int    `json:"expires_in"`
-	}
-	if err := json.Unmarshal(raw, &dev); err != nil {
+	var code FreepiDeviceCode
+	if err := json.Unmarshal(raw, &code); err != nil {
 		return nil, fmt.Errorf("freepi device code decode: %w", err)
 	}
-	if dev.SessionID == "" {
+	if code.SessionID == "" {
 		return nil, fmt.Errorf("freepi device code returned no session_id")
 	}
+	if code.ExpiresIn <= 0 {
+		code.ExpiresIn = freepiExpiresIn
+	}
+	if code.Interval <= 0 {
+		code.Interval = 5
+	}
+	return &code, nil
+}
 
-	consentBody, err := json.Marshal(map[string]string{
-		"session_id":      dev.SessionID,
-		"consent_version": freepiConsentVer,
-	})
+func (f *FreepiDeviceFlow) Poll(ctx context.Context, sessionID string) (*FreepiDeviceResult, error) {
+	if strings.TrimSpace(sessionID) == "" {
+		return nil, fmt.Errorf("freepi device session is required")
+	}
+	consentBody, err := json.Marshal(map[string]string{"session_id": sessionID, "consent_version": freepiConsentVer})
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +126,8 @@ func (f *FreepiDeviceFlow) Authenticate(ctx context.Context) (*FreepiDeviceResul
 	if err != nil {
 		return nil, err
 	}
-	if tResp.StatusCode == 404 || tResp.StatusCode == 429 {
-		return nil, fmt.Errorf("freepi token poll returned %d: %s", tResp.StatusCode, strings.TrimSpace(string(tRaw)))
+	if tResp.StatusCode == http.StatusAccepted || tResp.StatusCode == http.StatusNotFound || tResp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("authorization_pending")
 	}
 	if tResp.StatusCode < 200 || tResp.StatusCode >= 300 {
 		return nil, fmt.Errorf("freepi token poll returned %d: %s", tResp.StatusCode, string(tRaw))

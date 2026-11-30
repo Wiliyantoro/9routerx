@@ -21,7 +21,7 @@ func TestFreepiDeviceFlowConsentBeforePoll(t *testing.T) {
 		calls = append(calls, r.URL.Path)
 		switch r.URL.Path {
 		case "/auth/github/device":
-			return jsonResponse(http.StatusOK, `{"session_id":"sess-1","expires_in":899,"verification_uri":"https://freepi.ai/activate","user_code":"ABCD"}`)
+			return jsonResponse(http.StatusOK, `{"session_id":"sess-1","expires_in":899,"verification_uri":"https://freepi.ai/activate","verification_uri_complete":"https://freepi.ai/activate?code=ABCD","user_code":"ABCD","interval":5}`)
 		case "/auth/consent":
 			b, _ := io.ReadAll(r.Body)
 			if !strings.Contains(string(b), `"consent_version":"4"`) {
@@ -34,14 +34,21 @@ func TestFreepiDeviceFlowConsentBeforePoll(t *testing.T) {
 		return jsonResponse(http.StatusNotFound, `{}`)
 	})}
 	flow := NewFreepiDeviceFlow(client)
-	result, err := flow.Authenticate(context.Background())
+	code, err := flow.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code.SessionID != "sess-1" || code.UserCode != "ABCD" || code.VerificationURIComplete == "" {
+		t.Fatalf("device code = %+v", code)
+	}
+	result, err := flow.Poll(context.Background(), code.SessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.AccessToken != "fixture-token" || result.ExpiresIn != 899 {
 		t.Fatalf("result = %+v", result)
 	}
-	if len(calls) != 3 || calls[1] != "/auth/consent" || calls[2] != "/auth/token" {
+	if len(calls) != 3 || calls[0] != "/auth/github/device" || calls[1] != "/auth/consent" || calls[2] != "/auth/token" {
 		t.Fatalf("call order = %v, want device -> consent -> token", calls)
 	}
 }
@@ -58,7 +65,11 @@ func TestFreepiDeviceFlowConsentFailedStops(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"session_id":"sess-2","expires_in":899}`)
 	})}
 	flow := NewFreepiDeviceFlow(client)
-	_, err := flow.Authenticate(context.Background())
+	_, err := flow.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = flow.Poll(context.Background(), "sess-2")
 	if err == nil {
 		t.Fatal("consent failure must abort the flow")
 	}
