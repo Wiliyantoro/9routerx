@@ -36,11 +36,15 @@ import (
 // allowed=false means the request must not go out. The caller reports it to the
 // client as a 503, which is what the caller would have received from the
 // failing provider anyway — the breaker only saves the round trip.
-func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg *providers.ProviderConfig) (func(), bool) {
+func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg *providers.ProviderConfig, apiKeys ...string) (func(), bool) {
 	if h.Resilience == nil {
 		return func() {}, true
 	}
-	account := resilienceAccountKey(cfg, h.apiKeyForResilience(cfg))
+	apiKey := ""
+	if len(apiKeys) > 0 {
+		apiKey = apiKeys[0]
+	}
+	account := resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey))
 	proxy := resilienceProxyKey(cfg)
 	// N4 fair-share: the caller's identity rides the admission so a
 	// contended account slot goes to the client key that has been served the
@@ -68,7 +72,11 @@ func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg 
 // about the account or the request, and charging it to the breaker would trip
 // the breaker for every healthy account sharing the provider — which is the
 // opposite of what the layer is for.
-func (h *ChatHandler) resilienceReport(provider string, cfg *providers.ProviderConfig, status int) {
+func (h *ChatHandler) resilienceReport(provider string, cfg *providers.ProviderConfig, status int, apiKeys ...string) {
+	apiKey := ""
+	if len(apiKeys) > 0 {
+		apiKey = apiKeys[0]
+	}
 	if h.Resilience == nil {
 		return
 	}
@@ -79,7 +87,7 @@ func (h *ChatHandler) resilienceReport(provider string, cfg *providers.ProviderC
 		// exactly what a 503 means. Counting it is what lets a provider that
 		// stopped accepting connections be held back.
 		h.Resilience.ReportFailure(providers.ResolveAlias(provider),
-			resilienceAccountKey(cfg, h.apiKeyForResilience(cfg)), resilienceProxyKey(cfg), nil, 0)
+			resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, 0)
 		return
 	}
 	if !resilienceIsProviderFailure(status) {
@@ -87,12 +95,12 @@ func (h *ChatHandler) resilienceReport(provider string, cfg *providers.ProviderC
 		// A 2xx still counts as success, which is what lets a provider recover.
 		if status >= 200 && status < 300 {
 			h.Resilience.ReportSuccess(providers.ResolveAlias(provider),
-				resilienceAccountKey(cfg, h.apiKeyForResilience(cfg)), resilienceProxyKey(cfg), nil)
+				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil)
 		}
 		return
 	}
 	h.Resilience.ReportFailure(providers.ResolveAlias(provider),
-		resilienceAccountKey(cfg, h.apiKeyForResilience(cfg)), resilienceProxyKey(cfg), nil, status)
+		resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, status)
 }
 
 // resilienceIsProviderFailure reports whether a status counts against the
@@ -109,14 +117,11 @@ func resilienceIsProviderFailure(status int) bool {
 	return resilience.IsProviderFailureStatus(status)
 }
 
-// apiKeyForResilience returns the credential the request will actually send.
-// The default key is the fallback for providers that authenticate every caller
-// the same way, so it still identifies the account for keying purposes.
-func (h *ChatHandler) apiKeyForResilience(cfg *providers.ProviderConfig) string {
-	if cfg == nil {
-		return ""
+func apiKeyForResilience(cfg *providers.ProviderConfig, apiKey string) string {
+	if apiKey != "" && apiKey != "public" && apiKey != "anonymous" {
+		return apiKey
 	}
-	if cfg.DefaultAPIKey != "" {
+	if cfg != nil {
 		return cfg.DefaultAPIKey
 	}
 	return ""
