@@ -103,14 +103,12 @@ describe('a key whose secret is stored hashed', () => {
     expect(displayed).toContain('•')
     expect(displayed.startsWith('sk-')).toBe(true)
 
-    const copy = row.getByRole('button', { name: `Copy key ${key}` })
-    const reveal = row.getByRole('button', { name: `Key ${key} cannot be revealed` })
-    await copy.waitFor()
-    await reveal.waitFor()
-    expect(await copy.isDisabled()).toBe(true)
-    expect(await reveal.isDisabled()).toBe(true)
-    // The reason travels with the control, so a dead button is not a mystery.
-    expect(await reveal.getAttribute('title')).toContain('hashed')
+    // UI-1: a hashed key has no revealable secret. The disabled eye/copy
+    // buttons are gone: a permanent hint explains why instead of reading as
+    // broken controls.
+    expect(await row.getByText('stored hashed - rotate to copy').isVisible()).toBe(true)
+    expect(await row.getByRole('button', { name: `Copy key ${key}` }).count()).toBe(0)
+    expect(await row.getByRole('button', { name: `Key ${key} cannot be revealed` }).count()).toBe(0)
   })
 
   test('shows the secret once, at creation, and it still authenticates', async () => {
