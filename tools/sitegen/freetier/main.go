@@ -107,7 +107,7 @@ func writeSeed() error {
 	}
 	sort.Strings(providersToAdd)
 	for _, provider := range providersToAdd {
-		out.WriteString(fmt.Sprintf("\t{Provider: %q, MonthlyQuota: 0, ResetDay: 0},\n", provider))
+		fmt.Fprintf(&out, "\t{Provider: %q, MonthlyQuota: 0, ResetDay: 0},\n", provider)
 	}
 	out.WriteString("}")
 	s = s[:start] + out.String() + s[end+1:]
