@@ -22,14 +22,14 @@ func TestReadmeCliAndContributors(t *testing.T) {
 		t.Fatal("Supported AI Coding Clients section missing")
 	}
 	rest := s[start+len("## Supported AI Coding Clients"):]
-	next := strings.Index(rest, "\n## ")
-	if next < 0 {
-		t.Fatal("no heading after CLI section")
+	end := strings.Index(rest, "\n### ")
+	if end < 0 {
+		t.Fatal("CLI example section missing")
 	}
-	cli := rest[:next]
-	imgs := regexp.MustCompile(`<img\s+src="([^"]+)"`).FindAllStringSubmatch(cli, -1)
-	if len(imgs) < 8 {
-		t.Fatalf("CLI table has %d images, want >= 8", len(imgs))
+	cli := rest[:end]
+	imgs := regexp.MustCompile(`<img\s+src="([^"]+)"[^>]*>`).FindAllStringSubmatch(cli, -1)
+	if len(imgs) != 28 {
+		t.Fatalf("CLI table has %d images, want 28 current client entries", len(imgs))
 	}
 	for _, m := range imgs {
 		src := m[1]
@@ -39,6 +39,10 @@ func TestReadmeCliAndContributors(t *testing.T) {
 		if _, err := os.Stat("../../" + src); err != nil {
 			t.Errorf("CLI logo path %s does not exist: %v", src, err)
 		}
+		if !regexp.MustCompile(`width="[1-9][0-9]*"`).MatchString(m[0]) || !regexp.MustCompile(`height="[1-9][0-9]*"`).MatchString(m[0]) {
+			t.Errorf("CLI logo %s needs explicit width and height", src)
+		}
+
 	}
 	contrib := strings.Index(s, "## Contributors")
 	star := strings.Index(s, "## Star History")
