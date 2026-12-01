@@ -2621,20 +2621,25 @@ var KnownProviders = map[string]ProviderConfig{
 	// 7fd5698): anonymous OpenAI chat; the transport sends an empty
 	// Authorization header, which the NoAuth config expresses by sending none.
 	"ovh": {
-		BaseURL:    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
-		NoAuth:     true,
-	},
-	// AI Horde crowdsourced inference: OpenAI-compatible chat over
-	// oai.aihorde.net; the documented anonymous key rides when a connection
-	// carries one, and NoAuth lets keyless requests through.
-	"aihorde": {
-		BaseURL:      "https://oai.aihorde.net/v1/chat/completions",
+		BaseURL:      "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
 		AuthHeader:   "Authorization",
 		AuthScheme:   "bearer",
 		AuthOptional: true,
 	},
+
+	// AI Horde crowdsourced inference: OpenAI-compatible chat over
+	// oai.aihorde.net; the documented anonymous key rides when a connection
+	// carries one, and an anonymous API key is used unless operator supplies
+	// optional higher-priority credentials.
+	"aihorde": {
+		BaseURL:        "https://oai.aihorde.net/v1/chat/completions",
+		AuthHeader:     "Authorization",
+		AuthScheme:     "bearer",
+		DefaultAPIKey:  "0000000000",
+		AuthOptional:   true,
+		StallTimeoutMs: 120000,
+	},
+
 	// arena.ai evaluation lane: the executor owns the wire protocol; the
 	// BaseURL only lets an operator repoint the endpoint.
 	"arena-ai": {
@@ -2874,11 +2879,6 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Hidden:     true,
-	},
-	"devin-cli": {
-		BaseURL:    "devin://acp/stdio",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
 	},
 	"kilo-gateway": {
 		BaseURL:    "https://api.kilo.ai/api/gateway/chat/completions",

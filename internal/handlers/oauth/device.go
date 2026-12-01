@@ -17,6 +17,7 @@ import (
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/providers"
 	"9routerx/proxy/internal/proxy"
+	proxyoauth "9routerx/proxy/internal/proxy/oauth"
 )
 
 // deviceProviders lists providers supporting the device-code family.
@@ -24,7 +25,7 @@ import (
 var deviceProviders = []string{
 	"qoder", "qoder-cn", "kilocode", "megabrain", "workbuddy", "grok-cli", "github", "ghe-copilot", "kiro", "amazon-q", "kimi", "kimi-coding",
 	"codebuddy-cn", "codebuddy-intl", "muse", "minimax-code", "minimax-code-global", "nous",
-	"glm", "zcode",
+	"glm", "zcode", "freepi",
 }
 
 func deviceSupported(p string) bool {
@@ -227,6 +228,18 @@ func deviceStart(ctx context.Context, provider, region, startURL, authMethod str
 		return glmStart(ctx)
 	case "zcode":
 		return zcodeStartContext(ctx, provider)
+	case "freepi":
+		code, err := proxyoauth.NewFreepiDeviceFlow(deviceClient).Start(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"device_code": code.SessionID, "user_code": code.UserCode,
+			"verification_uri":          code.VerificationURI,
+			"verification_uri_complete": code.VerificationURIComplete,
+			"interval":                  code.Interval, "expires_in": code.ExpiresIn,
+			"session": map[string]any{"session_id": code.SessionID},
+		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported provider")
 	}
@@ -572,6 +585,12 @@ func devicePoll(ctx context.Context, provider, code string, session map[string]a
 		t, err = glmPoll(ctx, session, code)
 	case "zcode":
 		t, err = zcodePollContext(ctx, provider, code, session)
+	case "freepi":
+		result, pollErr := proxyoauth.NewFreepiDeviceFlow(deviceClient).Poll(ctx, code)
+		if pollErr == nil {
+			t.access, t.refresh, t.expiresIn = result.AccessToken, result.RefreshToken, result.ExpiresIn
+		}
+		err = pollErr
 	default:
 		return t, "error", "unsupported provider"
 	}
