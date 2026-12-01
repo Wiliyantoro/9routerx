@@ -589,7 +589,8 @@ func (h *DashboardHandler) HandleTailscaleEnable(w http.ResponseWriter, r *http.
 			writePlainError(w, http.StatusBadRequest, "Tailscale daemon is not running or logged in. Run 'tailscale up' to log in.")
 			return
 		}
-		probeSt, _ = probeTailscaleStatus(r.Context(), bin)
+		// The interactive path re-probes for AuthURL below on purpose; the
+		// wait already established that the daemon answers.
 	}
 
 	if authKey != "" {
