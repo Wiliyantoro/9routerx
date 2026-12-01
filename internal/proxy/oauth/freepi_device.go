@@ -132,6 +132,26 @@ func (f *FreepiDeviceFlow) Poll(ctx context.Context, sessionID string) (*FreepiD
 	if tResp.StatusCode < 200 || tResp.StatusCode >= 300 {
 		return nil, fmt.Errorf("freepi token poll returned %d: %s", tResp.StatusCode, string(tRaw))
 	}
+	// Upstream signals PENDING with HTTP 200 and a {"status":"pending"} body,
+	// not with a 202/404/429. Decoding the envelope before the token shape is
+	// what keeps a 200-pending from falling through to a token decode that
+	// finds no access_token: the handler's retry loop re-polls on a message
+	// containing "pending", and "no access_token" does not, so the device flow
+	// aborted while the operator was still completing GitHub login.
+	var envelope struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(tRaw, &envelope); err == nil {
+		switch strings.ToLower(strings.TrimSpace(envelope.Status)) {
+		case "pending", "authorization_pending", "slow_down":
+			return nil, fmt.Errorf("authorization_pending")
+		case "":
+			// A bare success body carries no status; the token decode below
+			// decides.
+		default:
+			return nil, fmt.Errorf("freepi token poll returned status %q", envelope.Status)
+		}
+	}
 	var result FreepiDeviceResult
 	if err := json.Unmarshal(tRaw, &result); err != nil {
 		return nil, fmt.Errorf("freepi token decode: %w", err)
