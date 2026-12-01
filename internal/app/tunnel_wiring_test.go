@@ -10,16 +10,6 @@ import (
 	"9routerx/proxy/internal/app"
 )
 
-// resumeFnValue records what StartTunnelResume handed to its injected resume
-// function, so the test can assert on the option set rather than on a captured
-// pointer inside the package.
-type resumeFnValue struct {
-	got     atomic.Bool
-	mode    atomic.Value // string
-	token   atomic.Value // string
-	apidTok atomic.Value // string
-}
-
 // TestStartTunnelResume_HonoursTheSetting pins the boot auto-resume wiring
 // (T-1): a tunnel the operator enabled before a restart comes back up without
 // pressing the dashboard button, and a disabled tunnel stays down.
