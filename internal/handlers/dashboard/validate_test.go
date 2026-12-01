@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"9routerx/proxy/internal/providers"
 )
 
 // capturedProbe records one stubbed outbound probe.
@@ -811,7 +813,7 @@ func TestHandleValidateProvider_Nous(t *testing.T) {
 		if err := json.Unmarshal([]byte(call.body), &reqBody); err != nil {
 			t.Fatalf("failed to unmarshal probe body: %v", err)
 		}
-		if reqBody.Model != "upstage/solar-mini4:free" {
+		if reqBody.Model != providers.NousValidationModel {
 			t.Errorf("expected model upstage/solar-mini4:free, got %q", reqBody.Model)
 		}
 		if reqBody.MaxTokens != 1 || reqBody.Stream != false {
