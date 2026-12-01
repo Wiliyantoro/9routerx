@@ -91,13 +91,34 @@ func TestOpenCodeServerCatalogAndUnknownModel(t *testing.T) {
 			t.Fatalf("catalog fetches = %d, want 1", got)
 		}
 	})
-	t.Run("unknown model is 404", func(t *testing.T) {
+	t.Run("seed fallback refreshes cache once after miss", func(t *testing.T) {
+
 		f := newOpenCodeServerFixture(t)
-		err := ForwardOpenCodeServer(httptest.NewRecorder(), opencodeServerRequest(f, "not-a-model", false, nil))
-		if got := opencodeServerStatus(t, err); got != http.StatusNotFound {
-			t.Fatalf("status = %d, want 404", got)
+		f.catalog = []byte(`{"providers":[]}`)
+		if _, err := opencodeServerCatalog(context.Background(), f.server.Client(), f.server.URL); err != nil {
+			t.Fatal(err)
+		}
+		f.catalog = []byte(`{"providers":[{"id":"fresh","models":{"model-new":{"id":"model-new"}}}]}`)
+		resolved, err := opencodeServerResolveModel(context.Background(), f.server.Client(), f.server.URL, "model-new")
+		if err != nil {
+			t.Fatalf("resolve refreshed model: %v", err)
+		}
+		if resolved.ProviderID != "fresh" || len(f.calls("/config/providers")) != 2 {
+			t.Fatalf("resolved=%+v catalog fetches=%d", resolved, len(f.calls("/config/providers")))
 		}
 	})
+
+	t.Run("synthetic model is used when id is unknown", func(t *testing.T) {
+		f := newOpenCodeServerFixture(t)
+		resolved, err := opencodeServerResolveModel(context.Background(), f.server.Client(), f.server.URL, "new-provider/model-new")
+		if err != nil {
+			t.Fatalf("resolve synthetic model: %v", err)
+		}
+		if resolved.ID != "model-new" || resolved.ProviderID != "new-provider" {
+			t.Fatalf("synthetic model = %+v", resolved)
+		}
+	})
+
 }
 
 func TestOpenCodeServerEndpointPrecedence(t *testing.T) {
