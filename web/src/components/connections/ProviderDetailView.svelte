@@ -172,7 +172,7 @@
     providerId === 'minimax-code' || providerId === 'minimax-code-global' || providerId === 'muse' ||
     providerId === 'nous' || providerId === 'glm' ||
     providerId === 'megabrain' || providerId === 'workbuddy' || providerId === 'amazon-q' ||
-    providerId === 'zcode'
+    providerId === 'zcode' || providerId === 'freepi'
   )
   // Upstream parity: only the explicit noAuth flag hides the Connections card
   // ([id]/page.js isFreeNoAuth = !!FREE_PROVIDERS[id]?.noAuth). Category "free"
