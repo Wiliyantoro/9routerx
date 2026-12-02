@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 360" width="1600" height="360" role="img" aria-labelledby="ft-t">
+  <title id="ft-t">Free catalog budget: 245 free models across 37 providers including 24 keyless; top pools bazaarlink 32, bluesm</title>
+  <desc id="ft-t-d">Free catalog budget: 245 free models across 37 providers including 24 keyless; top pools bazaarlink 32, bluesminds 22, opencode 17, opencode-zen 16, kilo-gateway 12, fireworks 10, antigravity 9, cloudflare-ai 9, others 118.</desc>
+  <defs>
+    <pattern id="gp" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1"/>
+    </pattern>
+    <style>
+      .fh { font-family: Inter, 'DejaVu Sans', system-ui, sans-serif; }
+      .fm { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; }
+    </style>
+  </defs>
+  <rect width="1600" height="360" fill="#0e0f11"/>
+  <rect width="1600" height="360" fill="url(#gp)"/>
+  <g transform="translate(64,32)">
+    <rect x="0" y="0" width="1472" height="296" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
+    <text x="40" y="52" fill="#eceef2" font-size="24" font-weight="700" class="fh">Free catalog budget</text>
+    <text x="1432" y="52" text-anchor="end" fill="#eceef2" font-size="17" font-weight="700" class="fm"><tspan fill="#3b82f6">245</tspan> total  |  <tspan fill="#5fc58a">24</tspan> keyless  |  <tspan fill="#f97316">37</tspan> providers</text>
+    <rect x="104" y="52" width="1324" height="52" rx="10" fill="#16181d" stroke="rgba(236,238,242,0.10)"/>
+    <rect x="104" y="52" width="170.9" height="52" rx="8" fill="#3b82f6"/>
+    <rect x="276.9" y="52" width="116.9" height="52" rx="8" fill="#f97316"/>
+    <rect x="395.8" y="52" width="89.9" height="52" rx="8" fill="#5fc58a"/>
+    <rect x="487.7" y="52" width="84.5" height="52" rx="8" fill="#e0a447"/>
+    <rect x="574.2" y="52" width="62.8" height="52" rx="8" fill="#60a5fa"/>
+    <rect x="639.0" y="52" width="52.0" height="52" rx="8" fill="#fb923c"/>
+    <rect x="693.0" y="52" width="46.6" height="52" rx="8" fill="#34d399"/>
+    <rect x="741.6" y="52" width="46.6" height="52" rx="8" fill="#fbbf24"/>
+    <rect x="790.2" y="52" width="635.8" height="52" rx="8" fill="rgba(236,238,242,0.35)"/>
+    <g transform="translate(104,218)"><rect width="13" height="13" rx="3" fill="#3b82f6"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">bazaarlink (32)</text></g>
+    <g transform="translate(392,218)"><rect width="13" height="13" rx="3" fill="#f97316"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">bluesminds (22)</text></g>
+    <g transform="translate(680,218)"><rect width="13" height="13" rx="3" fill="#5fc58a"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">opencode (17)</text></g>
+    <g transform="translate(968,218)"><rect width="13" height="13" rx="3" fill="#e0a447"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">opencode-zen (16)</text></g>
+    <g transform="translate(1256,218)"><rect width="13" height="13" rx="3" fill="#60a5fa"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">kilo-gateway (12)</text></g>
+    <g transform="translate(104,252)"><rect width="13" height="13" rx="3" fill="#fb923c"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">fireworks (10)</text></g>
+    <g transform="translate(392,252)"><rect width="13" height="13" rx="3" fill="#34d399"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">antigravity (9)</text></g>
+    <g transform="translate(680,252)"><rect width="13" height="13" rx="3" fill="#fbbf24"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">cloudflare-ai (9)</text></g>
+    <g transform="translate(968,252)"><rect width="13" height="13" rx="3" fill="rgba(236,238,242,0.35)"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">29 others (118)</text></g>
+    <text x="104" y="286" fill="rgba(236,238,242,0.55)" font-size="12.5" class="fm">static catalog, audited from source at build time (sitegen guards)</text>
+  </g>
+</svg>
