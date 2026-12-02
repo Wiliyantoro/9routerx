@@ -45,10 +45,8 @@ const (
 )
 
 type freepiHandshakeEntry struct {
-	launchAt           time.Time
-	sessionID          string
-	clientVer          string
-	clientVerFetchedAt time.Time
+	launchAt  time.Time
+	sessionID string
 }
 
 var (
