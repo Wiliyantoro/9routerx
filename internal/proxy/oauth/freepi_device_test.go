@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-// TestFreepiDeviceFlowConsentBeforePoll pins the upstream ordering contract:
-// consent must be recorded before the first token poll, otherwise every poll
-// answers 403 consent_required and the device session can never complete.
-func TestFreepiDeviceFlowConsentBeforePoll(t *testing.T) {
+// TestFreepiDeviceFlowConsentInStart pins the revised ordering (FP-1): consent
+// is recorded ONCE in Start() immediately after the device-code request, and
+// Poll() only talks to /auth/token.
+func TestFreepiDeviceFlowConsentInStart(t *testing.T) {
 	calls := []string{}
 	client := &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		calls = append(calls, r.URL.Path)
@@ -48,6 +48,8 @@ func TestFreepiDeviceFlowConsentBeforePoll(t *testing.T) {
 	if result.AccessToken != "fixture-token" || result.ExpiresIn != 899 {
 		t.Fatalf("result = %+v", result)
 	}
+	// Start(): device -> consent. Poll(): token only. Consent must land before
+	// any token poll (FP-1) and must never repeat per poll.
 	if len(calls) != 3 || calls[0] != "/auth/github/device" || calls[1] != "/auth/consent" || calls[2] != "/auth/token" {
 		t.Fatalf("call order = %v, want device -> consent -> token", calls)
 	}
@@ -65,13 +67,11 @@ func TestFreepiDeviceFlowConsentFailedStops(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"session_id":"sess-2","expires_in":899}`)
 	})}
 	flow := NewFreepiDeviceFlow(client)
-	_, err := flow.Start(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = flow.Poll(context.Background(), "sess-2")
+	// FP-1: consent failure fails Start() itself, so no user code is ever
+	// handed to the UI for a session that can only answer 403.
+	code, err := flow.Start(context.Background())
 	if err == nil {
-		t.Fatal("consent failure must abort the flow")
+		t.Fatalf("Start returned a device code despite consent failure: %+v", code)
 	}
 	for _, c := range calls {
 		if c == "/auth/token" {
