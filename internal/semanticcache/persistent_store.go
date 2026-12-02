@@ -120,32 +120,32 @@ FROM semanticCacheEntries`
 	for rows.Next() {
 		var (
 			key, model, contentType, storedAtStr string
-			body                                  []byte
-			hitCount, tokensSaved                 int64
+			body                                 []byte
+			hitCount, tokensSaved                int64
 		)
-			if err := rows.Scan(&key, &model, &body, &contentType, &storedAtStr, &hitCount, &tokensSaved); err == nil {
-				storedAt, ok := parseStoredAt(storedAtStr)
-				if !ok {
-					storedAt = time.Now()
-				}
-				_ = p.lru.Put(ctx, key, Entry{
-					Key:          key,
-					Model:        model,
-					ResponseBody: body,
-					ContentType:  contentType,
-					StoredAt:     storedAt,
-					HitCount:     hitCount,
-					TokensSaved:  tokensSaved,
-				})
+		if err := rows.Scan(&key, &model, &body, &contentType, &storedAtStr, &hitCount, &tokensSaved); err == nil {
+			storedAt, ok := parseStoredAt(storedAtStr)
+			if !ok {
+				storedAt = time.Now()
 			}
+			_ = p.lru.Put(ctx, key, Entry{
+				Key:          key,
+				Model:        model,
+				ResponseBody: body,
+				ContentType:  contentType,
+				StoredAt:     storedAt,
+				HitCount:     hitCount,
+				TokensSaved:  tokensSaved,
+			})
 		}
-		// A read that fails partway hydrates a partial cache and reports
-		// success; the caller would then serve misses for entries that exist.
-		// Stop at the truncation instead of pretending the store is whole.
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("PersistentLRUStore.Hydrate: read: %w", err)
-		}
-		return nil
+	}
+	// A read that fails partway hydrates a partial cache and reports
+	// success; the caller would then serve misses for entries that exist.
+	// Stop at the truncation instead of pretending the store is whole.
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("PersistentLRUStore.Hydrate: read: %w", err)
+	}
+	return nil
 }
 
 // Get queries the in-memory LRU cache.
