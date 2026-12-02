@@ -81,6 +81,9 @@ func EmptyUpstreamError(body []byte) error {
 	if err := json.Unmarshal(trimmed, &probe, handlerutil.UpstreamBody); err != nil {
 		return UpstreamFailure(http.StatusBadGateway, "upstream returned an unparseable body with status 200")
 	}
+	if reason := retirementEnvelope(probe.Retirement, probe.Deprecated, probe.Discontinued); reason != "" {
+		return UpstreamFailure(http.StatusBadGateway, "upstream answered 200 with a retirement notice: "+reason)
+	}
 	if msg := errorEnvelopeMessage(probe.Error); msg != "" {
 		return UpstreamFailure(http.StatusBadGateway, "upstream answered 200 with an error: "+msg)
 	}
@@ -88,6 +91,29 @@ func EmptyUpstreamError(body []byte) error {
 		return UpstreamFailure(http.StatusBadGateway, "upstream answered 200 without a completion: "+reason)
 	}
 	return nil
+}
+
+// retirementEnvelope reports a non-empty reason when a provider answered 200
+// but marked the model retired/unavailable in the body. Some upstreams retire a
+// model yet still return a well-formed completion whose content is only the
+// retirement notice; relaying that as the model's answer both feeds the user
+// provider boilerplate and defeats combo fallback. These top-level members are
+// the reliable, machine-readable signal (issue #82) — a plain prose answer that
+// merely mentions retirement is deliberately not matched, so legitimate replies
+// are never converted into failures.
+func retirementEnvelope(retired, deprecated, discontinued jsontext.Value) string {
+	for _, raw := range []jsontext.Value{retired, deprecated, discontinued} {
+		trimmed := bytes.TrimSpace(raw)
+		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+			continue
+		}
+		// A bare `true`, an object of details, or a string naming the successor
+		// all signal retirement; only an explicit `false` does not.
+		if !bytes.Equal(trimmed, []byte("false")) {
+			return "model marked retired by upstream"
+		}
+	}
+	return ""
 }
 
 // completionProbe reads only the envelope fields that decide whether a
@@ -102,6 +128,11 @@ type completionProbe struct {
 	Status  string         `json:"status"`
 	// StopReason is the Claude Messages spelling of why the turn ended.
 	StopReason string `json:"stop_reason"`
+	// Retirement carries the soft-retirement markers some upstreams set on a
+	// 200 (`retired`, `deprecated`, `discontinued`) instead of an error code.
+	Retirement   jsontext.Value `json:"retired"`
+	Deprecated   jsontext.Value `json:"deprecated"`
+	Discontinued jsontext.Value `json:"discontinued"`
 }
 
 type choiceProbe struct {

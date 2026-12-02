@@ -141,6 +141,34 @@ func TestEmptyUpstreamError(t *testing.T) {
 			body:     "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n",
 			wantFail: false,
 		},
+		// Issue #82: a soft-retirement served as a 200 with a real answer field.
+		// The structured envelope is the reliable signal; the notice must not be
+		// relayed as the model's reply and must let combo fallback move on.
+		{
+			name:     "openai shape retired envelope is a gap",
+			body:     `{"choices":[{"message":{"role":"assistant","content":"The model \"glm-4.7\" has been retired and is no longer available. Use \"GLM-5\" instead."}}],"retired":{"model":"glm-4.7","replacement":"GLM-5"}}`,
+			wantFail: true,
+		},
+		{
+			name:     "claude shape deprecated envelope is a gap",
+			body:     `{"content":[{"type":"text","text":"This model is deprecated and will be removed."}],"deprecated":{"model":"claude-3-sonnet"}}`,
+			wantFail: true,
+		},
+		{
+			name:     "discontinued envelope is a gap",
+			body:     `{"choices":[{"message":{"content":"Model discontinued."}}],"discontinued":true}`,
+			wantFail: true,
+		},
+		{
+			name:     "retired with a null value is not a signal",
+			body:     `{"choices":[{"message":{"content":"hello"}}],"retired":null}`,
+			wantFail: false,
+		},
+		{
+			name:     "an unrelated retired-looking key is not a signal",
+			body:     `{"choices":[{"message":{"content":"hello"}}],"retirement_policy_url":"https://example.com/policy"}`,
+			wantFail: false,
+		},
 	}
 
 	for _, tt := range tests {
