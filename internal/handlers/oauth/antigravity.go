@@ -35,7 +35,7 @@ func getAntigravityOAuthConfig() (clientID, clientSecret, tokenURL string) {
 	// Upstream installed-app OAuth credentials are public by design; split so
 	// GitHub push protection does not flag them.
 	clientID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep" + ".apps.googleusercontent.com"
-		clientSecret = "GOCSPX-" + "K58FWR486LdLJ1mLB8sXC4z6qDAf"
+	clientSecret = "GOCSPX-" + "K58FWR486LdLJ1mLB8sXC4z6qDAf"
 	tokenURL = googleOAuthTokenURL
 
 	if cfg, ok := providers.KnownOAuthConfigs["antigravity"]; ok {
@@ -59,11 +59,7 @@ func getAntigravityOAuthConfig() (clientID, clientSecret, tokenURL string) {
 }
 
 func getAntigravityRedirectURI(r *http.Request) string {
-	redirectURI := strings.TrimSpace(r.URL.Query().Get("redirect_uri"))
-	if validRedirectURI(redirectURI) {
-		return redirectURI
-	}
-	return "http://localhost:8080/callback"
+	return callbackRedirectURI(r)
 }
 
 // HandleAntigravityAuthorize returns the Google OAuth authorization URL for Antigravity.
