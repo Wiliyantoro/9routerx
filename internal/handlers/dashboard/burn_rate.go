@@ -179,6 +179,12 @@ func (h *DashboardHandler) HandleGetBurnRate(w http.ResponseWriter, r *http.Requ
 				})
 			}
 		}
+		// A truncated read would return a partial budget projection as if
+		// it were complete; surface the failure instead of under-reporting.
+		if rowsErr := rows.Err(); rowsErr != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, "budgets: read failed")
+			return
+		}
 	}
 	if budgets == nil {
 		budgets = []map[string]any{}

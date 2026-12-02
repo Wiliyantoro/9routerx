@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"9routerx/proxy/internal/analyticsrange"
+	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/pricing"
 )
 
@@ -788,6 +789,13 @@ WHERE NOT EXISTS (SELECT 1 FROM compressionAnalytics ca WHERE ca.requestId = ?)`
 					)
 				}
 			}
+			// A read that fails partway (locked page, dropped connection) ends
+			// rows.Next() early; the backfill would silently skip compressed
+			// rows and undercount savings. Logged, not fatal: this is a
+			// best-effort startup migration and must not abort schema init.
+			if rowsErr := rows.Err(); rowsErr != nil {
+				log.Warn("db", "compression backfill read incomplete", "error", rowsErr)
+			}
 		}
 	}
 
@@ -850,6 +858,10 @@ WHERE NOT EXISTS (
 						ts, prov, savedTok,
 					)
 				}
+			}
+			// Same truncation guard as the requestDetails pass above.
+			if rowsErr := uhRows.Err(); rowsErr != nil {
+				log.Warn("db", "compression backfill usageHistory read incomplete", "error", rowsErr)
 			}
 		}
 	}

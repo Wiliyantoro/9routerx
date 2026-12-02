@@ -2,8 +2,10 @@
 package semanticcache
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"testing"
 	"time"
 
@@ -148,5 +150,20 @@ func TestPersistentLRUStore_Janitor(t *testing.T) {
 
 	if store.DBLen() != 0 {
 		t.Errorf("expected janitor to prune expired DB entries, got %d", store.DBLen())
+	}
+}
+
+// TestHydrate_ChecksRowsErr pins S2 deterministically: the Hydrate loop must call
+// rows.Err() after iteration ends, otherwise a read that fails partway
+// silently drops rows (analytics totals / budget projection / hydrated cache)
+// with no error. Source guard because sqlite cannot be made to fail mid-scan
+// reliably in-process.
+func TestHydrate_ChecksRowsErr(t *testing.T) {
+	src, err := os.ReadFile("persistent_store.go")
+	if err != nil {
+		t.Fatalf("read source: %v", err)
+	}
+	if !bytes.Contains(src, []byte("rows.Err()")) {
+		t.Errorf("persistent_store.go does not check rows.Err(); a truncated read would drop rows silently")
 	}
 }
