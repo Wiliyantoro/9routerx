@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 430" width="1600" height="430" role="img" aria-labelledby="rf-t">
+  <title id="rf-t">Request flow: 28 AI coding clients call one 9routerx binary on port 20128; governance and per-key policy, toke</title>
+  <desc id="rf-t-d">Request flow: 28 AI coding clients call one 9routerx binary on port 20128; governance and per-key policy, token saver suite, semantic cache, combo router with resilience; then auto fallback cascade subscription to cheap to free.</desc>
+  <defs>
+    <pattern id="gp" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1"/>
+    </pattern>
+    <style>
+      .fh { font-family: Inter, 'DejaVu Sans', system-ui, sans-serif; }
+      .fm { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; }
+    </style>
+  </defs>
+  <rect width="1600" height="430" fill="#0e0f11"/>
+  <rect width="1600" height="430" fill="url(#gp)"/>
+  <text x="56" y="52" fill="#eceef2" font-size="17" font-weight="700" class="fh">28 AI coding clients</text>
+  <g transform="translate(56,72)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Claude Code</text></g>
+  <g transform="translate(208,72)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">OpenAI Codex CLI</text></g>
+  <g transform="translate(360,72)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">OpenCode</text></g>
+  <g transform="translate(56,116)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Cursor</text></g>
+  <g transform="translate(208,116)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Antigravity</text></g>
+  <g transform="translate(360,116)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Gemini CLI</text></g>
+  <g transform="translate(56,160)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Cline</text></g>
+  <g transform="translate(208,160)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Roo Code</text></g>
+  <g transform="translate(360,160)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Droid</text></g>
+  <g transform="translate(56,204)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Continue</text></g>
+  <g transform="translate(208,204)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">Amp</text></g>
+  <g transform="translate(360,204)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">OpenClaw</text></g>
+  <g transform="translate(56,248)"><rect x="0" y="0" width="138" height="34" rx="8" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="12" y="22" fill="rgba(236,238,242,0.85)" font-size="12.5" class="fm">+ 16 more</text></g>
+  <path d="M 530 215 H 586" stroke="rgba(236,238,242,0.10)" stroke-width="1.6"/><path d="M 578 209 L 590 215 L 578 221" fill="none" stroke="#3b82f6" stroke-width="1.6"/>
+  <g transform="translate(600,42)">
+    <rect x="0" y="0" width="400" height="346" rx="16" fill="rgba(18,19,22,0.62)" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="200" y="40" text-anchor="middle" fill="#eceef2" font-size="19" font-weight="800" class="fh">9RouterX single binary</text>
+    <text x="200" y="64" text-anchor="middle" fill="#3b82f6" font-size="13" class="fm">:20128</text>
+    <g transform="translate(40,86)"><rect x="0" y="0" width="320" height="50" rx="10" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="160" y="30" text-anchor="middle" fill="#eceef2" font-size="14.5" class="fh">Governance &amp; per-key policy</text></g>
+    <path d="M 200 136 V 148" stroke="rgba(236,238,242,0.10)" stroke-width="1.4"/>
+    <g transform="translate(40,148)"><rect x="0" y="0" width="320" height="50" rx="10" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="160" y="30" text-anchor="middle" fill="#eceef2" font-size="14.5" class="fh">Token Saver Suite (20-40%)</text></g>
+    <path d="M 200 198 V 210" stroke="rgba(236,238,242,0.10)" stroke-width="1.4"/>
+    <g transform="translate(40,210)"><rect x="0" y="0" width="320" height="50" rx="10" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="160" y="30" text-anchor="middle" fill="#eceef2" font-size="14.5" class="fh">Semantic cache</text></g>
+    <path d="M 200 260 V 272" stroke="rgba(236,238,242,0.10)" stroke-width="1.4"/>
+    <g transform="translate(40,272)"><rect x="0" y="0" width="320" height="50" rx="10" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/><text x="160" y="30" text-anchor="middle" fill="#eceef2" font-size="14.5" class="fh">Combo Router + Resilience</text></g>
+  </g>
+  <path d="M 1010 215 H 1066" stroke="rgba(236,238,242,0.10)" stroke-width="1.6"/><path d="M 1058 209 L 1070 215 L 1058 221" fill="none" stroke="#3b82f6" stroke-width="1.6"/>
+  <g transform="translate(1080,62)">
+    <rect x="0" y="0" width="460" height="92" rx="14" fill="rgba(18,19,22,0.62)" stroke="#3b82f6" stroke-width="1.4"/>
+    <text x="28" y="40" fill="#3b82f6" font-size="20" font-weight="800" class="fh">1. Subscription</text>
+    <text x="28" y="66" fill="rgba(236,238,242,0.68)" font-size="14" class="fm">OAuth / web-cookie first</text>
+  </g>
+  <path d="M 1310 154 V 174" stroke="rgba(236,238,242,0.10)" stroke-width="1.4"/><path d="M 1304 168 L 1310 176 L 1316 168" fill="none" stroke="#5fc58a" stroke-width="1.4"/>
+  <g transform="translate(1080,180)">
+    <rect x="0" y="0" width="460" height="92" rx="14" fill="rgba(18,19,22,0.62)" stroke="#5fc58a" stroke-width="1.4"/>
+    <text x="28" y="40" fill="#5fc58a" font-size="20" font-weight="800" class="fh">2. Cheap API</text>
+    <text x="28" y="66" fill="rgba(236,238,242,0.68)" font-size="14" class="fm">DeepSeek, Groq, Fireworks...</text>
+  </g>
+  <path d="M 1310 272 V 292" stroke="rgba(236,238,242,0.10)" stroke-width="1.4"/><path d="M 1304 286 L 1310 294 L 1316 286" fill="none" stroke="#5fc58a" stroke-width="1.4"/>
+  <g transform="translate(1080,298)">
+    <rect x="0" y="0" width="460" height="92" rx="14" fill="rgba(18,19,22,0.62)" stroke="#f97316" stroke-width="1.4"/>
+    <text x="28" y="40" fill="#f97316" font-size="20" font-weight="800" class="fh">3. Free tier</text>
+    <text x="28" y="66" fill="rgba(236,238,242,0.68)" font-size="14" class="fm">245 models / 37 providers</text>
+  </g>
+  <text x="1080" y="404" fill="rgba(236,238,242,0.55)" font-size="13" class="fm">auto fallback on 429 / 402 / 403 / 502</text>
+</svg>
