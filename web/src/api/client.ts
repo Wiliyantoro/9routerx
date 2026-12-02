@@ -2195,7 +2195,7 @@ export const api = {
    * model the provider still publishes. Omitting the provider syncs them all.
    */
   syncProviderModels: (provider?: string) =>
-    request<{ success: boolean; provider: string; synced: number; failed: number; revived: number; lastError?: string }>(
+    request<{ success: boolean; provider: string; synced: number; failed: number; revived: number; added?: number; lastError?: string }>(
       `/api/models/sync${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`,
       { method: 'POST' },
     ),

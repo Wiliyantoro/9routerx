@@ -1,5 +1,6 @@
 // 9RouterX — all source code port and modification by https://github.com/yanstd888/ — https://t.me/aiclub_id
 import { describe, expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
 import {
   formatCheckAllSummary,
   finalizeSweepStatuses,
@@ -188,5 +189,26 @@ describe('getBlockedModelIds', () => {
       m4: 'blocked',
     })
     expect(ids).toEqual(['m2', 'm4'])
+  })
+})
+
+// L-1b: a passing probe that reports another account for the model still parked
+// must not render as a plain green badge. The backend sets locked+lockedUntil;
+// the SPA has to surface it on the verdict so the operator sees the cooldown.
+describe('parseModelTestVerdict locked sibling', () => {
+  test('flags locked on an ok verdict that reports a parked sibling', () => {
+    const v = parseModelTestVerdict({
+      ok: true,
+      locked: true,
+      lockedUntil: '2099-01-01T00:00:00Z',
+      connectionId: 'conn-ok',
+    })
+    assert.strictEqual(v.status, 'ok')
+    assert.match(v.error ?? '', /[Ll]ocked|cooling/)
+  })
+  test('stays a plain green badge with no locked sibling', () => {
+    const v = parseModelTestVerdict({ ok: true, connectionId: 'conn-ok' })
+    assert.strictEqual(v.status, 'ok')
+    assert.strictEqual(v.error, null)
   })
 })

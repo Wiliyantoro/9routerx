@@ -626,7 +626,16 @@ func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) sav
 	}[provider])
 	id := provider + "-" + shortHash(t.access)
 	dataMap := map[string]any{"apiKey": t.access, "accessToken": t.access}
-	if t.refresh != "" {
+	// FreePI (X-2): its device tokens last ~15 minutes and no refresher is
+	// registered, so a stored refreshToken only makes the background loop
+	// select the connection every tick and fail "no OAuth refresher for:
+	// freepi". The token is access-only; storing a refresh_token it cannot
+	// use turns a clean expiry into a per-tick error. Mark the connection
+	// re-login-required instead so the operator sees the honest state.
+	if provider == "freepi" {
+		dataMap["accessTokenOnly"] = true
+		dataMap["reloginRequired"] = "FreePI tokens expire after about 15 minutes and cannot be refreshed; sign in again."
+	} else if t.refresh != "" {
 		dataMap["refreshToken"] = t.refresh
 	}
 	if email != "" {
