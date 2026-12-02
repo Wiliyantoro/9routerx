@@ -145,8 +145,8 @@ func TestEmptyUpstreamError(t *testing.T) {
 		// The structured envelope is the reliable signal; the notice must not be
 		// relayed as the model's reply and must let combo fallback move on.
 		{
-			name: "openai shape retired envelope is a gap",
-			body: `{"choices":[{"message":{"role":"assistant","content":"The model \"glm-4.7\" has been retired and is no longer available. Use \"GLM-5\" instead."}}],"retired":{"model":"glm-4.7","replacement":"GLM-5"}}`,
+			name:     "openai shape retired envelope is a gap",
+			body:     `{"choices":[{"message":{"role":"assistant","content":"The model \"glm-4.7\" has been retired and is no longer available. Use \"GLM-5\" instead."}}],"retired":{"model":"glm-4.7","replacement":"GLM-5"}}`,
 			wantFail: true,
 		},
 		{
