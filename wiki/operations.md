@@ -204,6 +204,20 @@ it to bound GC pressure, but the gateway behaves as before without it.
 
 The listener's read-header, idle, and max-header-byte limits are compiled in
 rather than configurable. Tune the proxy in front of the gateway instead.
+## Optional runtime environment
+Besides the memory limit above, these environment knobs are read at startup.
+Unset means the documented default; a bad value is logged and ignored at
+startup.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SEMANTIC_CACHE_MAX_BYTES` | `64MiB` | Soft ceiling on the semantic cache store; oldest entries are trimmed past it. |
+| `SEMANTIC_CACHE_MAX_ENTRY_BYTES` | `512KiB` | Per-entry ceiling; larger entries are not stored. |
+| `STREAM_STALL_TIMEOUT_MS` | `360000` (6m) | Idle budget for an SSE stream before it is closed as stalled. Free-tier models stop after the 120s free-tier budget instead. `9ROUTERX_STREAM_STALL_TIMEOUT_MS` / `NINEROUTER_STREAM_STALL_TIMEOUT_MS` are legacy spellings; the first one set wins. |
+| `SEAT_ATTEMPT_BUDGET_MS` | `0` | Overall budget in milliseconds for seat-attempt retries; `0` keeps the policy default. `9ROUTERX_SEAT_ATTEMPT_BUDGET_MS` is the `9ROUTERX_`-prefixed spelling. |
+| `ROUTE_HEADERS` | unset | Optional extra headers attached to every upstream route call. |
+| `URL` | unset | Optional URL override for the CLI-tools panel. |
+| `SERVICE_BACKEND` | unset | Optional backend selector for the systemone lane. |
 
 ## Further reading
 
