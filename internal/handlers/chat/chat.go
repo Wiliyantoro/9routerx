@@ -115,9 +115,6 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// must not depend on the model resolving. resolveModel below is what turns
 	// an unknown model into a 400, and a cached answer for a model that has
 	// since been retired is still the answer this client already paid for.
-	// A model-test probe repeats a byte-identical body; a semantic hit on the
-	// second run would report a cached body as a fresh upstream answer (P-1).
-	// The probe measures the real provider, so it skips both cache layers.
 	if !reqBody.Stream && !handlerutil.IsProbeContext(ctx) && h.SemanticCache != nil && h.SemanticCache.Enabled() {
 		var openAIReq translator.OpenAIRequest
 		if err := json.Unmarshal(body, &openAIReq); err == nil {
@@ -149,12 +146,6 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// Only non-streaming requests: a streamed answer cannot be replayed as a
 	// whole, and hashing it would mean buffering the response this layer exists
 	// to avoid.
-	// A model-test probe sends a byte-identical body every run, so without
-	// this gate the SECOND probe of the same model was served from the
-	// exact-prompt cache in ~0-1ms and reported ok from the cached body —
-	// "Test all" then looked superhuman because every repeat was a hit
-	// (P-1). A probe must measure the real upstream, so it neither reads nor
-	// fills either cache.
 	if !reqBody.Stream && !handlerutil.IsProbeContext(ctx) && h.PromptCache != nil && h.SemanticCache != nil && h.SemanticCache.Enabled() {
 		if key, ok := promptcache.HashRequest(reqBody.Model, body); ok {
 			if entry, hit := h.PromptCache.Get(key); hit {
