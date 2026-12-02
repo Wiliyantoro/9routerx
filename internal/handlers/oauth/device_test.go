@@ -49,6 +49,27 @@ func TestFreepiDeviceFlowHandler(t *testing.T) {
 	if poll.Code != http.StatusOK || !strings.Contains(poll.Body.String(), `"status":"authorized"`) {
 		t.Fatalf("device poll = %d %s", poll.Code, poll.Body.String())
 	}
+	// X-2: FreePI tokens cannot be refreshed (no refresher registered, ~15 min
+	// lifetime), so a stored refresh_token only makes the background loop
+	// select the row every tick and fail. The connection must be access-only
+	// and carry a re-login hint instead.
+	var data string
+	if err := database.QueryRow(`SELECT data FROM providerConnections WHERE provider = 'freepi' LIMIT 1`).Scan(&data); err != nil {
+		t.Fatalf("read freepi connection: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(data), &parsed); err != nil {
+		t.Fatalf("parse freepi connection data: %v", err)
+	}
+	if _, hasRefresh := parsed["refreshToken"]; hasRefresh {
+		t.Error("freepi connection stored a refreshToken it cannot use; the background loop errors every tick (X-2)")
+	}
+	if parsed["accessTokenOnly"] != true {
+		t.Errorf("freepi connection missing accessTokenOnly=true: %v", parsed["accessTokenOnly"])
+	}
+	if hint, _ := parsed["reloginRequired"].(string); hint == "" {
+		t.Error("freepi connection missing the re-login hint")
+	}
 }
 
 func TestHandleDeviceStart_qoderLocal(t *testing.T) {
