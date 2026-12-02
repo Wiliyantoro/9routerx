@@ -120,17 +120,58 @@ func (h *MediaHandler) probeModel(r *http.Request, model, kind string) testModel
 	result := readProbeResult(rec, kind)
 	result.LatencyMs = time.Since(start).Milliseconds()
 	result.ConnectionID = connectionRecorder.ID()
-	// A green badge must not hide another account for this model that is still
-	// parked: the probe reached one connection, and a second one can still be
-	// under a cooldown that will reject real traffic (L-1b).
-	if lockedUntil, ok := h.earliestModelLock(connectionRecorder.ID()); ok {
-		result.Locked = true
-		result.LockedUntil = lockedUntil
-		if result.Note == "" {
-			result.Note = "ok (another account for this model is cooling until " + lockedUntil + ")"
+	// A probe that was refused before any upstream call is "not tested", not
+	// "model dead". The resolver answers a pinned-but-ineligible or a
+	// zero-candidate provider with an error and zero network I/O; without this
+	// the dashboard painted an instant red with latencyMs ~0 that read as the
+	// model being broken (P-2). Surface it as a note so the operator knows
+	// nothing was asked of the model. The pin is not redirected on purpose
+	// (connections.go), so the honest answer is "nothing was attempted".
+	if !result.OK && !result.Blocked && isNotAttemptedVerdict(result.Error) {
+		result.Note = "not tested: " + result.Error
+		result.Error = ""
+	}
+	if result.OK {
+		// A green badge must not hide another account for this model that is still
+		// parked: the probe reached one connection, and a second one can still be
+		// under a cooldown that will reject real traffic (L-1b).
+		if lockedUntil, ok := h.earliestModelLock(connectionRecorder.ID()); ok {
+			result.Locked = true
+			result.LockedUntil = lockedUntil
+			if result.Note == "" {
+				result.Note = "ok (another account for this model is cooling until " + lockedUntil + ")"
+			}
 		}
 	}
 	return result
+}
+
+// notAttemptedMarkers are the gateway-authored sentences that mean "this probe
+// never reached the upstream". Like cooldownMarkers they are produced by this
+// codebase, so matching on them cannot sweep in a provider's own wording.
+var notAttemptedMarkers = []string{
+	// getBestConnectionWithContext, when the pinned connection is disabled and
+	// the probe refuses to redirect (internal/handlers/chat/connections.go).
+	"a probe is not redirected to another account",
+	// The resolver, when the provider has no selectable connection at all.
+	"no active connections for provider",
+	// The disabled-arm wording of the same refusal.
+	"connection disabled",
+	"not eligible",
+}
+
+// isNotAttemptedVerdict reports whether a probe error means "nothing was asked
+// of the model", so it belongs in a note rather than a red row.
+func isNotAttemptedVerdict(errText string) bool {
+	if errText == "" {
+		return false
+	}
+	for _, marker := range notAttemptedMarkers {
+		if strings.Contains(errText, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // earliestModelLock reports the earliest account-wide cooldown still active on
