@@ -4,6 +4,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -40,20 +41,65 @@ type heroStats struct {
 	// WikiPages counts the pages generateWiki will publish: every wiki/*.md
 	// except index.md, whose slug belongs to this homepage.
 	WikiPages int
-	// Catalog facts (see catalogFreeModels below).
-	FreeModels   int
-	Keyless      int
-	TokenSavings string
+	// Catalog facts (see freeCatalogCounts below).
+	FreeModels    int
+	FreeProviders int
+	Keyless       int
+	TokenSavings  string
 }
 
-// The catalog facts ANGKA MUTLAK fixes for the site copy. They live beside the
-// computed stats and travel through the same guarded template fields, so the
-// hero renders them with the same "omit rather than invent" rule.
-const (
-	catalogFreeModels   = 248
-	catalogKeyless      = 24
-	catalogTokenSavings = "20–40%"
-)
+// catalog facts: no longer frozen constants. They are derived from
+// internal/providers/freemodels.go so the site copy cannot drift from the real
+// catalog. The token-saving range stays a static claim (it is a measured range,
+// not a countable fact).
+const catalogTokenSavings = "20–40%"
+
+// freeCatalogRowRE matches one freemodels.go catalog row: {"provider", "model",
+// regimeXxx}. Mirrors the pattern in tools/sitegen/freecounts_test.go so the
+// generator and the guard test read the source the same way.
+var freeCatalogRowRE = regexp.MustCompile(`\{"([^"]+)",\s*"[^"]+",\s*(regime[A-Za-z]+)`)
+
+// freeCatalogCounts derives (freeModels, freeProviders, keyless) from the
+// freemodels.go source using the same row shape tools/sitegen/freecounts_test.go
+// treats as the official parser: rows look like
+// {"provider", "model", regimeXxx}. A missing file degrades to zeros, never an
+// error, so a temp-dir fixture render still produces the page (just without the
+// free-tier numbers rather than inventing them).
+func freeCatalogCounts() (models, providersCount, keyless int) {
+	// Production runs from the repo root; the package tests run from
+	// tools/sitegen. Try both so the derive works either way.
+	var data []byte
+	var err error
+	for _, rel := range []string{
+		filepath.Join("internal", "providers", "freemodels.go"),
+		filepath.Join("..", "..", "internal", "providers", "freemodels.go"),
+	} {
+		data, err = os.ReadFile(rel)
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return 0, 0, 0
+	}
+	models, providersCount, keyless = parseFreeCatalogCounts(data)
+	return
+}
+
+// parseFreeCatalogCounts is the pure form freeCatalogCounts runs, split out so
+// the scan is unit-tested against a fixture instead of the live catalog.
+func parseFreeCatalogCounts(data []byte) (models, providersCount, keyless int) {
+	rows := freeCatalogRowRE.FindAllSubmatch(data, -1)
+	seen := map[string]bool{}
+	for _, row := range rows {
+		provider, regime := string(row[1]), string(row[2])
+		seen[provider] = true
+		if regime == "regimeKeyless" {
+			keyless++
+		}
+	}
+	return len(rows), len(seen), keyless
+}
 
 // collectHeroStats gathers all the numbers. Paths are relative to the
 // repository root because both the Pages workflow and a local render run the
@@ -61,13 +107,15 @@ const (
 // dir) degrades to a zero, never an error: the hero renders without that stat
 // rather than inventing one.
 func collectHeroStats(wikiDir string) heroStats {
+	freeModels, freeProviders, keyless := freeCatalogCounts()
 	return heroStats{
-		Version:      readVersion(),
-		Providers:    countProviders(),
-		WikiPages:    countWikiPages(wikiDir),
-		FreeModels:   catalogFreeModels,
-		Keyless:      catalogKeyless,
-		TokenSavings: catalogTokenSavings,
+		Version:       readVersion(),
+		Providers:     countProviders(),
+		WikiPages:     countWikiPages(wikiDir),
+		FreeModels:    freeModels,
+		FreeProviders: freeProviders,
+		Keyless:       keyless,
+		TokenSavings:  catalogTokenSavings,
 	}
 }
 
@@ -90,11 +138,19 @@ func readVersion() string {
 // never offers them — counting them would overstate what a visitor can
 // actually connect.
 func countProviders() int {
-	data, err := os.ReadFile(filepath.Join("internal", "providers", "provider_registry.go"))
-	if err != nil {
-		return 0
+	// Production runs from the repo root; the package tests run from
+	// tools/sitegen. Try both so the derive works either way.
+	for _, rel := range []string{
+		filepath.Join("internal", "providers", "provider_registry.go"),
+		filepath.Join("..", "..", "internal", "providers", "provider_registry.go"),
+	} {
+		data, err := os.ReadFile(rel)
+		if err != nil {
+			continue
+		}
+		return countProvidersIn(data)
 	}
-	return countProvidersIn(data)
+	return 0
 }
 
 // countProvidersIn is the pure line-scan countProviders runs, split out so the
@@ -175,7 +231,7 @@ const pageTemplate = `<!doctype html>
     <title>9RouterX — Local AI gateway &amp; token saver</title>
     <meta
       name="description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
     />
     <meta
       name="keywords"
@@ -186,7 +242,7 @@ const pageTemplate = `<!doctype html>
     <meta property="og:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       property="og:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
     />
     <meta property="og:url" content="https://yanstd888.github.io/9routerx/readme.html" />
     <meta property="og:type" content="website" />
@@ -194,7 +250,7 @@ const pageTemplate = `<!doctype html>
     <meta name="twitter:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       name="twitter:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
     />
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
@@ -499,7 +555,7 @@ const pageTemplate = `<!doctype html>
               <p>trae &middot; windsurf &middot; Zed</p>
             </article>
             <article class="catalog-card">
-              <span class="catalog-num">29</span>
+              <span class="catalog-num">{{ if .Stats.FreeProviders }}{{ .Stats.FreeProviders }}{{ end }}</span>
               <span class="catalog-label">Free-tier</span>
               <p>OpenCode Free &middot; BluesMinds &middot; Chutes AI &mdash; a free AI API path for side projects and CI</p>
             </article>
@@ -576,8 +632,8 @@ const pageTemplate = `<!doctype html>
               <span class="flow-num" aria-hidden="true">04</span>
               <h3>Free tier &amp; keyless</h3>
               <p>
-                <strong>29</strong> free-tier providers and <strong>248</strong> free models,
-                <strong>24</strong> of them keyless &mdash; zero-login via opencode and gemini-web;
+                <strong>{{ if .Stats.FreeProviders }}{{ .Stats.FreeProviders }}{{ end }}</strong> free-tier providers and <strong>{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }}{{ end }}</strong> free models,
+                <strong>{{ if .Stats.Keyless }}{{ .Stats.Keyless }}{{ end }}</strong> of them keyless &mdash; zero-login via opencode and gemini-web;
                 antigravity needs a one-time Google login.
               </p>
               <div class="flow-mock mock-keyless" aria-hidden="true">
