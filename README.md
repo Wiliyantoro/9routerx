@@ -265,6 +265,13 @@ docker run -d \
 | Variable | Effect |
 | :--- | :--- |
 | `9ROUTERX_GOMEMLIMIT` | Optional soft Go heap limit in byte syntax (`512MiB`, `1.5GiB`). Unset keeps the Go default. Invalid values are logged and ignored at startup. |
+| `SEMANTIC_CACHE_MAX_BYTES` | Soft ceiling on the semantic cache store in bytes (`64MiB` default). Trims the oldest entries past it. |
+| `SEMANTIC_CACHE_MAX_ENTRY_BYTES` | Per-entry ceiling on the semantic cache (`512KiB` default). Larger entries are not stored. |
+| `STREAM_STALL_TIMEOUT_MS` | Idle budget for an SSE stream before it is closed as stalled (`360000` = 6m default). Free-tier models instead stop after the 120s free-tier budget. `9ROUTERX_STREAM_STALL_TIMEOUT_MS` / `NINEROUTER_STREAM_STALL_TIMEOUT_MS` are legacy spellings of the same knob; the first one set wins. |
+| `SEAT_ATTEMPT_BUDGET_MS` | Overall budget in milliseconds for seat-attempt retries (`0` = policy default). `9ROUTERX_SEAT_ATTEMPT_BUDGET_MS` is the `9ROUTERX_`-prefixed spelling. |
+| `ROUTE_HEADERS` | Optional extra headers attached to every upstream route call (JSON object). |
+| `URL` | Optional override of the URL a CLI tool points at in the CLI-tools panel. |
+| `SERVICE_BACKEND` | Optional backend selector for the systemone lane. |
 ## Screenshots
 
 Every screen ships in dark and light themes, at desktop and mobile widths. The

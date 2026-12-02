@@ -13,18 +13,13 @@
     type ProviderNode,
     type Settings
   } from './api/client'
-  import AddProviderFromLinkModal from './components/connections/AddProviderFromLinkModal.svelte'
-  import ImportProviderModal from './components/connections/ImportProviderModal.svelte'
   import { parseProviderShareHash, type ProviderShareLink } from './lib/providerShare'
-  import OAuthCallbackView from './components/connections/OAuthCallbackView.svelte'
   import LoginView from './components/LoginView.svelte'
   import SkillsView from './components/SkillsView.svelte'
   import FreeTierView from './components/FreeTierView.svelte'
   import WebExecView from './components/webexec/WebExecView.svelte'
-  import WebhookTargetsView from './components/notifications/WebhookTargetsView.svelte'
   import SecurityLogView from './components/security/SecurityLogView.svelte'
   import AuditLogView from './components/security/AuditLogView.svelte'
-  import PlansView from './components/plans/PlansView.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import UpdateModal from './components/UpdateModal.svelte'
   import UpdateBanner from './components/UpdateBanner.svelte'
@@ -429,7 +424,13 @@
 />
 
 {#if isOAuthCallback}
-  <OAuthCallbackView />
+  {#await import('./components/connections/OAuthCallbackView.svelte')}
+    <div class="min-h-screen flex items-center justify-center bg-bg">
+      <Loader2 class="w-6 h-6 animate-spin text-brand-500" aria-hidden="true" />
+    </div>
+  {:then mod}
+    <mod.default />
+  {/await}
 {:else if isAuthChecking}
   <div class="min-h-screen flex items-center justify-center bg-bg p-4">
     <div class="text-center">
@@ -453,7 +454,10 @@
   <div class="flex h-screen w-full overflow-hidden bg-bg text-text-main font-body transition-colors duration-300">
     <Toasts />
     {#if isImportOpen}
-      <ImportProviderModal
+      {#await import('./components/connections/ImportProviderModal.svelte')}
+        <span></span>
+      {:then mod}
+      <mod.default
         isOpen
         onClose={() => {
           isImportOpen = false
@@ -469,9 +473,13 @@
           pendingAddLinks = links
         }}
       />
+      {/await}
     {/if}
     {#if pendingAddLinks.length}
-      <AddProviderFromLinkModal
+      {#await import('./components/connections/AddProviderFromLinkModal.svelte')}
+        <span></span>
+      {:then mod}
+      <mod.default
         isOpen
         links={pendingAddLinks}
         onClose={() => (pendingAddLinks = [])}
@@ -486,6 +494,7 @@
           }
         }}
       />
+      {/await}
     {/if}
     <!-- C2: skip link — first focusable element, jumps past the sidebar to
          the main content column. Visually hidden until focused. -->
@@ -736,7 +745,7 @@
             {:else if activeTab === 'audit-log'}
               <AuditLogView />
             {:else if activeTab === 'plans'}
-              <PlansView />
+              <LazyView load={() => import('./components/plans/PlansView.svelte')} />
             {:else if activeTab === 'jailbreak'}
               <LazyView load={() => import('./components/JailbreakView.svelte')} />
             {:else if activeTab === 'free-tier'}
@@ -744,7 +753,7 @@
             {:else if activeTab === 'webexec'}
               <WebExecView />
             {:else if activeTab === 'webhooks'}
-              <WebhookTargetsView />
+              <LazyView load={() => import('./components/notifications/WebhookTargetsView.svelte')} />
             {/if}
             <!-- FASE UI-GLEPH: the tagline the rebrand had to keep, one mono
                  line at the foot of every dashboard page (spec §4). -->
