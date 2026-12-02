@@ -12,6 +12,66 @@ import (
 	"9routerx/proxy/internal/db"
 )
 
+func TestFreepiDeviceFlowHandler(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	original := deviceClient.Transport
+	deviceClient.Transport = deviceRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/auth/github/device":
+			if req.Method != http.MethodPost {
+				t.Errorf("device method = %s, want POST", req.Method)
+			}
+			_, _ = rec.WriteString(`{"session_id":"fixture-session","user_code":"ABCD","verification_uri":"https://freepi.ai/activate","verification_uri_complete":"https://freepi.ai/activate?code=ABCD","interval":5,"expires_in":899}`)
+		case "/auth/consent":
+			_, _ = rec.WriteString(`{"ok":true}`)
+		case "/auth/token":
+			_, _ = rec.WriteString(`{"access_token":"fixture-access","refresh_token":"fixture-refresh","expires_in":899}`)
+		default:
+			t.Errorf("unexpected FreePI path %s", req.URL.Path)
+			rec.WriteHeader(http.StatusNotFound)
+		}
+		return rec.Result(), nil
+	})
+	t.Cleanup(func() { deviceClient.Transport = original })
+
+	handler := NewOAuthHandler(db.NewRepo(database))
+	start := httptest.NewRecorder()
+	handler.HandleDeviceStart(start, httptest.NewRequest(http.MethodPost, "/api/oauth/device/start", strings.NewReader(`{"provider":"freepi"}`)))
+	if start.Code != http.StatusOK || !strings.Contains(start.Body.String(), `"verification_uri_complete":"https://freepi.ai/activate?code=ABCD"`) {
+		t.Fatalf("device start = %d %s", start.Code, start.Body.String())
+	}
+
+	poll := httptest.NewRecorder()
+	handler.HandleDevicePoll(poll, httptest.NewRequest(http.MethodPost, "/api/oauth/device/poll", strings.NewReader(`{"provider":"freepi","device_code":"fixture-session"}`)))
+	if poll.Code != http.StatusOK || !strings.Contains(poll.Body.String(), `"status":"authorized"`) {
+		t.Fatalf("device poll = %d %s", poll.Code, poll.Body.String())
+	}
+	// X-2: FreePI tokens cannot be refreshed (no refresher registered, ~15 min
+	// lifetime), so a stored refresh_token only makes the background loop
+	// select the row every tick and fail. The connection must be access-only
+	// and carry a re-login hint instead.
+	var data string
+	if err := database.QueryRow(`SELECT data FROM providerConnections WHERE provider = 'freepi' LIMIT 1`).Scan(&data); err != nil {
+		t.Fatalf("read freepi connection: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(data), &parsed); err != nil {
+		t.Fatalf("parse freepi connection data: %v", err)
+	}
+	if _, hasRefresh := parsed["refreshToken"]; hasRefresh {
+		t.Error("freepi connection stored a refreshToken it cannot use; the background loop errors every tick (X-2)")
+	}
+	if parsed["accessTokenOnly"] != true {
+		t.Errorf("freepi connection missing accessTokenOnly=true: %v", parsed["accessTokenOnly"])
+	}
+	if hint, _ := parsed["reloginRequired"].(string); hint == "" {
+		t.Error("freepi connection missing the re-login hint")
+	}
+}
+
 func TestHandleDeviceStart_qoderLocal(t *testing.T) {
 	// Qoder start is fully local (no network): PKCE + nonce + URLs.
 	handler := NewOAuthHandler(nil)

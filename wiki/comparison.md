@@ -14,8 +14,8 @@ How 9RouterX relates to **9Router** (decolua — the JavaScript project it was p
 |---|---|---|---|
 | Runtime | Single native Go binary + embedded Svelte 5 dashboard | JavaScript / Node.js + Next.js | TypeScript / Node.js |
 | Install | One binary (~48 MB linux-amd64), zero runtime deps | `npm i -g 9router` (6 deps, needs Node) | npm (~105 deps) / Docker / pnpm |
-| Providers | <!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in entries (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API category · <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> OAuth category · <!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> free · <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> cookie; categories are not authentication-flow counts) | 40+ | 375–380 (150+ free) |
-| Free models | 248 across 36 providers (24 keyless) | 100+ | 1,400+ models, ~1.62B free tokens/mo |
+| Providers | <!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in entries (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API category · <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> OAuth category · <!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> free · <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> cookie; categories are not authentication-flow counts) | 40+ | 375–380 (150+ free) |
+| Free models | 245 across 37 providers (24 keyless) | 100+ | 1,400+ models, ~1.62B free tokens/mo |
 | Dashboard | Svelte 5 + Vite + Tailwind 4, embedded (1 dashboard dep) | Next.js React app | Desktop / PWA |
 | Database | Embedded SQLite, drop-in schema-compatible | Same SQLite schema | SQLite |
 | Usage under heavy traffic | *On paper:* compiled native process, no V8/GC overhead as queues grow — no public benchmark; measure on your workload | *On paper:* Node.js event loop; depends on Node version and warm-up | *On paper:* Node.js, same caveats |
@@ -26,7 +26,7 @@ transport limits. Catalog size does not guarantee live upstream availability.
 
 ## What 9RouterX adds over 9Router
 
-9RouterX is a Go port of 9Router with its own layer on top: full per-key governance (daily USD cutoffs, request limits, IP whitelists, PII masking) where upstream has basic key auth; a semantic cache + prompt cache layer where upstream passes through; the Token Saver suite (20–40% RTK compression, 50+ per-tool filters, GCF headroom, tool-call repair); a catalog of 248 free models across 36 providers (24 keyless); and MCP, A2A, TLS stealth, MITM inspector, webhooks, Telegram bot and Vault modules. Both share the same SQLite schema — a 9Router database drops straight in (see [Parity](parity)).
+9RouterX is a Go port of 9Router with its own layer on top: full per-key governance (daily USD cutoffs, request limits, IP whitelists, PII masking) where upstream has basic key auth; a semantic cache + prompt cache layer where upstream passes through; the Token Saver suite (20–40% RTK compression, 50+ per-tool filters, GCF headroom, tool-call repair); a catalog of 245 free models across 37 providers (24 keyless); and MCP, A2A, TLS stealth, MITM inspector, webhooks, Telegram bot and Vault modules. Both share the same SQLite schema — a 9Router database drops straight in (see [Parity](parity)).
 
 ## Where OmniRoute is bigger
 

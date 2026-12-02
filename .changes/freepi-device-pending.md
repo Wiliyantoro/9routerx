@@ -1,0 +1,8 @@
+## Fixed
+- F-1: FreePI device login no longer aborts at "token poll returned no access_token" while the operator is still completing GitHub login. Upstream signals PENDING with HTTP 200 and body `{"status":"pending"}`, which fell through to the token decoder, produced an empty AccessToken, and returned a message the retry loop in `internal/handlers/oauth/device.go` does not match on — so it surfaced as a hard error. The poll now decodes the status envelope (matched case-insensitively, covering `pending`, `authorization_pending` and `slow_down`) before the token shape and returns the `authorization_pending` sentinel the handler retries on. The former 202/404/429 handling is unchanged, and a 200 carrying a real access_token is never treated as pending.
+- F-2: fixture tests pin all four poll outcomes — 200 `{"status":"pending"}` retries, 200 with a real access_token authorises, 403 `consent_required` surfaces as a real error, and 400 `{"code":"bad_request"}` surfaces as a real error (confirmed against the live upstream probe).
+
+## Verification
+- `TestFreepiPollPendingIsRetried`, `TestFreepiPollCaseInsensitivePending`, `TestFreepiPollConsentRequiredIsHardError` and `TestFreepiPollBadRequestIsHardError` were written first and failed against the unmodified tree with exactly the reported symptom, then passed after the fix. Existing `TestFreepiDeviceFlowConsentBeforePoll` and `TestFreepiDeviceFlowConsentFailedStops` remain green.
+- Mutation proof: dropping `"pending"` from the envelope switch made the two pending tests fail with "want the authorization_pending sentinel"; restoring it returned green.
+- Local gates: `go build ./...`, `go vet ./...`, full `go test ./... -count=1`, `bun test src`, `bun run build` all PASS.

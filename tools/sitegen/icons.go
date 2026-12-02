@@ -121,6 +121,7 @@ var headingIcons = map[string]string{
 	"architecture-comparison":                      "compass",
 	"credential-encryption":                        "lock",
 	"claude-web-unofficial-opt-in":                 "cloud",
+	"contributors":                                 "users",
 	"star-history":                                 "activity",
 	"frequently-asked-questions-faq":               "help-circle",
 	"contributing":                                 "users",

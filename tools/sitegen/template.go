@@ -175,26 +175,26 @@ const pageTemplate = `<!doctype html>
     <title>9RouterX — Local AI gateway &amp; token saver</title>
     <meta
       name="description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 155 providers, 248 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
     />
     <meta
       name="keywords"
       content="ai router, llm gateway, local ai gateway, token saver, claude code proxy, codex proxy, cursor proxy, opencode, openai-compatible, free ai api, keyless llm, automatic fallback, golang, single binary, mcp server, a2a, semantic cache"
     />
-    <link rel="canonical" href="https://yanstd888.github.io/9routerx/" />
+    <link rel="canonical" href="https://yanstd888.github.io/9routerx/readme.html" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta property="og:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       property="og:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 155 providers, 248 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
     />
-    <meta property="og:url" content="https://yanstd888.github.io/9routerx/" />
+    <meta property="og:url" content="https://yanstd888.github.io/9routerx/readme.html" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       name="twitter:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 155 providers, 248 free models, automatic fallback and 20-40% token savings."
+      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings."
     />
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
@@ -435,7 +435,7 @@ const pageTemplate = `<!doctype html>
       <!-- Landing sections. Every claim, command and answer below is
            README/wiki text, condensed but not invented. -->
       <div class="landing">
-        <!-- The catalog: what "155 providers" is made of, with the connectable
+        <!-- The catalog: what "394 providers" is made of, with the connectable
              count the build computed (the same number the hero strip shows —
              never a hardcoded figure) and the per-auth breakdown. -->
         <section id="catalog" aria-labelledby="catalog-title">
@@ -1021,7 +1021,7 @@ const colophon = `    <footer class="colophon">
             /></span>
             <span>9RouterX</span>
           </a>
-          <p>Local AI gateway and token saver. One endpoint, 155 providers.</p>
+          <p>Local AI gateway and token saver. One endpoint, 394 providers.</p>
         </div>
         <nav class="colophon-columns" aria-label="Footer">
           <div class="colophon-col">
@@ -1046,7 +1046,7 @@ const colophon = `    <footer class="colophon">
           <div class="colophon-col">
             <h3>Community</h3>
             <ul>
-              <li><a href="https://t.me/aiclub_id">Telegram group</a></li>
+              <li><a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a></li>
               <li><a href="https://github.com/{{ .Repo }}">GitHub repo</a></li>
               <li><a href="https://github.com/{{ .Repo }}/issues">GitHub Issues</a></li>
             </ul>
@@ -1207,7 +1207,7 @@ var readmeTemplate = `<!doctype html>
           <a href="installation.html">Wiki</a>
           <a href="https://github.com/{{ .Repo }}">Repository</a>
           <a href="https://github.com/{{ .Repo }}/releases">Releases</a>
-          <a href="https://t.me/aiclub_id">Telegram group</a>
+          <a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a>
         </nav>
       </div>
     </header>

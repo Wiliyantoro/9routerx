@@ -6,13 +6,13 @@ section: Using the Gateway
 
 # Providers
 
-9RouterX has <!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in provider entries: <!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> in the API-key category, <!-- GEN:PROVIDERCOUNT oauth -->34<!-- /GEN --> in
-OAuth, <!-- GEN:PROVIDERCOUNT freeAll -->32<!-- /GEN --> in the free categories, and <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> in web-cookie. These are catalog groups,
+9RouterX has <!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> built-in provider entries: <!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> in the API-key category, <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> in
+OAuth, <!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> in the free categories, and <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> in web-cookie. These are catalog groups,
 not counts of guaranteed authentication flows; for example, `muse` is grouped
 under OAuth but uses API-key authentication. The grouped catalog also includes
 two custom endpoint templates, which are not built-in providers.
 
-The static catalog contains 248 free models across 36 providers, including 24
+The static catalog contains 245 free models across 37 providers, including 24
 keyless models. Antigravity requires one Google OAuth login; OpenCode offers
 zero-login access. Catalog inclusion does not guarantee current upstream
 availability or quota. Provider-specific credentials and dispatch paths remain

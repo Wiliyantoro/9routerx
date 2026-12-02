@@ -152,23 +152,46 @@ func opencodeServerMajor(version string) int {
 	return major
 }
 
-// opencodeServerResolveModel reads the server catalog with a 60s TTL. Bare
-// model ids are keyed to the first provider that declares them; a model the
-// catalog does not know is a client 404.
+// opencodeServerResolveModel reads server catalog with 60s TTL. Unknown ids
+// retain upstream's last-segment lookup and synthetic-model fallback.
 func opencodeServerResolveModel(ctx context.Context, client *http.Client, base, model string) (opencodeServerModel, error) {
+	bare := model
+	if slash := strings.LastIndexByte(bare, '/'); slash >= 0 {
+		bare = bare[slash+1:]
+	}
 	models, err := opencodeServerCatalog(ctx, client, base)
 	if err != nil {
 		return opencodeServerModel{}, err
 	}
-	if found, ok := models[model]; ok {
+	if found, ok := models[bare]; ok {
 		return found, nil
 	}
-	for _, seed := range opencodeServerSeedModelIDs {
-		if seed == model {
-			return opencodeServerModel{ID: model, ProviderID: "opencode", Free: true}, nil
+	if bare != model {
+		if found, ok := models[model]; ok {
+			return found, nil
 		}
 	}
-	return opencodeServerModel{}, proxy.UpstreamFailure(http.StatusNotFound, "unknown OpenCode CLI Server model: "+model)
+	// A miss triggers one immediate refresh; failed early catalog fetches can
+	// otherwise pin a seed-only catalog for its whole TTL.
+	invalidateOpenCodeServerCatalog(base)
+	models, err = opencodeServerCatalog(ctx, client, base)
+	if err != nil {
+		return opencodeServerModel{}, err
+	}
+	if found, ok := models[bare]; ok {
+		return found, nil
+	}
+	providerID := "opencode"
+	if slash := strings.LastIndexByte(model, '/'); slash > 0 {
+		providerID = model[:slash]
+	}
+	return opencodeServerModel{ID: bare, ProviderID: providerID, Free: strings.HasSuffix(bare, "-free")}, nil
+}
+
+func invalidateOpenCodeServerCatalog(base string) {
+	opencodeServerCatalogMu.Lock()
+	delete(opencodeServerCatalogs, base)
+	opencodeServerCatalogMu.Unlock()
 }
 func opencodeServerCatalog(ctx context.Context, client *http.Client, base string) (map[string]opencodeServerModel, error) {
 	opencodeServerCatalogMu.Lock()

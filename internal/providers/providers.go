@@ -884,10 +884,22 @@ var KnownProviders = map[string]ProviderConfig{
 	// WorkBuddy: streaming-only gateway on www.workbuddy.ai (OmniRoute
 	// open-sse registry n/workbuddy family, pinned 632d84f5).
 	"workbuddy": {
-		BaseURL:       "https://www.workbuddy.ai/v2/chat/completions",
-		AuthHeader:    "Authorization",
-		AuthScheme:    "bearer",
-		StaticHeaders: map[string]string{"X-Product": "SaaS"},
+		BaseURL:    "https://www.workbuddy.ai/v2/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+		// The full client profile upstream requires on every gateway route.
+		// The refresh path already carried User-Agent/X-Product/X-Domain; the
+		// rest are the same set the /v3/config sync uses, so the two lanes
+		// authenticate identically and cannot drift apart.
+		StaticHeaders: map[string]string{
+			"User-Agent":       "WorkBuddy/5.5.6",
+			"X-Product":        "SaaS",
+			"X-IDE-Type":       "WorkBuddy",
+			"X-IDE-Name":       "WorkBuddy",
+			"X-IDE-Version":    "5.5.6",
+			"X-Requested-With": "XMLHttpRequest",
+			"X-Domain":         "www.workbuddy.ai",
+		},
 	},
 	"nanobanana": {
 		BaseURL:    "https://api.nanobananaapi.ai/v1/chat/completions",
@@ -2625,20 +2637,25 @@ var KnownProviders = map[string]ProviderConfig{
 	// 7fd5698): anonymous OpenAI chat; the transport sends an empty
 	// Authorization header, which the NoAuth config expresses by sending none.
 	"ovh": {
-		BaseURL:    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
-		NoAuth:     true,
-	},
-	// AI Horde crowdsourced inference: OpenAI-compatible chat over
-	// oai.aihorde.net; the documented anonymous key rides when a connection
-	// carries one, and NoAuth lets keyless requests through.
-	"aihorde": {
-		BaseURL:      "https://oai.aihorde.net/v1/chat/completions",
+		BaseURL:      "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
 		AuthHeader:   "Authorization",
 		AuthScheme:   "bearer",
 		AuthOptional: true,
 	},
+
+	// AI Horde crowdsourced inference: OpenAI-compatible chat over
+	// oai.aihorde.net; the documented anonymous key rides when a connection
+	// carries one, and an anonymous API key is used unless operator supplies
+	// optional higher-priority credentials.
+	"aihorde": {
+		BaseURL:        "https://oai.aihorde.net/v1/chat/completions",
+		AuthHeader:     "Authorization",
+		AuthScheme:     "bearer",
+		DefaultAPIKey:  "0000000000",
+		AuthOptional:   true,
+		StallTimeoutMs: 120000,
+	},
+
 	// arena.ai evaluation lane: the executor owns the wire protocol; the
 	// BaseURL only lets an operator repoint the endpoint.
 	"arena-ai": {
@@ -2878,11 +2895,6 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Hidden:     true,
-	},
-	"devin-cli": {
-		BaseURL:    "devin://acp/stdio",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
 	},
 	"kilo-gateway": {
 		BaseURL:    "https://api.kilo.ai/api/gateway/chat/completions",

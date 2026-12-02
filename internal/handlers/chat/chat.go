@@ -115,7 +115,7 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// must not depend on the model resolving. resolveModel below is what turns
 	// an unknown model into a 400, and a cached answer for a model that has
 	// since been retired is still the answer this client already paid for.
-	if !reqBody.Stream && h.SemanticCache != nil && h.SemanticCache.Enabled() {
+	if !reqBody.Stream && !handlerutil.IsProbeContext(ctx) && h.SemanticCache != nil && h.SemanticCache.Enabled() {
 		var openAIReq translator.OpenAIRequest
 		if err := json.Unmarshal(body, &openAIReq); err == nil {
 			if entry, score, hit := h.SemanticCache.Lookup(ctx, &openAIReq); hit {
@@ -146,7 +146,7 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 	// Only non-streaming requests: a streamed answer cannot be replayed as a
 	// whole, and hashing it would mean buffering the response this layer exists
 	// to avoid.
-	if !reqBody.Stream && h.PromptCache != nil && h.SemanticCache != nil && h.SemanticCache.Enabled() {
+	if !reqBody.Stream && !handlerutil.IsProbeContext(ctx) && h.PromptCache != nil && h.SemanticCache != nil && h.SemanticCache.Enabled() {
 		if key, ok := promptcache.HashRequest(reqBody.Model, body); ok {
 			if entry, hit := h.PromptCache.Get(key); hit {
 				w.Header().Set("Content-Type", entry.ContentType)
