@@ -2,10 +2,10 @@
 package semanticcache
 
 import (
-"bytes"
-"os"
+	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"testing"
 	"time"
 
@@ -153,8 +153,7 @@ func TestPersistentLRUStore_Janitor(t *testing.T) {
 	}
 }
 
-
-// TestTestHydrate_ChecksRowsErr pins S2 deterministically: the Hydrate loop must call
+// TestHydrate_ChecksRowsErr pins S2 deterministically: the Hydrate loop must call
 // rows.Err() after iteration ends, otherwise a read that fails partway
 // silently drops rows (analytics totals / budget projection / hydrated cache)
 // with no error. Source guard because sqlite cannot be made to fail mid-scan

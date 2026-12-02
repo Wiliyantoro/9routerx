@@ -2,9 +2,9 @@
 package db
 
 import (
-"bytes"
-"os"
+	"bytes"
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -373,8 +373,7 @@ func TestBackfillCompressionAnalytics(t *testing.T) {
 	}
 }
 
-
-// TestTestBackfillCompressionAnalytics_ChecksRowsErr pins S2 deterministically: the requestDetails loop must call
+// TestBackfillCompressionAnalytics_ChecksRowsErr pins S2 deterministically: the requestDetails loop must call
 // rows.Err() after iteration ends, otherwise a read that fails partway
 // silently drops rows (analytics totals / budget projection / hydrated cache)
 // with no error. Source guard because sqlite cannot be made to fail mid-scan
@@ -389,8 +388,7 @@ func TestBackfillCompressionAnalytics_ChecksRowsErr(t *testing.T) {
 	}
 }
 
-
-// TestTestBackfillCompressionAnalytics_ChecksUsageHistoryRowsErr pins S2 deterministically: the usageHistory loop must call
+// TestBackfillCompressionAnalytics_ChecksUsageHistoryRowsErr pins S2 deterministically: the usageHistory loop must call
 // uhRows.Err() after iteration ends, otherwise a read that fails partway
 // silently drops rows (analytics totals / budget projection / hydrated cache)
 // with no error. Source guard because sqlite cannot be made to fail mid-scan

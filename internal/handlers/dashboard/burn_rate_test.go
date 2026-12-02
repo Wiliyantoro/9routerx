@@ -2,11 +2,11 @@
 package dashboard
 
 import (
-"bytes"
-"os"
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -60,8 +60,7 @@ func TestHandleGetBurnRate(t *testing.T) {
 	}
 }
 
-
-// TestTestHandleGetBurnRate_ChecksRowsErr pins S2 deterministically: the budget projection loop must call
+// TestHandleGetBurnRate_ChecksRowsErr pins S2 deterministically: the budget projection loop must call
 // rows.Err() after iteration ends, otherwise a read that fails partway
 // silently drops rows (analytics totals / budget projection / hydrated cache)
 // with no error. Source guard because sqlite cannot be made to fail mid-scan
