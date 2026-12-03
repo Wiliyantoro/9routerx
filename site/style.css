@@ -271,21 +271,29 @@ a:hover {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
+  /* Floating pill rather than an edge-to-edge bar: the glass panel sits inset
+     from the viewport by a top gap and side margin, with a full pill radius, so
+     it reads as a floating control over the page instead of a frame edge. */
+  padding: 0.6rem 1rem 0;
+  background: transparent;
+  border-bottom: 0;
 }
 
 .masthead-inner {
   max-width: 76rem;
   margin: 0 auto;
-  padding: 0.85rem 1.25rem;
+  padding: 0.6rem 0.75rem 0.6rem 1rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
 }
 
 /* The hamburger. Three lines that fold into an X when the menu is open;
@@ -1920,5 +1928,27 @@ h4 {
   }
   .install-caret {
     display: none;
+  }
+}
+
+/* Reveal-on-scroll: sections ease up from a slight offset as they enter the
+   viewport. Transform + opacity only (never layout — nothing here can trigger
+   reflow), one-shot via IntersectionObserver adding .reveal-in. */
+.reveal {
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
+}
+.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No offset, no fade: the sections simply render. */
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }
