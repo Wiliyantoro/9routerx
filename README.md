@@ -35,6 +35,8 @@ If 9RouterX helps your workflow, please give the repository a star — it helps 
 
 ## Why 9RouterX?
 
+![9RouterX at a glance: 394 providers, 245 free models, 24 keyless, 13 combo strategies, 20-40% token savings, 14 MCP tools](docs/diagrams/readme-hero.svg)
+
 AI-assisted software engineering workflows suffer from fragmented monthly subscriptions, sudden upstream rate limits, runaway token billing, and bloated CLI tool context windows. 9RouterX resolves these operational bottlenecks locally at the gateway layer before requests leave your machine:
 
 * **Unused Monthly Quotas & Rate-Limit Interruptions → Smart 3-Tier Cascade (`Subscription → Cheap → Free`):** Stop losing unused monthly subscription credits or hitting `429 Too Many Requests` in the middle of a complex multi-file refactor. 9RouterX prioritizes your active **Subscription** tier first (via connected OAuth accounts or web-cookie sessions), overflows seamlessly to **Cheap API** providers (such as DeepSeek, Groq, Fireworks, or Nebius), and automatically falls back to **Free-Tier / Keyless** models (`245 free models across 37 providers`, including `24 keyless models`) when primary limits are exhausted.
@@ -85,6 +87,8 @@ The architectural difference manifests in day-to-day operations (*on paper throu
 
 ## System Architecture
 
+![9RouterX request flow: 3-tier cascade from your AI coding client through the gateway to Subscription, Cheap API, or Free/Keyless upstreams](docs/diagrams/request-flow.svg)
+
 ```text
   AI Coding Clients (Claude Code, Cursor, Codex, Cline, OpenCode, Gemini CLI, OpenClaw)
                                            │
@@ -112,6 +116,8 @@ The architectural difference manifests in day-to-day operations (*on paper throu
         <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> Web Cookie Providers      (DeepSeek, Groq...)     37 Providers (24 Keyless)
 ```
 
+![9RouterX combo strategies: 13 routing strategies including fallback, round-robin, sticky TTL, capacity, fusion and quota-aware variants](docs/diagrams/combo-strategies.svg)
+
 ## Key Features
 
 | Feature Group | Capabilities & Internal Modules |
@@ -126,6 +132,8 @@ The architectural difference manifests in day-to-day operations (*on paper throu
 | **Cache & Performance** | **Semantic Cache** (`internal/semanticcache`) for vector-matched query deduplication, upstream **Prompt Cache** optimization (`internal/promptcache`), **Cache-Aware Sticky TTL** (reduces cached input costs by up to ~90%), and high-throughput **FastJSON** serialization (`internal/fastjson`). |
 | **Observability** | **Extended Logging + Payload Inspector**, custom usage analytics windows (`12h`, `14d`, custom date ranges), Tremor-inspired data visualizations (`bits-ui` + `layerchart`), distributed **Tracing** (`internal/tracing`, `internal/observ`), **Uptime** monitoring (`internal/uptime`), **Security Log**, multi-target **Webhooks + Notifications** (`internal/notifications`), and **Telegram Bot** alerts (`internal/telegram`). |
 | **Infra & Extras** | **Single Go Binary** across 5 OS/arch targets, background daemon CLI (`start`/`stop`/`restart`/`status`/`logs`), one-command migration (`9routerx service take-over`), Docker container (`ghcr.io`), desktop **Tray App**, built-in **Tunnel** (`internal/tunnel`), self-**Updater** (`internal/updater`), encrypted **Sync Bundle** backup/restore (`internal/syncbundle`), **TLS Stealth** (`internal/tlsstealth`), **MITM Traffic Inspection** (`internal/mitm`), **MCP Server** (`internal/mcpserver`), **A2A Protocol** (`internal/a2a`), and **Media TTS/STT**. |
+
+![9RouterX token saver pipeline: raw tool output flows through RTK compression, per-tool filters, GCF headroom and context squeezing to cut 20-40% of tokens](docs/diagrams/token-saver-pipeline.svg)
 
 ### Current routing and management additions
 
@@ -372,6 +380,8 @@ export GEMINI_API_KEY="sk-YOUR-KEY"
 ```
 
 ## Free AI Providers and Keyless Models Catalog
+
+![9RouterX free-tier budget: 245 free models across 37 providers tracked by daily, monthly, credit, one-time and uncapped quota regimes](docs/diagrams/free-tier-budget.svg)
 
 9RouterX includes a built-in catalog of **245 free models across 37 providers** (verified in `freemodels.go`), featuring **24 cataloged keyless models** (`antigravity`, `opencode`, `blackbox`) without a user-supplied upstream API key. Antigravity requires Google OAuth login once (free); OpenCode offers zero-login access. Gemini Web requires a browser login/session cookie.
 
