@@ -1,56 +1,135 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 420" width="1600" height="420" role="img" aria-labelledby="rh-t">
-  <title id="rh-t">9RouterX hero stats: one endpoint on port 20128 for every AI coding CLI; 394 providers, 245 free models across</title>
-  <desc id="rh-t-d">9RouterX hero stats: one endpoint on port 20128 for every AI coding CLI; 394 providers, 245 free models across 37 providers, 24 keyless, 13 combo strategies, 20-40% token saver, 14 MCP tools.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 420" width="1600" height="420" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">9RouterX - Free AI Router and Token Saver Architecture Overview</title>
+  <desc id="hero-desc">9RouterX runs as a single Go binary on port 20128 across 13 AI coding CLIs, routing 394 total providers (317 API-key, 35 OAuth, 31 free, 11 web-cookie), 245 free models across 37 providers, 24 keyless models, 13 combo strategies, 20-40% token saver compression, and 14 MCP server tools.</desc>
   <defs>
-    <pattern id="gp" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1"/>
+    <pattern id="grid-9x" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1" />
     </pattern>
+    <radialGradient id="hero-glow" cx="18%" cy="45%" r="45%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0e0f11" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="beam-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0" />
+      <stop offset="50%" stop-color="#3b82f6" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+    </linearGradient>
+    <filter id="card-shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000000" flood-opacity="0.45" />
+    </filter>
     <style>
-      .fh { font-family: Inter, 'DejaVu Sans', system-ui, sans-serif; }
-      .fm { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; }
+      .font-sans { font-family: Inter, system-ui, -apple-system, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @media (prefers-reduced-motion: reduce) {
+        animate, animateTransform { display: none; }
+      }
     </style>
   </defs>
-  <rect width="1600" height="420" fill="#0e0f11"/>
-  <rect width="1600" height="420" fill="url(#gp)"/>
-  <text x="64" y="120" fill="#eceef2" font-size="54" font-weight="800" class="fh">9RouterX</text>
-  <text x="64" y="170" fill="#eceef2" font-size="26" font-weight="600" class="fh">FREE AI Router &amp; Token Saver</text>
-  <text x="64" y="212" fill="#3b82f6" font-size="17" class="fm">One endpoint on :20128 for every AI coding CLI</text>
-  <rect x="64" y="242" width="88" height="4" rx="2" fill="#f97316"/>
-  <text x="64" y="300" fill="rgba(236,238,242,0.60)" font-size="14" class="fm">$ npm install -g 9routerx</text>
-  <g transform="translate(620,44)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 30 6 L 42 12 L 42 26 L 30 32 L 18 26 L 18 12 Z" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">394</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">providers</text>
+
+  <rect width="1600" height="420" fill="#0e0f11" />
+  <rect width="1600" height="420" fill="url(#grid-9x)" />
+  <rect width="1600" height="420" fill="url(#hero-glow)" />
+
+  
+  <g transform="translate(64, 76)">
+    
+    <rect x="0" y="0" width="194" height="30" rx="15" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+    <circle cx="17" cy="15" r="4.5" fill="none" stroke="#5fc58a" stroke-width="1.2">
+      <animate attributeName="r" values="4.5;11;4.5" dur="2.6s" calcMode="spline" keySplines="0.16 1 0.3 1; 0.4 0 0.2 1" repeatCount="indefinite" />
+      <animate attributeName="opacity" values="0.85;0;0.85" dur="2.6s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="17" cy="15" r="4.5" fill="#5fc58a" />
+    <text x="32" y="19.5" fill="#eceef2" font-size="12.5" font-weight="600" class="font-mono">v1.5.73 | :20128</text>
+
+    <text x="0" y="98" fill="#eceef2" font-size="68" font-weight="800" letter-spacing="-1.5" class="font-sans">9Router<tspan fill="#3b82f6">X</tspan></text>
+    <text x="0" y="140" fill="#eceef2" font-size="22" font-weight="600" class="font-sans">FREE AI Router &amp; Token Saver - Single Binary</text>
+    <text x="0" y="174" fill="rgba(236,238,242,0.70)" font-size="16.5" font-weight="400" class="font-sans">One endpoint on :20128 for every AI coding CLI</text>
+
+    
+    <rect x="0" y="206" width="160" height="3" rx="1.5" fill="rgba(249,115,22,0.22)" />
+    <rect x="0" y="206" width="84" height="3" rx="1.5" fill="#f97316">
+      <animate attributeName="width" values="64;160;64" dur="4.8s" calcMode="spline" keySplines="0.45 0 0.55 1; 0.45 0 0.55 1" repeatCount="indefinite" />
+    </rect>
+    <text x="0" y="244" fill="rgba(236,238,242,0.70)" font-size="13.5" class="font-mono">Subscription -&gt; Cheap -&gt; Free | 13 AI coding CLIs</text>
   </g>
-  <g transform="translate(1102,44)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 6 14 H 42 L 36 30 H 12 Z M 14 14 V 8 H 34 V 14" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">245 / 37</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">free models / providers</text>
-  </g>
-  <g transform="translate(620,161)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 24 6 A 9 9 0 0 1 24 24 M 24 24 V 34 H 16 V 28 H 22 V 22 H 24" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">24</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">keyless models</text>
-  </g>
-  <g transform="translate(1102,161)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 8 26 L 24 4 L 27 16 L 40 16 L 24 38 L 21 26 Z" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">13</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">combo strategies</text>
-  </g>
-  <g transform="translate(620,278)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 8 30 V 18 M 16 30 V 10 M 24 30 V 22 M 32 30 V 6" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">20-40%</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">token saver</text>
-  </g>
-  <g transform="translate(1102,278)">
-    <rect x="0" y="0" width="470" height="105" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <g transform="translate(24,36) scale(0.95)"><path d="M 6 22 H 20 M 28 22 H 42 M 24 8 V 16 M 24 28 V 36 M 18 22 A 6 6 0 0 0 30 22" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <text x="84" y="52" fill="#3b82f6" font-size="34" font-weight="800" class="fh">14</text>
-    <text x="84" y="80" fill="rgba(236,238,242,0.70)" font-size="14.5" class="fh">MCP tools</text>
+
+  
+  <g transform="translate(660, 46)" filter="url(#card-shadow)">
+    
+    <rect x="-8" y="-8" width="884" height="340" rx="22" fill="none" stroke="url(#beam-grad)" stroke-width="1.5" stroke-dasharray="220 2200">
+      <animate attributeName="stroke-dashoffset" from="2420" to="0" dur="7s" repeatCount="indefinite" />
+    </rect>
+
+    
+    <g transform="translate(0, 0)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="6s" begin="0s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 244 26 L 256 33 L 256 47 L 244 54 L 232 47 L 232 33 Z M 232 33 L 244 40 L 256 33 M 244 40 L 244 54" fill="none" stroke="#3b82f6" stroke-width="1.75" stroke-linejoin="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="42" font-weight="800" class="font-sans">394</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">providers total</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">317 key | 35 OAuth | 31 free</text>
+    </g>
+
+    
+    <g transform="translate(296, 0)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#f97316;rgba(236,238,242,0.10)" dur="6s" begin="1s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 230 35 L 258 35 L 254 51 L 234 51 Z M 237 35 L 241 26 M 251 35 L 247 26" fill="none" stroke="#f97316" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="42" font-weight="800" class="font-sans">245</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">free models / 37 providers</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">static catalog audited</text>
+    </g>
+
+    
+    <g transform="translate(592, 0)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#5fc58a;rgba(236,238,242,0.10)" dur="6s" begin="2s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 238 42 A 6 6 0 1 1 238 30 A 6 6 0 1 1 238 42 Z M 244 36 L 258 36 M 253 36 L 253 42 M 258 36 L 258 42" fill="none" stroke="#5fc58a" stroke-width="1.75" stroke-linecap="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="42" font-weight="800" class="font-sans">24</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">keyless</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">zero API keys needed</text>
+    </g>
+
+    
+    <g transform="translate(0, 172)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#e0a447;rgba(236,238,242,0.10)" dur="6s" begin="3s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 246 25 L 234 41 L 244 41 L 241 54 L 255 37 L 245 37 Z" fill="none" stroke="#e0a447" stroke-width="1.75" stroke-linejoin="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="42" font-weight="800" class="font-sans">13</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">combo strategies</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">auto, fallback, fusion, smart</text>
+    </g>
+
+    
+    <g transform="translate(296, 172)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="6s" begin="4s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 234 27 L 244 37 L 254 27 M 234 52 L 244 42 L 254 52 M 232 39.5 L 256 39.5" fill="none" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="38" font-weight="800" class="font-sans">20-40%</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">token saver</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">50+ per-tool CLI filters</text>
+    </g>
+
+    
+    <g transform="translate(592, 172)">
+      <rect width="276" height="152" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1">
+        <animate attributeName="stroke" values="rgba(236,238,242,0.10);#f97316;rgba(236,238,242,0.10)" dur="6s" begin="5s" repeatCount="indefinite" />
+      </rect>
+      <rect x="1" y="1" width="274" height="150" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+      <path d="M 239 26 L 239 33 M 249 26 L 249 33 M 235 33 L 253 33 L 253 41 C 253 46 249 49 244 49 C 239 49 235 46 235 41 Z M 244 49 L 244 55" fill="none" stroke="#f97316" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="24" y="68" fill="#3b82f6" font-size="42" font-weight="800" class="font-sans">14</text>
+      <text x="24" y="102" fill="rgba(236,238,242,0.70)" font-size="15" font-weight="500" class="font-sans">MCP tools</text>
+      <text x="24" y="126" fill="rgba(236,238,242,0.50)" font-size="11.5" class="font-mono">A2A + Ollama + Responses</text>
+    </g>
   </g>
 </svg>

@@ -1,40 +1,133 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 360" width="1600" height="360" role="img" aria-labelledby="ft-t">
-  <title id="ft-t">Free catalog budget: 245 free models across 37 providers including 24 keyless; top pools bazaarlink 32, bluesm</title>
-  <desc id="ft-t-d">Free catalog budget: 245 free models across 37 providers including 24 keyless; top pools bazaarlink 32, bluesminds 22, opencode 17, opencode-zen 16, kilo-gateway 12, fireworks 10, antigravity 9, cloudflare-ai 9, others 118.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 360" width="1600" height="360" role="img" aria-labelledby="ft-title ft-desc">
+  <title id="ft-title">9RouterX Free Catalog Budget</title>
+  <desc id="ft-desc">Stacked bar chart of 245 free models across 37 providers including 24 keyless models, showing top-8 providers (bazaarlink 32, bluesminds 22, opencode 17, opencode-zen 16, kilo-gateway 12, fireworks 10, antigravity 9, cloudflare-ai 9) and 29 others (118), audited from source at build time.</desc>
   <defs>
-    <pattern id="gp" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1"/>
+    <pattern id="grid-ft" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1" />
     </pattern>
+    <linearGradient id="sheen-ft" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#eceef2" stop-opacity="0" />
+      <stop offset="50%" stop-color="#eceef2" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#eceef2" stop-opacity="0" />
+    </linearGradient>
+    <filter id="shadow-ft" x="-5%" y="-10%" width="110%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000000" flood-opacity="0.45" />
+    </filter>
+    <clipPath id="bar-clip-ft">
+      <rect x="4" y="4" width="1384" height="48" rx="9" />
+    </clipPath>
     <style>
-      .fh { font-family: Inter, 'DejaVu Sans', system-ui, sans-serif; }
-      .fm { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; }
+      .font-sans { font-family: Inter, system-ui, -apple-system, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      @media (prefers-reduced-motion: reduce) {
+        animate, animateTransform { display: none; }
+      }
     </style>
   </defs>
-  <rect width="1600" height="360" fill="#0e0f11"/>
-  <rect width="1600" height="360" fill="url(#gp)"/>
-  <g transform="translate(64,32)">
-    <rect x="0" y="0" width="1472" height="296" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1"/>
-    <text x="40" y="52" fill="#eceef2" font-size="24" font-weight="700" class="fh">Free catalog budget</text>
-    <text x="1432" y="52" text-anchor="end" fill="#eceef2" font-size="17" font-weight="700" class="fm"><tspan fill="#3b82f6">245</tspan> total  |  <tspan fill="#5fc58a">24</tspan> keyless  |  <tspan fill="#f97316">37</tspan> providers</text>
-    <rect x="104" y="52" width="1324" height="52" rx="10" fill="#16181d" stroke="rgba(236,238,242,0.10)"/>
-    <rect x="104" y="52" width="170.9" height="52" rx="8" fill="#3b82f6"/>
-    <rect x="276.9" y="52" width="116.9" height="52" rx="8" fill="#f97316"/>
-    <rect x="395.8" y="52" width="89.9" height="52" rx="8" fill="#5fc58a"/>
-    <rect x="487.7" y="52" width="84.5" height="52" rx="8" fill="#e0a447"/>
-    <rect x="574.2" y="52" width="62.8" height="52" rx="8" fill="#60a5fa"/>
-    <rect x="639.0" y="52" width="52.0" height="52" rx="8" fill="#fb923c"/>
-    <rect x="693.0" y="52" width="46.6" height="52" rx="8" fill="#34d399"/>
-    <rect x="741.6" y="52" width="46.6" height="52" rx="8" fill="#fbbf24"/>
-    <rect x="790.2" y="52" width="635.8" height="52" rx="8" fill="rgba(236,238,242,0.35)"/>
-    <g transform="translate(104,218)"><rect width="13" height="13" rx="3" fill="#3b82f6"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">bazaarlink (32)</text></g>
-    <g transform="translate(392,218)"><rect width="13" height="13" rx="3" fill="#f97316"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">bluesminds (22)</text></g>
-    <g transform="translate(680,218)"><rect width="13" height="13" rx="3" fill="#5fc58a"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">opencode (17)</text></g>
-    <g transform="translate(968,218)"><rect width="13" height="13" rx="3" fill="#e0a447"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">opencode-zen (16)</text></g>
-    <g transform="translate(1256,218)"><rect width="13" height="13" rx="3" fill="#60a5fa"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">kilo-gateway (12)</text></g>
-    <g transform="translate(104,252)"><rect width="13" height="13" rx="3" fill="#fb923c"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">fireworks (10)</text></g>
-    <g transform="translate(392,252)"><rect width="13" height="13" rx="3" fill="#34d399"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">antigravity (9)</text></g>
-    <g transform="translate(680,252)"><rect width="13" height="13" rx="3" fill="#fbbf24"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">cloudflare-ai (9)</text></g>
-    <g transform="translate(968,252)"><rect width="13" height="13" rx="3" fill="rgba(236,238,242,0.35)"/><text x="21" y="11" fill="#eceef2" font-size="13.5" class="fm">29 others (118)</text></g>
-    <text x="104" y="286" fill="rgba(236,238,242,0.55)" font-size="12.5" class="fm">static catalog, audited from source at build time (sitegen guards)</text>
+
+  <rect width="1600" height="360" fill="#0e0f11" />
+  <rect width="1600" height="360" fill="url(#grid-ft)" />
+
+  
+  <g transform="translate(64, 36)" filter="url(#shadow-ft)">
+    <rect width="1472" height="288" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+    <rect x="1" y="1" width="1470" height="286" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+
+    
+    <text x="40" y="54" fill="#eceef2" font-size="24" font-weight="700" class="font-sans">Free catalog budget</text>
+    <text x="1432" y="54" text-anchor="end" fill="#eceef2" font-size="18" font-weight="700" class="font-mono">
+      <tspan fill="#3b82f6">245</tspan> total  |  <tspan fill="#5fc58a">24</tspan> keyless  |  <tspan fill="#f97316">37</tspan> providers
+    </text>
+
+    
+    <g transform="translate(40, 86)">
+      <rect width="1392" height="56" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+      <g clip-path="url(#bar-clip-ft)">
+        
+        <rect x="4" y="4" width="178.8" height="48" rx="4" fill="#3b82f6" />
+        <text x="93.4" y="33" text-anchor="middle" fill="#0a0c10" font-size="12" font-weight="800" class="font-mono">bazaarlink 32</text>
+
+        
+        <rect x="184.8" y="4" width="122.3" height="48" rx="4" fill="#f97316" />
+        <text x="246" y="33" text-anchor="middle" fill="#0a0c10" font-size="11.5" font-weight="800" class="font-mono">bluesminds 22</text>
+
+        
+        <rect x="309.1" y="4" width="94.0" height="48" rx="4" fill="#5fc58a" />
+        <text x="356.1" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">opencode 17</text>
+
+        
+        <rect x="405.1" y="4" width="88.4" height="48" rx="4" fill="#e0a447" />
+        <text x="449.3" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">zen 16</text>
+
+        
+        <rect x="495.5" y="4" width="65.8" height="48" rx="4" fill="#3b82f6" />
+        <text x="528.4" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">kilo 12</text>
+
+        
+        <rect x="563.3" y="4" width="54.5" height="48" rx="4" fill="#f97316" />
+        <text x="590.5" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">10</text>
+
+        
+        <rect x="619.8" y="4" width="48.8" height="48" rx="4" fill="#5fc58a" />
+        <text x="644.2" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">9</text>
+
+        
+        <rect x="670.6" y="4" width="48.8" height="48" rx="4" fill="#e0a447" />
+        <text x="695" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">9</text>
+
+        
+        <rect x="721.4" y="4" width="666.6" height="48" rx="4" fill="rgba(236,238,242,0.22)" />
+        <text x="1054.7" y="33" text-anchor="middle" fill="#eceef2" font-size="13" font-weight="700" class="font-mono">29 others (118 models)</text>
+
+        
+        <rect x="-240" y="4" width="240" height="48" fill="url(#sheen-ft)">
+          <animate attributeName="x" values="-240;1420;-240" dur="6.4s" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1" repeatCount="indefinite" />
+        </rect>
+      </g>
+
+      
+      <rect x="4" y="61" width="96" height="2.5" rx="1.25" fill="#3b82f6">
+        <animate attributeName="x" values="4;1292;4" dur="8s" calcMode="spline" keySplines="0.45 0 0.55 1; 0.45 0 0.55 1" repeatCount="indefinite" />
+      </rect>
+    </g>
+
+    
+    <g transform="translate(40, 166)" font-size="12.5" class="font-mono">
+      <rect x="0" y="2" width="12" height="12" rx="3" fill="#3b82f6" />
+      <text x="20" y="13" fill="#eceef2">bazaarlink (32)</text>
+
+      <rect x="278" y="2" width="12" height="12" rx="3" fill="#f97316" />
+      <text x="298" y="13" fill="#eceef2">bluesminds (22)</text>
+
+      <rect x="556" y="2" width="12" height="12" rx="3" fill="#5fc58a" />
+      <text x="576" y="13" fill="#eceef2">opencode (17)</text>
+
+      <rect x="834" y="2" width="12" height="12" rx="3" fill="#e0a447" />
+      <text x="854" y="13" fill="#eceef2">opencode-zen (16)</text>
+
+      <rect x="1112" y="2" width="12" height="12" rx="3" fill="#3b82f6" />
+      <text x="1132" y="13" fill="#eceef2">kilo-gateway (12)</text>
+
+      
+      <rect x="0" y="34" width="12" height="12" rx="3" fill="#f97316" />
+      <text x="20" y="45" fill="#eceef2">fireworks (10)</text>
+
+      <rect x="278" y="34" width="12" height="12" rx="3" fill="#5fc58a" />
+      <text x="298" y="45" fill="#eceef2">antigravity (9)</text>
+
+      <rect x="556" y="34" width="12" height="12" rx="3" fill="#e0a447" />
+      <text x="576" y="45" fill="#eceef2">cloudflare-ai (9)</text>
+
+      <rect x="834" y="34" width="12" height="12" rx="3" fill="rgba(236,238,242,0.28)" />
+      <text x="854" y="45" fill="#eceef2">29 others (118)</text>
+
+      <circle cx="1118" cy="40" r="5" fill="#5fc58a">
+        <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite" />
+      </circle>
+      <text x="1132" y="45" fill="#5fc58a" font-weight="700">24 regimeKeyless</text>
+    </g>
+
+    
+    <text x="40" y="260" fill="rgba(236,238,242,0.55)" font-size="13" class="font-mono">static catalog, audited from source at build time (sitegen guards)</text>
   </g>
 </svg>
