@@ -79,12 +79,7 @@ var wikiTemplate = `<!doctype html>
     <!-- The dashboard's glyph pairing (web/src/index.css): Manrope for display
          and body, Geist Mono for code and technical labels. Same link block as
          the project page, so both halves of the site load one set of faces. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&family=Manrope:wght@200..800&display=swap"
-    />
+    <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />` + `
     <!-- The real icon files copied from web/public (see copyIcons in main.go),
          in the order Google's favicon guidelines ask for — same block as the

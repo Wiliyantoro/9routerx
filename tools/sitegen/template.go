@@ -255,16 +255,11 @@ const pageTemplate = `<!doctype html>
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
     <!-- The dashboard's glyph pairing (web/src/index.css): Manrope for display
-         and body, Geist Mono for code and technical labels. Google Fonts
-         serves the same variable-font weight ranges the dashboard vendors
-         (Manrope 200-800, Geist Mono 100-900); the CSS stacks fall back to
-         Inter and system faces if the fonts never arrive. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&family=Manrope:wght@200..800&display=swap"
-    />
+         and body, Geist Mono for code and technical labels. Both are self-hosted
+         (latin subset) in site/fonts/ at the same variable-font weight ranges
+         the dashboard vendors (Manrope 200-800, Geist Mono 100-900); the CSS
+         stacks fall back to Inter and system faces if the fonts never arrive. -->
+    <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />` + `
     <!-- Icon sizing for the svg.ico markers injected by icons.go. -->
     <style>
@@ -1142,12 +1137,7 @@ var readmeTemplate = `<!doctype html>
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&family=Manrope:wght@200..800&display=swap"
-    />
+    <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />` + `
     <link rel="icon" href="favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/png" href="favicon-32x32.png" />
