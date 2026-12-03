@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -107,5 +108,79 @@ func TestSeoClaimsAndCanonical(t *testing.T) {
 		if !strings.Contains(string(sitemap), page) {
 			t.Errorf("sitemap missing %s", page)
 		}
+	}
+}
+
+// TestFreeCountClaimsMatchCatalogSource pins S-1: the generated metadata and hero
+// carry free counts derived from freemodels.go, and none of the old literals
+// survive in the generator source. Expected numbers are computed from the same
+// source (not hardcoded) so a catalog change moves the guard with it.
+func TestFreeCountClaimsMatchCatalogSource(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "internal", "providers", "freemodels.go"))
+	if err != nil {
+		t.Fatalf("read freemodels.go: %v", err)
+	}
+	wantModels, wantProviders, wantKeyless := parseFreeCatalogCounts(src)
+	if wantModels == 0 || wantProviders == 0 {
+		t.Fatalf("parsed zero free counts from source: %d/%d", wantModels, wantProviders)
+	}
+
+	// No stale literal may remain in the generator sources.
+	for _, path := range []string{"template.go", "seo.go"} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stale := range []string{"227 free models", "248 free models", "248</strong>", "29</strong> free-tier", "35 providers"} {
+			if strings.Contains(string(b), stale) {
+				t.Errorf("%s still contains stale literal %q", path, stale)
+			}
+		}
+	}
+
+	// The derived helpers return the source counts.
+	if got := gatewayDescription(); !strings.Contains(got, fmt.Sprintf("%d free models", wantModels)) {
+		t.Errorf("gatewayDescription() lacks derived free count: %q", got)
+	}
+	if got := providersDescription(); !strings.Contains(got, fmt.Sprintf("%d free models across %d providers", wantModels, wantProviders)) {
+		t.Errorf("providersDescription() lacks derived counts: %q", got)
+	}
+
+	// A rendered homepage with populated stats carries the derived numbers in
+	// the hero free-tier copy (the landing page, index.html — not readme.html).
+	root := t.TempDir()
+	assets := filepath.Join(root, "site")
+	if err := os.MkdirAll(assets, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"style.css": "body{}", "tg.html": "tg", "logo-9routerx-128.png": "logo", "llms.txt": "# x\n"} {
+		if err := os.WriteFile(filepath.Join(assets, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readme := filepath.Join(root, "README.md")
+	if err := os.WriteFile(readme, []byte("# 9RouterX\n\nbody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(root, "out")
+	stats := heroStats{Providers: 394, FreeModels: wantModels, FreeProviders: wantProviders, Keyless: wantKeyless, TokenSavings: "20-40%"}
+	if err := generate(readme, assets, out, "yanstd888/9routerx", stats); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Strip tags then collapse whitespace (the <strong> wrappers leave doubled
+	// spaces), require the derived numbers, reject the old literals.
+	stripped := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(string(b), " ")
+	stripped = strings.Join(strings.Fields(stripped), " ")
+	for _, want := range []string{fmt.Sprintf("%d free models", wantModels), fmt.Sprintf("%d free-tier providers", wantProviders)} {
+		if !strings.Contains(stripped, want) {
+			t.Errorf("rendered homepage missing %q", want)
+		}
+	}
+	if strings.Contains(stripped, "227 free models") || strings.Contains(stripped, "248") {
+		t.Error("rendered homepage still carries a stale free-model literal")
 	}
 }

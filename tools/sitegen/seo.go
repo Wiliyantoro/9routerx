@@ -17,6 +17,24 @@ import (
 
 const siteBaseURL = "https://yanstd888.github.io/9routerx/"
 
+// gatewayDescription is the one tagline the provider page and the JSON-LD share.
+// The provider and free-model counts are derived from the catalog source so the
+// copy can never advertise a stale number.
+func gatewayDescription() string {
+	freeModels, _, _ := freeCatalogCounts()
+	return fmt.Sprintf(
+		"9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: %d providers, %d free models, automatic fallback and 20-40%% token savings.",
+		countProviders(), freeModels)
+}
+
+// providersDescription is the providers page description with derived counts.
+func providersDescription() string {
+	freeModels, freeProviders, _ := freeCatalogCounts()
+	return fmt.Sprintf(
+		"Explore %d providers and %d free models across %d providers, with authentication requirements explained.",
+		countProviders(), freeModels, freeProviders)
+}
+
 var pageDescriptions = map[string]string{
 	"installation":      "Install 9RouterX through npm, release binaries or GHCR and configure its background service.",
 	"client-setup":      "Connect Claude Code, Cursor, Codex, Cline and other clients to the authenticated local gateway.",
@@ -24,7 +42,7 @@ var pageDescriptions = map[string]string{
 	"mcp":               "Enable the built-in MCP server with ROUTERX_MCP_TOKEN and connect agents over stdio or HTTP.",
 	"migration":         "Move an existing 9Router installation to 9RouterX while preserving its compatible SQLite data.",
 	"dashboard":         "Manage provider connections, API keys, combos and request analytics from the embedded dashboard.",
-	"providers":         "Explore 394 providers and 227 free models across 35 providers, with authentication requirements explained.",
+	"providers":         providersDescription(),
 	"combos":            "Group models into routing combos with fallback, round-robin, sticky, capacity and fusion strategies.",
 	"security":          "Protect the local gateway with API key authentication, session controls and credential safeguards.",
 	"token-saver":       "Configure RTK compression and per-tool filters to reduce tool-output token consumption.",
@@ -162,7 +180,7 @@ func softwareSchema(version string) json.RawMessage {
 	data := map[string]any{
 		"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "9RouterX",
 		"applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows",
-		"description": "9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: 394 providers, 227 free models, automatic fallback and 20-40% token savings.",
+		"description": gatewayDescription(),
 		"url":         siteBaseURL, "downloadUrl": "https://github.com/yanstd888/9routerx/releases",
 		"author":  map[string]any{"@type": "Person", "name": "Muhammad Dian", "url": "https://yanstd888.github.io/"},
 		"offers":  map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
