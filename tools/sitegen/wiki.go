@@ -220,7 +220,7 @@ func renderWikiPage(path, outDir string) (*page, error) {
 	// Wrap the tables after rendering, so a wide one scrolls inside its own box
 	// instead of widening the page. See wrapTables for why this is not an AST
 	// transform.
-	rendered := normalizeImages(wrapTables(buf.String()))
+	rendered := normalizeImages(addTableScopes(wrapTables(buf.String())))
 
 	title := fm.Title
 	if title == "" {
@@ -574,3 +574,26 @@ func anchorID(text string) string {
 	}
 	return b.String()
 }
+
+// addTableScopes marks every header cell in a rendered <table> with
+// scope="col". It runs on the finished HTML (idempotent: a th already carrying a
+// scope is skipped) and closes the accessibility gap where goldmark's plain <th>
+// emits no scope, leaving screen readers unable to map data cells to their
+// column header.
+func addTableScopes(html string) string {
+	// Idempotent: a <th> that already carries a scope is left untouched, so
+	// running the pipeline twice does not compound attributes.
+	return thOpenRE.ReplaceAllStringFunc(html, func(tag string) string {
+		if strings.Contains(tag, "scope=") {
+			return tag
+		}
+		attrs := thAttrsRE.FindString(tag)
+		return "<th scope=\"col\"" + attrs + ">"
+	})
+}
+
+var (
+	// thOpenRE matches a <th> opening tag with its attributes (inner capture).
+	thOpenRE  = regexp.MustCompile(`(?i)<th((?:\s[^>]*?)?)\s*>`)
+	thAttrsRE = regexp.MustCompile(`\s[^>]*`)
+)
