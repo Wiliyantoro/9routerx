@@ -55,7 +55,7 @@ AI-assisted software engineering workflows suffer from fragmented monthly subscr
 | **GitHub Stars (Nov 14, 2026)** | 68 | 32,422 | 87,366 |
 | **Language / Runtime** | **Go, single native binary + Svelte 5 dashboard** | JavaScript / Node.js + Next.js | TypeScript / Node.js |
 | **Installation Footprint** | **One native binary (~48 MB linux-amd64), zero runtime dependencies** | `npm i -g 9router` (6 deps, requires Node.js runtime) | npm (~105 deps) / Docker / pnpm |
-| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN -->** (`<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> cookie`) | 40+ | 375–380 (150+ free) |
+| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN -->** (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> `API` · <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> `OAuth` · <!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> `free` · <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> `cookie`) | 40+ | 375–380 (150+ free) |
 | **Cataloged Free Models** | **245 across 37 providers (24 keyless)** | 100+ | 1,400+ models (~1.62B free tokens/mo) |
 | **Embedded Dashboard** | **Svelte 5 + Vite + Tailwind 4, embedded in binary** | Next.js React web app | Desktop / PWA |
 | **Database Engine** | **Embedded SQLite, drop-in schema-compatible** | Same SQLite schema | SQLite |
@@ -317,25 +317,23 @@ full gallery — with per-page commentary — lives on the wiki's
 <td align="center" width="150"><img src="web/public/providers/copilot.png" width="60" height="60" alt="GitHub Copilot"/><br/><b>GitHub Copilot</b></td>
 <td align="center" width="150"><img src="web/public/providers/copilot.png" width="60" height="60" alt="Claude Cowork (Claude)"/><br/><b>Claude Cowork</b></td>
 <td align="center" width="150"><img src="web/public/providers/kilocode.png" width="60" height="60" alt="Kilo Code"/><br/><b>Kilo Code</b></td>
+<td align="center" width="150"><img src="web/public/providers/kiro.png" width="60" height="60" alt="Kiro"/><br/><b>Kiro</b></td>
 </tr>
 <tr>
-<td align="center" width="150"><img src="web/public/providers/kiro.png" width="60" height="60" alt="Kiro"/><br/><b>Kiro</b></td>
 <td align="center" width="150"><img src="web/public/providers/hermes.png" width="60" height="60" alt="Hermes Agent"/><br/><b>Hermes Agent</b></td>
 <td align="center" width="150"><img src="web/public/providers/deepseek-tui.png" width="60" height="60" alt="DeepSeek TUI"/><br/><b>DeepSeek TUI</b></td>
-</tr>
-<tr>
 <td align="center" width="150"><img src="web/public/providers/grok-cli.png" width="60" height="60" alt="Grok Build"/><br/><b>Grok Build</b></td>
 <td align="center" width="150"><img src="web/public/providers/jcode.png" width="60" height="60" alt="jcode"/><br/><b>jcode</b></td>
+</tr>
+<tr>
 <td align="center" width="150"><img src="web/public/providers/pi.png" width="60" height="60" alt="Pi"/><br/><b>Pi</b></td>
 <td align="center" width="150"><img src="web/public/providers/omp.png" width="60" height="60" alt="Oh My Pi (omp)"/><br/><b>Oh My Pi (omp)</b></td>
-</tr>
-<tr>
 <td align="center" width="150"><img src="web/public/providers/crush.png" width="60" height="60" alt="Crush"/><br/><b>Crush</b></td>
 <td align="center" width="150"><img src="web/public/providers/forge.png" width="60" height="60" alt="Forge"/><br/><b>Forge</b></td>
-<td align="center" width="150"><img src="web/public/providers/smelt.svg" width="60" height="60" alt="Smelt"/><br/><b>Smelt</b></td>
-<td align="center" width="150"><img src="web/public/providers/codewhale.svg" width="60" height="60" alt="CodeWhale"/><br/><b>CodeWhale</b></td>
 </tr>
 <tr>
+<td align="center" width="150"><img src="web/public/providers/smelt.svg" width="60" height="60" alt="Smelt"/><br/><b>Smelt</b></td>
+<td align="center" width="150"><img src="web/public/providers/codewhale.svg" width="60" height="60" alt="CodeWhale"/><br/><b>CodeWhale</b></td>
 <td align="center" width="150"><img src="web/public/providers/qwen.png" width="60" height="60" alt="Qwen Code"/><br/><b>Qwen Code</b></td>
 <td align="center" width="150"><img src="web/public/providers/opendesign.png" width="60" height="60" alt="OpenDesign"/><br/><b>OpenDesign</b></td>
 </tr>
@@ -484,7 +482,7 @@ Factual capability matrix comparing **9RouterX**, upstream **9router-go**, and t
 | **Default Port** | **`20128`** | `20128` | `20128` |
 | **Database Compatibility** | **Drop-in `DATA_DIR/db/data.sqlite` sharing** | `DATA_DIR/db/data.sqlite` | `~/.9router/db/data.sqlite` |
 | **Embedded Dashboard** | **Svelte 5 + Vite + Tailwind 4 (`shadcn-svelte` + `layerchart`)** | Embedded Web UI | Next.js React Web App |
-| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> Providers (`<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API` · `<!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> OAuth` · `<!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> Free` · `<!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> Cookie`)** | Core Provider Subset | Core JS Providers |
+| **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->394<!-- /GEN --> Providers (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> `API` · <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> `OAuth` · <!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> `Free` · <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN --> `Cookie`)** | Core Provider Subset | Core JS Providers |
 | **Cataloged Free Models** | **245 Free Models across 37 Providers (24 Keyless)** | Static Subset | Manual Configuration |
 | **Token Saver Suite** | **20–40% RTK Compression, 50+ Tool Filters, GCF Headroom, Context Squeezer, Tool Repair** | Not Included | Not Included |
 | **Per-Key Governance** | **Daily Cost Cutoff, Request Limits, IP Whitelist, Plan Templates, PII Masking** | Basic Key Auth | Basic Key Auth |

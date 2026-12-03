@@ -1122,7 +1122,7 @@ const colophon = `    <footer class="colophon">
           <div class="colophon-col">
             <h3>Community</h3>
             <ul>
-              <li><a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a></li>
+              <li><a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a></li>
               <li><a href="https://github.com/{{ .Repo }}">GitHub repo</a></li>
               <li><a href="https://github.com/{{ .Repo }}/issues">GitHub Issues</a></li>
             </ul>
@@ -1278,7 +1278,7 @@ var readmeTemplate = `<!doctype html>
           <a href="installation.html">Wiki</a>
           <a href="https://github.com/{{ .Repo }}">Repository</a>
           <a href="https://github.com/{{ .Repo }}/releases">Releases</a>
-          <a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a>
+          <a href="https://t.me/aiclub_id"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M21.8 3.2 18.1 20.3c-.3 1.1-1 1.4-2 .9l-5.4-4-2.6 2.5c-.3.3-.6.5-1.2.5l.4-5.7 9.8-8.9c.4-.4-.1-.6-.6-.3L6.6 12.6 1.5 11c-1.1-.3-1.1-1.1.2-1.6l18.6-7.2c.9-.3 1.6.2 1.5 1Z"/></svg> Telegram group</a>
         </nav>
       </div>
     </header>
