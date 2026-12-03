@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -245,6 +246,17 @@ func renderWikiPage(path, outDir string) (*page, error) {
 // returns false and the image renders without a reserved box rather than the
 // build failing over a screenshot.
 func imageSize(path string) (int, int, bool) {
+	// SVG is text, not a binary header: its intrinsic size lives in the root
+	// element's width/height attributes (falling back to the viewBox for a
+	// document that only sets one). Read it as text and hand off to a dedicated
+	// parser rather than trying to match it against the binary signatures below.
+	if strings.EqualFold(filepath.Ext(path), ".svg") {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return 0, 0, false
+		}
+		return svgIntrinsicSize(data)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, 0, false
@@ -295,6 +307,57 @@ func imageSize(path string) (int, int, bool) {
 	}
 	return 0, 0, false
 }
+
+// svgIntrinsicSize reports the intrinsic pixel size of an SVG document. An SVG
+// carries its size as width="W" height="H" on the root <svg> element; some only
+// set a viewBox="0 0 W H" and scale to the container. Handle both so the site's
+// "every local image carries width and height" assertion holds for diagrams too.
+func svgIntrinsicSize(data []byte) (int, int, bool) {
+	root := svgRootRE.Find(data)
+	if root == nil {
+		return 0, 0, false
+	}
+	w, wOK := svgDim(root, "width")
+	h, hOK := svgDim(root, "height")
+	if wOK && hOK {
+		return w, h, true
+	}
+	// viewBox="min-x min-y width height" (space-separated) is the fallback when
+	// the root omits explicit width/height attributes.
+	if vb := svgViewBoxRE.FindSubmatch(root); len(vb) > 0 {
+		w, errW := strconv.Atoi(strings.TrimSpace(string(vb[1])))
+		h, errH := strconv.Atoi(strings.TrimSpace(string(vb[2])))
+		if errW == nil && errH == nil && w > 0 && h > 0 {
+			return w, h, true
+		}
+	}
+	return 0, 0, false
+}
+
+var (
+	// svgRootRE grabs the root <svg ...> opening tag — the attributes we read
+	// (width, height, viewBox) all sit in the opening tag.
+	svgRootRE = regexp.MustCompile(`<svg\b[^>]*>`)
+)
+
+// svgDim reads a pixel dimension off an SVG root tag, case-insensitively,
+// truncating any unit suffix ("1600px", "100%") to its leading number.
+func svgDim(tag []byte, attr string) (int, bool) {
+	re := regexp.MustCompile(`(?i)\b` + attr + `\s*=\s*"([0-9]+)`)
+	m := re.FindSubmatch(tag)
+	if m == nil {
+		return 0, false
+	}
+	v, err := strconv.Atoi(string(m[1]))
+	if err != nil || v <= 0 {
+		return 0, false
+	}
+	return v, true
+}
+
+// svgViewBoxRE reads the width and height out of viewBox="min-x min-y width
+// height" (space-separated four numbers).
+var svgViewBoxRE = regexp.MustCompile(`viewBox\s*=\s*"[^"]*?[\d.+-]+[\s,]+[\d.+-]+[\s,]+([\d.+-]+)[\s,]+([\d.+-]+)`)
 
 // defaultRepo is the repository the wiki's repository-relative links resolve
 // against. The generator only has one repo to resolve against, so the wiki
