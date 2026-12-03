@@ -921,6 +921,31 @@ Model:    antigravity/gemini-3.7-flash-medium
         //    resizing past the breakpoint closes.
         var root = document.documentElement;
         root.classList.add("js");
+
+        // 0b) Reveal-on-scroll: sections ease up from a slight offset as they
+        //     enter the viewport. Transform+opacity only (never layout), driven
+        //     by IntersectionObserver, and skipped entirely when the visitor
+        //     prefers reduced motion — under that the sections simply render.
+        if (!reduced && "IntersectionObserver" in window) {
+          var targets = document.querySelectorAll("section:not(.hero)");
+          Array.prototype.forEach.call(targets, function (el) {
+            el.classList.add("reveal");
+          });
+          var io = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("reveal-in");
+                  io.unobserve(entry.target);
+                }
+              });
+            },
+            { rootMargin: "0px 0px -10% 0px" }
+          );
+          Array.prototype.forEach.call(targets, function (el) {
+            io.observe(el);
+          });
+        }
         var toggle = document.getElementById("menu-toggle");
         var menu = document.getElementById("site-menu");
         var setMenu = function (open) {
