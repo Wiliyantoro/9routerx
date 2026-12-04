@@ -138,7 +138,7 @@ func forwardCodexWithRecovery(ctx context.Context, forward func([]byte) (*http.R
 		return resp, nil
 	}
 	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1*1024*1024))
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if classifyResponsesContinuationError(errBody) {
 		if cleaned, changed := stripCorruptedReasoning(body); changed {
 			retryResp, retryErr := forward(cleaned)
@@ -150,7 +150,7 @@ func forwardCodexWithRecovery(ctx context.Context, forward func([]byte) (*http.R
 			}
 			// The retry itself failed — surface its body, never swallow it.
 			retryBody, _ := io.ReadAll(io.LimitReader(retryResp.Body, 1*1024*1024))
-			retryResp.Body.Close()
+			_ = retryResp.Body.Close()
 			return nil, &proxy.UpstreamError{StatusCode: retryResp.StatusCode, Body: retryBody, Header: retryResp.Header}
 		}
 	}
