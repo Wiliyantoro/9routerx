@@ -29,6 +29,7 @@ import (
 	"9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
+	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/schedule"
 	"9routerx/proxy/internal/shutdown"
 	"9routerx/proxy/internal/tlsstealth"
@@ -207,6 +208,19 @@ func ProvideServer(p ServerParams) *http.Server {
 			if s, sErr := p.Repo.GetSettings(); sErr == nil && s != nil {
 				proxy.SetAllowPrivateProviderURLs(s.AllowPrivateProviderURLs)
 			}
+			// Circuit-breaker OPEN notification (A6). Wired via the resilience
+			// package's onOpen hook so the breaker never imports webhooks here;
+			// it fires only when a Telegram target is configured, which makes it
+			// opt-in-off.
+			resilience.SetOnOpen(func(provider string, now time.Time) {
+				d := webhooks.NewDispatcher(p.Repo)
+				d.DispatchAll(shutdown.Context(), webhooks.Event{
+					Type:     "resilience.circuit-open",
+					Title:    "Circuit breaker opened: " + provider,
+					Body:     provider + " is being held back by its circuit breaker; requests to it return 503 until the reset timeout elapses.",
+					Severity: "warn",
+				})
+			})
 			startModelHealthScheduler(shutdown.Context(), p.Repo, p.ChatHandler)
 			startUptimeHeartbeat(shutdown.Context(), p.Repo)
 			// Tunnel lane: resume the tunnel the operator left enabled (upstream

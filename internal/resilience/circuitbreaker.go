@@ -219,6 +219,14 @@ func (b *Breaker) transition(next State) {
 	case StateOpen:
 		b.openedAt = b.now()
 		b.halfOpenRemaining = 0
+		// Operator-facing notification hook for a breaker opening (A6). It is a
+		// package var rather than a direct webhooks/telegram import to avoid an
+		// import cycle into the resilience package, and it is a no-op until the
+		// wiring sets it — so with no Telegram target configured this is silent
+		// (opt-in OFF).
+		if onOpen != nil {
+			onOpen(b.name, b.now())
+		}
 	case StateHalfOpen:
 		b.halfOpenRemaining = b.opts.HalfOpenRequests
 		b.halfOpenAt = b.now()
@@ -229,6 +237,12 @@ func (b *Breaker) transition(next State) {
 		b.openedAt = time.Time{}
 	}
 }
+
+// onOpen is invoked when a breaker opens. It is a var so the wiring can attach
+// an operator notification without importing the notifications package here
+// (that would create an import cycle). nil by default = no notification, so the
+// breaker's own behavior is unchanged when the hook is not wired.
+var onOpen func(provider string, now time.Time)
 
 // effectiveTimeout is the reset timeout scaled by how many failed probe
 // cycles have accumulated: every BackoffEscalationCount failures double it,
@@ -355,4 +369,10 @@ func ResetAllBreakers() {
 	for _, b := range breakers {
 		b.Reset()
 	}
+}
+
+// SetOnOpen wires the operator-facing notification that fires when a breaker
+// opens (A6). Passing nil disables it (the default, opt-in-off state).
+func SetOnOpen(fn func(provider string, now time.Time)) {
+	onOpen = fn
 }
