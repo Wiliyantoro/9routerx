@@ -3,7 +3,7 @@
   <desc id="ft-desc">Stacked bar chart of 245 free models across 37 providers including 24 keyless models, showing top-8 providers (bazaarlink 32, bluesminds 22, opencode 17, opencode-zen 16, kilo-gateway 12, fireworks 10, antigravity 9, cloudflare-ai 9) and 29 others (118), audited from source at build time.</desc>
   <defs>
     <pattern id="grid-ft" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1" />
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgb(236,238,242)" stroke-opacity="0.035" stroke-width="1" />
     </pattern>
     <linearGradient id="sheen-ft" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#eceef2" stop-opacity="0" />
@@ -30,8 +30,8 @@
 
   
   <g transform="translate(64, 36)" filter="url(#shadow-ft)">
-    <rect width="1472" height="288" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
-    <rect x="1" y="1" width="1470" height="286" rx="15" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
+    <rect width="1472" height="288" rx="16" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1" />
+    <rect x="1" y="1" width="1470" height="286" rx="15" fill="none" stroke="rgb(255,255,255)" stroke-opacity="0.04" stroke-width="1" />
 
     
     <text x="40" y="54" fill="#eceef2" font-size="24" font-weight="700" class="font-sans">Free catalog budget</text>
@@ -41,7 +41,7 @@
 
     
     <g transform="translate(40, 86)">
-      <rect width="1392" height="56" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+      <rect width="1392" height="56" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1" />
       <g clip-path="url(#bar-clip-ft)">
         
         <rect x="4" y="4" width="178.8" height="48" rx="4" fill="#3b82f6" />
@@ -76,7 +76,7 @@
         <text x="695" y="33" text-anchor="middle" fill="#0a0c10" font-size="11" font-weight="800" class="font-mono">9</text>
 
         
-        <rect x="721.4" y="4" width="666.6" height="48" rx="4" fill="rgba(236,238,242,0.22)" />
+        <rect x="721.4" y="4" width="666.6" height="48" rx="4" fill="rgb(236,238,242)" fill-opacity="0.22" />
         <text x="1054.7" y="33" text-anchor="middle" fill="#eceef2" font-size="13" font-weight="700" class="font-mono">29 others (118 models)</text>
 
         
@@ -118,7 +118,7 @@
       <rect x="556" y="34" width="12" height="12" rx="3" fill="#e0a447" />
       <text x="576" y="45" fill="#eceef2">cloudflare-ai (9)</text>
 
-      <rect x="834" y="34" width="12" height="12" rx="3" fill="rgba(236,238,242,0.28)" />
+      <rect x="834" y="34" width="12" height="12" rx="3" fill="rgb(236,238,242)" fill-opacity="0.28" />
       <text x="854" y="45" fill="#eceef2">29 others (118)</text>
 
       <circle cx="1118" cy="40" r="5" fill="#5fc58a">
@@ -128,6 +128,6 @@
     </g>
 
     
-    <text x="40" y="260" fill="rgba(236,238,242,0.55)" font-size="13" class="font-mono">static catalog, audited from source at build time (sitegen guards)</text>
+    <text x="40" y="260" fill="rgb(236,238,242)" fill-opacity="0.55" font-size="13" class="font-mono">static catalog, audited from source at build time (sitegen guards)</text>
   </g>
 </svg>
