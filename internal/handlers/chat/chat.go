@@ -147,6 +147,30 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 			ctx = semanticcache.WithCachedRequest(ctx, &openAIReq)
 		}
 	}
+	// Streaming semantic cache (A13, default OFF). A stream request can be
+	// served from an entry stored by an earlier identical stream: the hit is
+	// replayed one SSE event at a time (never one giant chunk, which some SDK
+	// parsers time out on), with no upstream dispatch and no double-counted
+	// usage — the existing RecordHit/tokensSaved path accounts for it. The key
+	// uses the same BuildCacheKey as the non-streaming lane, namespaced into its
+	// own lane so a stream answer never serves a non-stream request.
+	if reqBody.Stream && !handlerutil.IsProbeContext(ctx) && StreamingSemanticCacheEnabled() &&
+		h.SemanticCache != nil && h.SemanticCache.Enabled() {
+		var openAIReq translator.OpenAIRequest
+		if err := json.Unmarshal(body, &openAIReq); err == nil {
+			if entry, score, hit := h.SemanticCache.Lookup(ctx, &openAIReq); hit {
+				w.Header().Set("Content-Type", entry.ContentType)
+				w.Header().Set("X-Cache", "HIT")
+				w.Header().Set("X-Semantic-Similarity", fmt.Sprintf("%.4f", score))
+				w.WriteHeader(http.StatusOK)
+				flusher, _ := w.(http.Flusher)
+				replaySSE(ctx, w, flusher, entry.ResponseBody)
+				log.Info("chat", "streaming semantic cache hit", "model", reqBody.Model, "similarity", fmt.Sprintf("%.4f", score))
+				return
+			}
+			ctx = semanticcache.WithCachedRequest(ctx, &openAIReq)
+		}
+	}
 	// Exact-prompt cache: a second, cheaper layer for a byte-identical request.
 	// The semantic layer above answers "close enough"; this one answers
 	// "identical", which is what makes its footprint predictable enough to

@@ -24,6 +24,11 @@ type Cache struct {
 	hits        atomic.Int64
 	misses      atomic.Int64
 	tokensSaved atomic.Int64
+	// streaming, when armed, lets a STREAM request use the cache: the aggregated
+	// SSE payload is stored and replayed per event. It is opt-in OFF by default
+	// so an unconfigured gateway still rejects streams outright (the historical
+	// behaviour), and only the chat handler arms it behind its own env knob.
+	streaming atomic.Bool
 }
 
 // New creates a Cache instance with default config and optional enabled predicate.
@@ -83,9 +88,48 @@ func (c *Cache) Enabled() bool {
 	return c.cfg.Enabled
 }
 
+// streamingKeyPrefix namespaces a streaming entry's key. The entry still uses
+// the SAME BuildCacheKey (session+model+prompt) as the non-streaming lane — not
+// a new key format — but BuildCacheKey does not hash the Stream flag itself, so
+// without a lane tag a stream entry and its non-stream twin would resolve to the
+// identical base key and overwrite each other. The prefix keeps the two lanes
+// distinct: a stream client wants text/event-stream, a non-stream client wants
+// application/json.
+const streamingKeyPrefix = "stream:"
+
+// laneKey returns the cache key for a request, prefixing the streaming lane when
+// the request is a stream. The non-streaming lane keeps the bare key.
+func laneKey(req *translator.OpenAIRequest, base string) string {
+	if req.Stream {
+		return streamingKeyPrefix + base
+	}
+	return base
+}
+
+// SetStreamingEnabled arms (or disarms) the streaming cache lane. It is opt-in:
+// the chat handler turns it on only when its own env knob is set, so the default
+// gateway keeps rejecting streams outright.
+func (c *Cache) SetStreamingEnabled(on bool) {
+	if c == nil {
+		return
+	}
+	c.streaming.Store(on)
+}
+
+// StreamingEnabled reports whether the streaming lane is armed.
+func (c *Cache) StreamingEnabled() bool {
+	return c != nil && c.streaming.Load()
+}
+
 // Lookup queries the cache for a stored response.
 func (c *Cache) Lookup(ctx context.Context, req *translator.OpenAIRequest) (*Entry, float64, bool) {
-	if !c.Enabled() || req == nil || req.Stream {
+	if !c.Enabled() || req == nil {
+		return nil, 0, false
+	}
+	// A stream request is only served when the streaming lane is armed. Unset,
+	// it is rejected outright — the historical, byte-identical behaviour.
+	isStream := req.Stream
+	if isStream && !c.streaming.Load() {
 		return nil, 0, false
 	}
 
@@ -95,6 +139,7 @@ func (c *Cache) Lookup(ctx context.Context, req *translator.OpenAIRequest) (*Ent
 		c.misses.Add(1)
 		return nil, 0, false
 	}
+	key = laneKey(req, key)
 
 	entry, ok := c.store.Get(ctx, key)
 	if !ok {
@@ -118,7 +163,13 @@ func (c *Cache) Lookup(ctx context.Context, req *translator.OpenAIRequest) (*Ent
 
 // Store saves a response body into the cache.
 func (c *Cache) Store(ctx context.Context, req *translator.OpenAIRequest, responseBody []byte, contentType string) error {
-	if !c.Enabled() || req == nil || req.Stream || len(responseBody) == 0 {
+	if !c.Enabled() || req == nil || len(responseBody) == 0 {
+		return nil
+	}
+	// A stream request is only stored when the streaming lane is armed. Unset,
+	// it is rejected outright — the historical, byte-identical behaviour.
+	isStream := req.Stream
+	if isStream && !c.streaming.Load() {
 		return nil
 	}
 
@@ -127,6 +178,7 @@ func (c *Cache) Store(ctx context.Context, req *translator.OpenAIRequest, respon
 	if key == "" {
 		return nil
 	}
+	key = laneKey(req, key)
 
 	if contentType == "" {
 		contentType = "application/json"

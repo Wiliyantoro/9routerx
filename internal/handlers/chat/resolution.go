@@ -115,6 +115,11 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 			MaxEntries:          maxEntries,
 			SimilarityThreshold: 0.95,
 		}, store, cfg.SemanticCacheEnabled)
+		// Streaming cache lane (A13) is opt-in OFF: arm it only when the operator
+		// set the knob, so an unconfigured gateway still rejects streams outright.
+		if StreamingSemanticCacheEnabled() {
+			sc.SetStreamingEnabled(true)
+		}
 	}
 	// Exact-prompt cache: keyed on an identical request body, bounded in BYTES
 	// rather than entries so its footprint stays predictable on the small host
