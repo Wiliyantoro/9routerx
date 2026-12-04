@@ -139,7 +139,17 @@ type SettingsData struct {
 	// capability (vision / reasoning / general) instead of by provider. Off by
 	// default: an existing install keeps the provider grouping it is used to.
 	ComboCapabilityGrouping bool `json:"comboCapabilityGrouping"`
-	AutoUpdate              bool `json:"autoUpdate"`
+	// QuotaWaitEnabled (B2) turns on backpressure when every connection in a
+	// combo is quota-exhausted: hold the request until the earliest known reset
+	// (bounded by QuotaWaitMaxSeconds) and retry, instead of returning 429
+	// immediately. Off by default = fail-fast, byte-identical to the historical
+	// combo-exhaustion path.
+	QuotaWaitEnabled bool `json:"quotaWaitEnabled"`
+	// QuotaWaitMaxSeconds caps how long quota-wait holds a request before
+	// giving up and returning 429. Zero or negative falls back to 60s. Only
+	// read when QuotaWaitEnabled is true.
+	QuotaWaitMaxSeconds int  `json:"quotaWaitMaxSeconds,omitempty"`
+	AutoUpdate          bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
 	// install learns about releases unless the operator opts out. Distinct

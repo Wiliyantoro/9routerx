@@ -716,6 +716,14 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 
 	var settings, _ = h.Repo.GetSettings()
 
+	// B2 quota-wait config (nil when the knob is off = fail-fast, the historical
+	// path). Read once per pass, not per attempt.
+	var quotaWait *quotaWaitConfig
+	if settings != nil && settings.QuotaWaitEnabled {
+		qw := &quotaWaitConfig{maxWait: time.Duration(settings.QuotaWaitMaxSeconds) * time.Second}
+		quotaWait = qw
+	}
+
 	// 1. Apply combo rotation strategy first. The smart strategy orders the
 	// models itself (System One evaluation + session stickiness) and carries
 	// its routing state on the context for the failure loop below.
@@ -745,6 +753,17 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 	for attempt := 0; attempt < 2; attempt++ {
 		if attempt > 0 {
 			wait := retry.wait()
+			// B2 quota-wait (default OFF): when every connection is
+			// quota-exhausted and the operator opted in, hold the request until
+			// the earliest known reset (bounded by quotaWaitMaxSeconds, default
+			// 60s) instead of handing back a hard 429. Off, a reset beyond the
+			// budget, or no reset reported -> wait() stays in charge, the
+			// historical byte-identical path.
+			if wait == 0 && quotaWait != nil {
+				if hold := retry.quotaWaitHold(quotaWait.maxWait, time.Now()); hold > 0 {
+					wait = hold
+				}
+			}
 			if wait == 0 {
 				break
 			}
@@ -1189,6 +1208,11 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 	// combo models must not re-select them (same account = same 429 quota).
 	var excludeIDs []string
 	var models []string
+	// B2 quota-wait config (nil when the knob is off = fail-fast). Read once.
+	var quotaWait *quotaWaitConfig
+	if settings, _ := h.Repo.GetSettings(); settings != nil && settings.QuotaWaitEnabled {
+		quotaWait = &quotaWaitConfig{maxWait: time.Duration(settings.QuotaWaitMaxSeconds) * time.Second}
+	}
 	ctx, models = h.routeComboModels(ctx, bodyJSON, comboModels, strategy, comboName, stickyLimit)
 	if required := DetectRequiredCapabilities(bodyJSON); len(required) > 0 {
 		reordered := ReorderByCapabilities(models, required)
@@ -1203,6 +1227,17 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 	for attempt := 0; attempt < 2; attempt++ {
 		if attempt > 0 {
 			wait := retry.wait()
+			// B2 quota-wait (default OFF): when every connection is
+			// quota-exhausted and the operator opted in, hold the request until
+			// the earliest known reset (bounded by quotaWaitMaxSeconds, default
+			// 60s) instead of handing back a hard 429. Off, a reset beyond the
+			// budget, or no reset reported -> wait() stays in charge, the
+			// historical byte-identical path.
+			if wait == 0 && quotaWait != nil {
+				if hold := retry.quotaWaitHold(quotaWait.maxWait, time.Now()); hold > 0 {
+					wait = hold
+				}
+			}
 			if wait == 0 {
 				break
 			}
