@@ -222,6 +222,11 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 
 		r.Get("/metrics", observ.Handler().ServeHTTP)
 
+		// Statusline (B5): mirrors the real-server mount in
+		// SetupDashboardRoutes (under session auth) so a route added in one
+		// place cannot 404 in the other.
+		r.Get("/statusline", h.HandleGetStatusline)
+
 		// Guardrails: policy CRUD and the audit log.
 		r.Get("/guardrails/policies", h.HandleGetGuardrailPolicies)
 		r.Post("/guardrails/policies", h.HandleCreateGuardrailPolicy)

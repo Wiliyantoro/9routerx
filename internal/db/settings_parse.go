@@ -204,6 +204,9 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["comboCapabilityGrouping"].(bool); ok {
 		s.ComboCapabilityGrouping = v
 	}
+	if v, ok := raw["statuslineEnabled"].(bool); ok {
+		s.StatuslineEnabled = v
+	}
 	if v, ok := raw["autoUpdate"].(bool); ok {
 		s.AutoUpdate = v
 	}
