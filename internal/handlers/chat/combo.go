@@ -697,6 +697,8 @@ func (h *ChatHandler) routeComboModels(ctx context.Context, body []byte, comboMo
 		return ctx, h.applyResetAwareRouting(ctx, comboModels)
 	case "lkgp":
 		return ctx, h.applyLKGPRouting(ctx, comboModels)
+	case "complexity":
+		return ctx, h.applyComplexityRouting(body, comboModels)
 	}
 	if h.comboRespectsStoredOrder(comboName) {
 		return ctx, slices.Clone(comboModels)
