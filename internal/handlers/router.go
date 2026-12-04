@@ -525,6 +525,13 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 		// records actor and IP, so like the security log above it is refused
 		// to an engine client API key.
 		r.Get("/api/audit", dashH.HandleListAuditLogs)
+
+		// Statusline (B5): compact today-usage JSON for Claude Code / OpenCode
+		// statuslines. The handler itself answers 404 unless the
+		// statuslineEnabled setting is on, so an operator who never turned it on
+		// gets no route at all; mounting it here (session-authed) means it is
+		// never publicly reachable even when on.
+		r.Get("/api/statusline", dashH.HandleGetStatusline)
 	})
 
 	// Auto Backup

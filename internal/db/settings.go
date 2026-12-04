@@ -139,7 +139,13 @@ type SettingsData struct {
 	// capability (vision / reasoning / general) instead of by provider. Off by
 	// default: an existing install keeps the provider grouping it is used to.
 	ComboCapabilityGrouping bool `json:"comboCapabilityGrouping"`
-	AutoUpdate              bool `json:"autoUpdate"`
+	// StatuslineEnabled (B5) serves the lightweight GET /api/statusline JSON
+	// (today's usage per provider/model/cost) for statusline integrations such
+	// as Claude Code / OpenCode. Off by default: an operator who never turned it
+	// on gets no new route at all, and it sits behind dashboard session auth so
+	// it is never publicly reachable.
+	StatuslineEnabled bool `json:"statuslineEnabled"`
+	AutoUpdate        bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
 	// install learns about releases unless the operator opts out. Distinct
