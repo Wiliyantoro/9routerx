@@ -213,6 +213,7 @@ startup.
 |---|---|---|
 | `SEMANTIC_CACHE_MAX_BYTES` | `64MiB` | Soft ceiling on the semantic cache store; oldest entries are trimmed past it. |
 | `SEMANTIC_CACHE_MAX_ENTRY_BYTES` | `512KiB` | Per-entry ceiling; larger entries are not stored. |
+| `9ROUTERX_MAX_REQUEST_BODY_BYTES` | `10MB` | Global ceiling on JSON API request bodies; raises the chat/embeddings limit. Media endpoints keep their own larger ceiling. Unset keeps the `10MB` default. |
 | `STREAM_STALL_TIMEOUT_MS` | `360000` (6m) | Idle budget for an SSE stream before it is closed as stalled. Free-tier models stop after the 120s free-tier budget instead. `9ROUTERX_STREAM_STALL_TIMEOUT_MS` / `NINEROUTER_STREAM_STALL_TIMEOUT_MS` are legacy spellings; the first one set wins. |
 | `SEAT_ATTEMPT_BUDGET_MS` | `0` | Overall budget in milliseconds for seat-attempt retries; `0` keeps the policy default. `9ROUTERX_SEAT_ATTEMPT_BUDGET_MS` is the `9ROUTERX_`-prefixed spelling. |
 | `ROUTE_HEADERS` | unset | Optional extra headers attached to every upstream route call. |

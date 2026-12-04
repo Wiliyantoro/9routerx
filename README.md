@@ -274,6 +274,7 @@ docker run -d \
 | :--- | :--- |
 | `9ROUTERX_GOMEMLIMIT` | Optional soft Go heap limit in byte syntax (`512MiB`, `1.5GiB`). Unset keeps the Go default. Invalid values are logged and ignored at startup. |
 | `SEMANTIC_CACHE_MAX_BYTES` | Soft ceiling on the semantic cache store in bytes (`64MiB` default). Trims the oldest entries past it. |
+| `9ROUTERX_MAX_REQUEST_BODY_BYTES` | Global ceiling on JSON API request bodies in bytes (`10MB` default). Raises the chat/embeddings limit; media endpoints keep their own larger ceiling. Unset keeps the `10MB` default. |
 | `SEMANTIC_CACHE_MAX_ENTRY_BYTES` | Per-entry ceiling on the semantic cache (`512KiB` default). Larger entries are not stored. |
 | `STREAM_STALL_TIMEOUT_MS` | Idle budget for an SSE stream before it is closed as stalled (`360000` = 6m default). Free-tier models instead stop after the 120s free-tier budget. `9ROUTERX_STREAM_STALL_TIMEOUT_MS` / `NINEROUTER_STREAM_STALL_TIMEOUT_MS` are legacy spellings of the same knob; the first one set wins. |
 | `SEAT_ATTEMPT_BUDGET_MS` | Overall budget in milliseconds for seat-attempt retries (`0` = policy default). `9ROUTERX_SEAT_ATTEMPT_BUDGET_MS` is the `9ROUTERX_`-prefixed spelling. |

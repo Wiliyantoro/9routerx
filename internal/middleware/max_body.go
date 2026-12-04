@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"9routerx/proxy/internal/handlerutil"
@@ -87,6 +89,31 @@ func BodyLimitForPath(path string, defaultBytes int64, rules []BodyLimitRule) in
 		}
 	}
 	return defaultBytes
+}
+
+// ResolveMaxBodyBytes maps a configured JSON body ceiling to the value the
+// gateway applies. A zero or negative value means unset — the operator never
+// touched the knob — and resolves to the 10MB default, keeping an unconfigured
+// gateway byte-identical to before. A positive value is used verbatim.
+func ResolveMaxBodyBytes(configured int64) int64 {
+	if configured <= 0 {
+		return DefaultMaxBodySize
+	}
+	return configured
+}
+
+// MaxRequestBodyBytesFromEnv reads the operator's global JSON body ceiling from
+// the 9ROUTERX_MAX_REQUEST_BODY_BYTES env var (the same env-override convention
+// as 9ROUTERX_SEMANTIC_CACHE_MAX_BYTES). Unset or unparseable keeps the 10MB
+// default via ResolveMaxBodyBytes, so an unconfigured gateway is unchanged.
+func MaxRequestBodyBytesFromEnv() int64 {
+	var configured int64
+	if v := os.Getenv("9ROUTERX_MAX_REQUEST_BODY_BYTES"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			configured = n
+		}
+	}
+	return ResolveMaxBodyBytes(configured)
 }
 
 type bodyLimitKey struct{}
