@@ -3,10 +3,10 @@
   <desc id="rf-desc">Left-to-right request flow from 13 AI coding CLIs into the 9RouterX single binary on port 20128 through Governance, Token Saver Suite, Semantic cache, and Combo Router (13 strategies), cascading across Subscription, Cheap API, and Free tier (245 models) with auto fallback on 429, 402, 403, and 502.</desc>
   <defs>
     <pattern id="grid-rf" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1" />
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgb(236,238,242)" stroke-opacity="0.035" stroke-width="1" />
     </pattern>
     <marker id="arrow-9x" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="rgba(236,238,242,0.45)" />
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="rgb(236,238,242)" fill-opacity="0.45" />
     </marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#3b82f6" />
@@ -28,56 +28,56 @@
 
   
   <g transform="translate(56, 32)">
-    <rect width="420" height="366" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+    <rect width="420" height="366" rx="16" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1" />
     <text x="24" y="38" fill="#eceef2" font-size="18" font-weight="700" class="font-sans">13 AI coding CLIs</text>
-    <text x="24" y="60" fill="rgba(236,238,242,0.60)" font-size="12.5" class="font-mono">OpenAI / Anthropic / Responses / Ollama</text>
+    <text x="24" y="60" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="12.5" class="font-mono">OpenAI / Anthropic / Responses / Ollama</text>
 
     <g transform="translate(24, 80)" font-size="12.5" font-weight="600" class="font-mono">
-      <rect x="0" y="0" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="0" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="20.5" fill="#eceef2">Claude Code</text>
 
-      <rect x="192" y="0" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="0" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="20.5" fill="#eceef2">Codex</text>
 
-      <rect x="0" y="40" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="40" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="60.5" fill="#eceef2">Gemini CLI</text>
 
-      <rect x="192" y="40" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="40" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="60.5" fill="#eceef2">Qwen Code</text>
 
-      <rect x="0" y="80" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="80" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="100.5" fill="#eceef2">Cline</text>
 
-      <rect x="192" y="80" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="80" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="100.5" fill="#eceef2">Copilot</text>
 
-      <rect x="0" y="120" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="120" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="140.5" fill="#eceef2">Antigravity</text>
 
-      <rect x="192" y="120" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="120" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="140.5" fill="#eceef2">Cursor</text>
 
-      <rect x="0" y="160" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="160" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="180.5" fill="#eceef2">Roo Code</text>
 
-      <rect x="192" y="160" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="160" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="180.5" fill="#eceef2">Kilo Code</text>
 
-      <rect x="0" y="200" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="0" y="200" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="14" y="220.5" fill="#eceef2">OpenCode</text>
 
-      <rect x="192" y="200" width="180" height="32" rx="8" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+      <rect x="192" y="200" width="180" height="32" rx="8" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
       <text x="206" y="220.5" fill="#eceef2">Continue</text>
 
-      <rect x="0" y="240" width="372" height="30" rx="8" fill="#16181d" stroke="rgba(59,130,246,0.35)" />
+      <rect x="0" y="240" width="372" height="30" rx="8" fill="#16181d" stroke="rgb(59,130,246)" stroke-opacity="0.35" />
       <text x="186" y="259.5" text-anchor="middle" fill="#3b82f6">Aider + MCP (14 tools) + A2A clients</text>
     </g>
   </g>
 
   
-  <path id="in-path-top" d="M 476 145 C 516 145, 516 205, 554 205" fill="none" stroke="rgba(236,238,242,0.16)" stroke-width="1.5" />
-  <path id="in-path-mid" d="M 476 215 L 554 215" fill="none" stroke="rgba(59,130,246,0.45)" stroke-width="1.5" marker-end="url(#arrow-blue)" />
-  <path id="in-path-bot" d="M 476 285 C 516 285, 516 225, 554 225" fill="none" stroke="rgba(236,238,242,0.16)" stroke-width="1.5" />
+  <path id="in-path-top" d="M 476 145 C 516 145, 516 205, 554 205" fill="none" stroke="rgb(236,238,242)" stroke-opacity="0.16" stroke-width="1.5" />
+  <path id="in-path-mid" d="M 476 215 L 554 215" fill="none" stroke="rgb(59,130,246)" stroke-opacity="0.45" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <path id="in-path-bot" d="M 476 285 C 516 285, 516 225, 554 225" fill="none" stroke="rgb(236,238,242)" stroke-opacity="0.16" stroke-width="1.5" />
 
   <circle r="4" fill="#3b82f6">
     <animateMotion dur="1.8s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1">
@@ -97,61 +97,61 @@
 
   
   <g transform="translate(560, 32)">
-    <rect width="480" height="366" rx="16" fill="rgba(18,19,22,0.62)" stroke="#3b82f6" stroke-width="1.25" />
+    <rect width="480" height="366" rx="16" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="#3b82f6" stroke-width="1.25" />
     <text x="24" y="38" fill="#eceef2" font-size="18" font-weight="700" class="font-sans">9RouterX single binary <tspan fill="#3b82f6" class="font-mono">:20128</tspan></text>
-    <text x="24" y="60" fill="rgba(236,238,242,0.60)" font-size="12.5" class="font-mono">Local gateway pipeline (zero external runtime)</text>
+    <text x="24" y="60" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="12.5" class="font-mono">Local gateway pipeline (zero external runtime)</text>
 
     
-    <rect x="24" y="80" width="432" height="52" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="4s" begin="0s" repeatCount="indefinite" />
+    <rect x="24" y="80" width="432" height="52" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="4s" begin="0s" repeatCount="indefinite" />
     </rect>
     <circle cx="438" cy="106" r="4" fill="#3b82f6">
       <animate attributeName="opacity" values="0.2;1;0.2" dur="4s" begin="0s" repeatCount="indefinite" />
     </circle>
     <text x="42" y="103" fill="#eceef2" font-size="14" font-weight="700" class="font-sans">1. Governance &amp; per-key policy</text>
-    <text x="42" y="121" fill="rgba(236,238,242,0.60)" font-size="11.5" class="font-mono">quotas, rate guards, model ACLs</text>
+    <text x="42" y="121" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="11.5" class="font-mono">quotas, rate guards, model ACLs</text>
 
-    <line x1="240" y1="132" x2="240" y2="148" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-9x)" />
+    <line x1="240" y1="132" x2="240" y2="148" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-9x)" />
 
     
-    <rect x="24" y="150" width="432" height="52" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="4s" begin="1s" repeatCount="indefinite" />
+    <rect x="24" y="150" width="432" height="52" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="4s" begin="1s" repeatCount="indefinite" />
     </rect>
     <circle cx="438" cy="176" r="4" fill="#3b82f6">
       <animate attributeName="opacity" values="0.2;1;0.2" dur="4s" begin="1s" repeatCount="indefinite" />
     </circle>
     <text x="42" y="173" fill="#eceef2" font-size="14" font-weight="700" class="font-sans">2. Token Saver Suite</text>
-    <text x="42" y="191" fill="rgba(236,238,242,0.60)" font-size="11.5" class="font-mono">50+ CLI filters, GCF, squeezer (20-40% saved)</text>
+    <text x="42" y="191" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="11.5" class="font-mono">50+ CLI filters, GCF, squeezer (20-40% saved)</text>
 
-    <line x1="240" y1="202" x2="240" y2="218" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-9x)" />
+    <line x1="240" y1="202" x2="240" y2="218" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-9x)" />
 
     
-    <rect x="24" y="220" width="432" height="52" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="4s" begin="2s" repeatCount="indefinite" />
+    <rect x="24" y="220" width="432" height="52" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="4s" begin="2s" repeatCount="indefinite" />
     </rect>
     <circle cx="438" cy="246" r="4" fill="#5fc58a">
       <animate attributeName="opacity" values="0.2;1;0.2" dur="4s" begin="2s" repeatCount="indefinite" />
     </circle>
     <text x="42" y="243" fill="#eceef2" font-size="14" font-weight="700" class="font-sans">3. Semantic cache</text>
-    <text x="42" y="261" fill="rgba(236,238,242,0.60)" font-size="11.5" class="font-mono">cache-aware sticky TTL (~90% input-cost drop)</text>
+    <text x="42" y="261" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="11.5" class="font-mono">cache-aware sticky TTL (~90% input-cost drop)</text>
 
-    <line x1="240" y1="272" x2="240" y2="288" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-9x)" />
+    <line x1="240" y1="272" x2="240" y2="288" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-9x)" />
 
     
-    <rect x="24" y="290" width="432" height="54" rx="12" fill="#16181d" stroke="rgba(59,130,246,0.4)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(59,130,246,0.4);#5fc58a;rgba(59,130,246,0.4)" dur="4s" begin="3s" repeatCount="indefinite" />
+    <rect x="24" y="290" width="432" height="54" rx="12" fill="#16181d" stroke="rgb(59,130,246)" stroke-opacity="0.4" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(59,130,246);#5fc58a;rgb(59,130,246)" dur="4s" begin="3s" repeatCount="indefinite" />
     </rect>
     <circle cx="438" cy="317" r="4" fill="#f97316">
       <animate attributeName="opacity" values="0.2;1;0.2" dur="4s" begin="3s" repeatCount="indefinite" />
     </circle>
     <text x="42" y="314" fill="#3b82f6" font-size="14" font-weight="700" class="font-sans">4. Combo Router &amp; Resilience</text>
-    <text x="42" y="332" fill="rgba(236,238,242,0.60)" font-size="11.5" class="font-mono">13 strategies across 394 providers</text>
+    <text x="42" y="332" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="11.5" class="font-mono">13 strategies across 394 providers</text>
   </g>
 
   
-  <path id="out-path-1" d="M 1040 195 C 1080 195, 1080 148, 1118 148" fill="none" stroke="rgba(59,130,246,0.35)" stroke-width="1.5" marker-end="url(#arrow-blue)" />
-  <path id="out-path-2" d="M 1040 244 L 1118 244" fill="none" stroke="rgba(249,115,22,0.35)" stroke-width="1.5" marker-end="url(#arrow-blue)" />
-  <path id="out-path-3" d="M 1040 295 C 1080 295, 1080 340, 1118 340" fill="none" stroke="rgba(95,197,138,0.45)" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <path id="out-path-1" d="M 1040 195 C 1080 195, 1080 148, 1118 148" fill="none" stroke="rgb(59,130,246)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <path id="out-path-2" d="M 1040 244 L 1118 244" fill="none" stroke="rgb(249,115,22)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <path id="out-path-3" d="M 1040 295 C 1080 295, 1080 340, 1118 340" fill="none" stroke="rgb(95,197,138)" stroke-opacity="0.45" stroke-width="1.5" marker-end="url(#arrow-blue)" />
 
   <circle r="4" fill="#3b82f6">
     <animateMotion dur="2s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1">
@@ -171,36 +171,36 @@
 
   
   <g transform="translate(1124, 32)">
-    <rect width="420" height="366" rx="16" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1" />
+    <rect width="420" height="366" rx="16" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1" />
     <text x="24" y="38" fill="#eceef2" font-size="18" font-weight="700" class="font-sans">3-Tier Provider Cascade</text>
     <text x="24" y="60" fill="#e0a447" font-size="12" font-weight="600" class="font-mono">auto fallback on 429/402/403/502</text>
 
     
-    <rect x="24" y="80" width="372" height="72" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="4.5s" begin="0s" repeatCount="indefinite" />
+    <rect x="24" y="80" width="372" height="72" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="4.5s" begin="0s" repeatCount="indefinite" />
     </rect>
     <circle cx="44" cy="106" r="5" fill="#3b82f6" />
     <text x="58" y="111" fill="#eceef2" font-size="15.5" font-weight="700" class="font-sans">Subscription (OAuth / cookie)</text>
-    <text x="58" y="133" fill="rgba(236,238,242,0.65)" font-size="12.5" class="font-mono">35 OAuth | 11 web-cookie catalog</text>
+    <text x="58" y="133" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="12.5" class="font-mono">35 OAuth | 11 web-cookie catalog</text>
 
     <line x1="210" y1="152" x2="210" y2="174" stroke="#e0a447" stroke-width="1.5" marker-end="url(#arrow-wait)" />
 
     
-    <rect x="24" y="176" width="372" height="72" rx="12" fill="#16181d" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#f97316;rgba(236,238,242,0.10)" dur="4.5s" begin="1.5s" repeatCount="indefinite" />
+    <rect x="24" y="176" width="372" height="72" rx="12" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#f97316;rgb(236,238,242)" dur="4.5s" begin="1.5s" repeatCount="indefinite" />
     </rect>
     <circle cx="44" cy="202" r="5" fill="#f97316" />
     <text x="58" y="207" fill="#eceef2" font-size="15.5" font-weight="700" class="font-sans">Cheap API (DeepSeek / Groq / ...)</text>
-    <text x="58" y="229" fill="rgba(236,238,242,0.65)" font-size="12.5" class="font-mono">317 API-key providers, cost-weighted</text>
+    <text x="58" y="229" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="12.5" class="font-mono">317 API-key providers, cost-weighted</text>
 
     <line x1="210" y1="248" x2="210" y2="270" stroke="#e0a447" stroke-width="1.5" marker-end="url(#arrow-wait)" />
 
     
-    <rect x="24" y="272" width="372" height="72" rx="12" fill="#16181d" stroke="rgba(95,197,138,0.4)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(95,197,138,0.4);#5fc58a;rgba(95,197,138,0.4)" dur="4.5s" begin="3s" repeatCount="indefinite" />
+    <rect x="24" y="272" width="372" height="72" rx="12" fill="#16181d" stroke="rgb(95,197,138)" stroke-opacity="0.4" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(95,197,138);#5fc58a;rgb(95,197,138)" dur="4.5s" begin="3s" repeatCount="indefinite" />
     </rect>
     <circle cx="44" cy="298" r="5" fill="#5fc58a" />
     <text x="58" y="303" fill="#5fc58a" font-size="15.5" font-weight="700" class="font-sans">Free tier (245 models)</text>
-    <text x="58" y="325" fill="rgba(236,238,242,0.65)" font-size="12.5" class="font-mono">37 providers | 24 keyless zero-cost</text>
+    <text x="58" y="325" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="12.5" class="font-mono">37 providers | 24 keyless zero-cost</text>
   </g>
 </svg>

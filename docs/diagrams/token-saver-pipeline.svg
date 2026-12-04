@@ -3,7 +3,7 @@
   <desc id="ts-desc">Horizontal compression pipeline taking raw tool output through 50+ per-tool filters, GCF tabular headroom, context squeezer, and output styles to achieve 20-40% input tokens saved, backed by tool-call repair fallback and semantic cache hits.</desc>
   <defs>
     <pattern id="grid-ts" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,238,242,0.035)" stroke-width="1" />
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgb(236,238,242)" stroke-opacity="0.035" stroke-width="1" />
     </pattern>
     <marker id="arrow-ts" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#3b82f6" />
@@ -22,24 +22,24 @@
 
   
   <text x="56" y="44" fill="#eceef2" font-size="20" font-weight="700" class="font-sans">Token Saver Pipeline</text>
-  <text x="1544" y="44" text-anchor="end" fill="rgba(236,238,242,0.60)" font-size="13" class="font-mono">pre-upstream prompt &amp; tool-output compression</text>
+  <text x="1544" y="44" text-anchor="end" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="13" class="font-mono">pre-upstream prompt &amp; tool-output compression</text>
 
   
   <g transform="translate(56, 68)">
     
-    <rect x="0" y="0" width="232" height="164" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#f97316;rgba(236,238,242,0.10)" dur="5s" begin="0s" repeatCount="indefinite" />
+    <rect x="0" y="0" width="232" height="164" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#f97316;rgb(236,238,242)" dur="5s" begin="0s" repeatCount="indefinite" />
     </rect>
     <text x="18" y="34" fill="#eceef2" font-size="15" font-weight="700" class="font-sans">Raw tool output</text>
     <rect x="18" y="50" width="196" height="24" rx="6" fill="#16181d" />
-    <text x="28" y="66" fill="rgba(236,238,242,0.75)" font-size="11.5" class="font-mono">npm / go test</text>
+    <text x="28" y="66" fill="rgb(236,238,242)" fill-opacity="0.75" font-size="11.5" class="font-mono">npm / go test</text>
     <rect x="18" y="80" width="196" height="24" rx="6" fill="#16181d" />
-    <text x="28" y="96" fill="rgba(236,238,242,0.75)" font-size="11.5" class="font-mono">docker logs</text>
+    <text x="28" y="96" fill="rgb(236,238,242)" fill-opacity="0.75" font-size="11.5" class="font-mono">docker logs</text>
     <rect x="18" y="110" width="196" height="24" rx="6" fill="#16181d" />
-    <text x="28" y="126" fill="rgba(236,238,242,0.75)" font-size="11.5" class="font-mono">git diff / stack traces</text>
+    <text x="28" y="126" fill="rgb(236,238,242)" fill-opacity="0.75" font-size="11.5" class="font-mono">git diff / stack traces</text>
 
     
-    <line x1="232" y1="82" x2="256" y2="82" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-ts)" />
+    <line x1="232" y1="82" x2="256" y2="82" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-ts)" />
     <circle cx="234" cy="82" r="4.5" fill="#f97316">
       <animate attributeName="cx" values="234;254" dur="1.4s" repeatCount="indefinite" />
     </circle>
@@ -49,90 +49,90 @@
       <animate attributeName="stroke" values="#3b82f6;#5fc58a;#3b82f6" dur="5s" begin="1s" repeatCount="indefinite" />
     </rect>
     <text x="364" y="74" text-anchor="middle" fill="#3b82f6" font-size="15" font-weight="700" class="font-sans">50+ per-tool filters</text>
-    <text x="364" y="98" text-anchor="middle" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">strip ANSI, noise, boilerplate</text>
+    <text x="364" y="98" text-anchor="middle" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">strip ANSI, noise, boilerplate</text>
 
     
-    <line x1="468" y1="82" x2="492" y2="82" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-ts)" />
+    <line x1="468" y1="82" x2="492" y2="82" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-ts)" />
     <circle cx="470" cy="82" r="3.8" fill="#e0a447">
       <animate attributeName="cx" values="470;490" dur="1.4s" begin="0.3s" repeatCount="indefinite" />
     </circle>
 
     
-    <rect x="496" y="20" width="212" height="124" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="5s" begin="2s" repeatCount="indefinite" />
+    <rect x="496" y="20" width="212" height="124" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="5s" begin="2s" repeatCount="indefinite" />
     </rect>
     <text x="514" y="54" fill="#eceef2" font-size="15" font-weight="700" class="font-sans">GCF / tabular</text>
     <text x="514" y="74" fill="#eceef2" font-size="15" font-weight="700" class="font-sans">headroom</text>
-    <text x="514" y="104" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">dedupe repeated JSON keys</text>
-    <text x="514" y="122" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">&amp; compact schema rows</text>
+    <text x="514" y="104" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">dedupe repeated JSON keys</text>
+    <text x="514" y="122" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">&amp; compact schema rows</text>
 
     
-    <line x1="708" y1="82" x2="732" y2="82" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-ts)" />
+    <line x1="708" y1="82" x2="732" y2="82" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-ts)" />
     <circle cx="710" cy="82" r="3.2" fill="#3b82f6">
       <animate attributeName="cx" values="710;730" dur="1.4s" begin="0.6s" repeatCount="indefinite" />
     </circle>
 
     
-    <rect x="736" y="20" width="204" height="124" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#3b82f6;rgba(236,238,242,0.10)" dur="5s" begin="3s" repeatCount="indefinite" />
+    <rect x="736" y="20" width="204" height="124" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#3b82f6;rgb(236,238,242)" dur="5s" begin="3s" repeatCount="indefinite" />
     </rect>
     <text x="754" y="54" fill="#eceef2" font-size="15" font-weight="700" class="font-sans">Context squeezer</text>
-    <text x="754" y="84" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">prune stale turns</text>
-    <text x="754" y="102" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">collapse verbose logs</text>
-    <text x="754" y="120" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">preserve tool IDs</text>
+    <text x="754" y="84" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">prune stale turns</text>
+    <text x="754" y="102" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">collapse verbose logs</text>
+    <text x="754" y="120" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">preserve tool IDs</text>
 
     
-    <line x1="940" y1="82" x2="964" y2="82" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-ts)" />
+    <line x1="940" y1="82" x2="964" y2="82" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-ts)" />
     <circle cx="942" cy="82" r="2.8" fill="#5fc58a">
       <animate attributeName="cx" values="942;962" dur="1.4s" begin="0.9s" repeatCount="indefinite" />
     </circle>
 
     
-    <rect x="968" y="0" width="236" height="164" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" stroke-width="1.2">
-      <animate attributeName="stroke" values="rgba(236,238,242,0.10);#5fc58a;rgba(236,238,242,0.10)" dur="5s" begin="4s" repeatCount="indefinite" />
+    <rect x="968" y="0" width="236" height="164" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1.2">
+      <animate attributeName="stroke" values="rgb(236,238,242);#5fc58a;rgb(236,238,242)" dur="5s" begin="4s" repeatCount="indefinite" />
     </rect>
     <text x="986" y="34" fill="#eceef2" font-size="15" font-weight="700" class="font-sans">Output styles</text>
-    <rect x="986" y="50" width="96" height="26" rx="6" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+    <rect x="986" y="50" width="96" height="26" rx="6" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <text x="1034" y="67" text-anchor="middle" fill="#f97316" font-size="11.5" font-weight="600" class="font-mono">Caveman</text>
-    <rect x="1090" y="50" width="96" height="26" rx="6" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+    <rect x="1090" y="50" width="96" height="26" rx="6" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <text x="1138" y="67" text-anchor="middle" fill="#eceef2" font-size="11.5" class="font-mono">Ponytail</text>
-    <rect x="986" y="84" width="96" height="26" rx="6" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+    <rect x="986" y="84" width="96" height="26" rx="6" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <text x="1034" y="101" text-anchor="middle" fill="#eceef2" font-size="11.5" class="font-mono">ADHD</text>
-    <rect x="1090" y="84" width="96" height="26" rx="6" fill="#16181d" stroke="rgba(236,238,242,0.10)" />
+    <rect x="1090" y="84" width="96" height="26" rx="6" fill="#16181d" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <text x="1138" y="101" text-anchor="middle" fill="#5fc58a" font-size="11.5" font-weight="600" class="font-mono">Anti-Slop</text>
-    <text x="986" y="138" fill="rgba(236,238,242,0.60)" font-size="11.5" class="font-mono">concise response shaping</text>
+    <text x="986" y="138" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="11.5" class="font-mono">concise response shaping</text>
 
     
-    <line x1="1204" y1="82" x2="1228" y2="82" stroke="rgba(236,238,242,0.35)" stroke-width="1.5" marker-end="url(#arrow-ts)" />
+    <line x1="1204" y1="82" x2="1228" y2="82" stroke="rgb(236,238,242)" stroke-opacity="0.35" stroke-width="1.5" marker-end="url(#arrow-ts)" />
     <circle cx="1206" cy="82" r="2.8" fill="#3b82f6">
       <animate attributeName="cx" values="1206;1226" dur="1.4s" begin="1.2s" repeatCount="indefinite" />
     </circle>
 
     
-    <rect x="1232" y="0" width="256" height="164" rx="12" fill="rgba(18,19,22,0.62)" stroke="#3b82f6" stroke-width="1.2" />
+    <rect x="1232" y="0" width="256" height="164" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="#3b82f6" stroke-width="1.2" />
     <text x="1250" y="38" fill="#3b82f6" font-size="28" font-weight="800" class="font-sans">20-40%</text>
     <text x="1250" y="62" fill="#eceef2" font-size="14" font-weight="600" class="font-sans">input tokens saved</text>
 
     
-    <rect x="1250" y="84" width="220" height="24" rx="8" fill="rgba(236,238,242,0.40)" />
+    <rect x="1250" y="84" width="220" height="24" rx="8" fill="rgb(236,238,242)" fill-opacity="0.4" />
     <rect x="1250" y="84" width="66" height="24" rx="8" fill="#3b82f6">
       <animate attributeName="width" values="44;88;44" dur="5.2s" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1" repeatCount="indefinite" />
     </rect>
-    <text x="1250" y="132" fill="rgba(236,238,242,0.65)" font-size="11.5" class="font-mono">saved vs forwarded payload</text>
+    <text x="1250" y="132" fill="rgb(236,238,242)" fill-opacity="0.65" font-size="11.5" class="font-mono">saved vs forwarded payload</text>
   </g>
 
   
   <g transform="translate(56, 256)">
-    <rect x="0" y="0" width="732" height="44" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" />
+    <rect x="0" y="0" width="732" height="44" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <circle cx="22" cy="22" r="4.5" fill="#e0a447" />
     <text x="38" y="27" fill="#eceef2" font-size="13.5" font-weight="600" class="font-mono">tool-call repair fallback</text>
-    <text x="278" y="27" fill="rgba(236,238,242,0.60)" font-size="12.5" class="font-sans">- auto-recovers malformed JSON tool arguments</text>
+    <text x="278" y="27" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="12.5" class="font-sans">- auto-recovers malformed JSON tool arguments</text>
 
-    <rect x="756" y="0" width="732" height="44" rx="12" fill="rgba(18,19,22,0.62)" stroke="rgba(236,238,242,0.10)" />
+    <rect x="756" y="0" width="732" height="44" rx="12" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" />
     <circle cx="778" cy="22" r="4.5" fill="#5fc58a">
       <animate attributeName="opacity" values="1;0.3;1" dur="2s" repeatCount="indefinite" />
     </circle>
     <text x="794" y="27" fill="#5fc58a" font-size="13.5" font-weight="600" class="font-mono">semantic cache hit = near-zero re-bill</text>
-    <text x="1142" y="27" fill="rgba(236,238,242,0.60)" font-size="12.5" class="font-sans">- ~90% input-cost reduction</text>
+    <text x="1142" y="27" fill="rgb(236,238,242)" fill-opacity="0.6" font-size="12.5" class="font-sans">- ~90% input-cost reduction</text>
   </g>
 </svg>
