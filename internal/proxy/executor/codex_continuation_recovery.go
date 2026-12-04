@@ -82,8 +82,8 @@ func stripCorruptedReasoning(body []byte) ([]byte, bool) {
 }
 
 // responsesRecoveryEnabled reports whether the Codex /v1/responses continuation
-// recovery is switched on. Default OFF: an unset variable keeps the existing
-// single-attempt behavior byte-identical.
+// recovery is switched on. Set 9ROUTERX_RESPONSES_RECOVERY=1 to enable. Default
+// OFF: an unset variable keeps the existing single-attempt behavior byte-identical.
 func responsesRecoveryEnabled() bool {
-	return os.Getenv("ROUTERX_RESPONSES_RECOVERY") == "1"
+	return os.Getenv("9ROUTERX_RESPONSES_RECOVERY") == "1"
 }
