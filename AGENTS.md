@@ -2,6 +2,8 @@
 
 This repository (`9RouterX`, module `9routerx/proxy`) is the high-performance, native Golang implementation and companion of [**decolua/9router**](https://github.com/decolua/9router). It continues the [**9router-go**](https://github.com/luqman-v1/9router-go) fork (luqman-v1).
 
+> **Quick rules for agents and contributors:** the non-negotiables (default-OFF, TDD red-first, per-PR gates, changelog discipline, ship protocol, and the CRLF / embed-race hazards specific to this checkout) are indexed under [`docs/agents/`](./docs/agents/) — `core-engineering.md`, `ship-protocol.md`, `platform-hazards.md`. Read those before your first edit; this document is the full reference.
+
 ---
 
 ## 1. Upstream Source of Truth & Local Reference
