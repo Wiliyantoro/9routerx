@@ -109,12 +109,53 @@ func ForwardCodex(w http.ResponseWriter, req *Request) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	resp, err := proxy.ForwardCodex(ctx, req.Client, cfg, req.APIKey, transformedBody, req.IsStream, req.ConnData, responsesLite, sessionID)
+	resp, err := forwardCodexWithRecovery(ctx, func(b []byte) (*http.Response, error) {
+		return proxy.ForwardCodex(ctx, req.Client, cfg, req.APIKey, b, req.IsStream, req.ConnData, responsesLite, sessionID)
+	}, transformedBody, responsesRecoveryEnabled())
 	if err != nil {
-		return fmt.Errorf("ForwardCodex: %w", err)
+		return err
 	}
 	defer resp.Body.Close()
 	return handleCodexStream(w, req, resp.Body)
+}
+
+// forwardCodexWithRecovery runs the Codex /v1/responses forward and, when
+// recovery is enabled, retries once after stripping corrupted prior-turn
+// reasoning on a signature/encrypted-content error. `forward` is injectable so
+// the retry policy is tested by counting upstream calls directly.
+//
+// Contract:
+//   - flag off, or a 200: one call, response returned unchanged (byte-identical path).
+//   - a non-signature error: one call, returned as an *proxy.UpstreamError (no retry).
+//   - a signature error with something to strip: exactly one retry; a successful
+//     retry is returned, a failed retry surfaces its own error (never swallowed).
+func forwardCodexWithRecovery(ctx context.Context, forward func([]byte) (*http.Response, error), body []byte, enabled bool) (*http.Response, error) {
+	resp, err := forward(body)
+	if err != nil {
+		return nil, fmt.Errorf("ForwardCodex: %w", err)
+	}
+	if !enabled || resp.StatusCode == http.StatusOK {
+		return resp, nil
+	}
+	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1*1024*1024))
+	_ = resp.Body.Close()
+	if classifyResponsesContinuationError(errBody) {
+		if cleaned, changed := stripCorruptedReasoning(body); changed {
+			retryResp, retryErr := forward(cleaned)
+			if retryErr != nil {
+				return nil, fmt.Errorf("ForwardCodex recovery: %w", retryErr)
+			}
+			if retryResp.StatusCode == http.StatusOK {
+				return retryResp, nil
+			}
+			// The retry itself failed — surface its body, never swallow it.
+			retryBody, _ := io.ReadAll(io.LimitReader(retryResp.Body, 1*1024*1024))
+			_ = retryResp.Body.Close()
+			return nil, &proxy.UpstreamError{StatusCode: retryResp.StatusCode, Body: retryBody, Header: retryResp.Header}
+		}
+	}
+	// Not a recovery signal, or nothing to strip: replay the original error.
+	return nil, &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: errBody, Header: resp.Header}
 }
 
 func injectCodexPromptCacheKey(body []byte, sessionID string) []byte {
