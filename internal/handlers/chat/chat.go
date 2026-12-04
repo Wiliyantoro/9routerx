@@ -88,6 +88,16 @@ func (h *ChatHandler) HandleChatCompletions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Cache-aligned tool ordering (A12, default OFF): the client's tools array
+	// order is insertion-dependent, so two logically identical requests can
+	// carry different byte prefixes and miss a provider's prompt cache. With
+	// the knob on, only that array is stable-sorted by name — messages, content
+	// blocks, system and tool_choice are conversation semantics and are left
+	// untouched. Off (or unset) the body is byte-identical to what arrived.
+	if CacheAlignEnabled() {
+		body, _ = CacheAlignTools(body)
+	}
+
 	ctx := handlerutil.WithSessionID(r.Context(), handlerutil.ExtractSessionID(r))
 	// N6 PII vault: with the vault armed, personal data in the request is
 	// replaced with deterministic placeholders before the body reaches any
