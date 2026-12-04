@@ -154,8 +154,13 @@ type SettingsData struct {
 	// QuotaWaitMaxSeconds caps how long quota-wait holds a request before
 	// giving up and returning 429. Zero or negative falls back to 60s. Only
 	// read when QuotaWaitEnabled is true.
-	QuotaWaitMaxSeconds int  `json:"quotaWaitMaxSeconds,omitempty"`
-	AutoUpdate          bool `json:"autoUpdate"`
+	QuotaWaitMaxSeconds int `json:"quotaWaitMaxSeconds,omitempty"`
+	// WeightedCredentialScheduling (B8) draws connections proportionally to an
+	// operator-assigned per-connection weight (data.scheduleWeight). Off by
+	// default = the historical egalitarian priority order; weight 0 excludes a
+	// connection from rotation; absent weight = egalitarian (weight 1).
+	WeightedCredentialScheduling bool `json:"weightedCredentialScheduling"`
+	AutoUpdate                   bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
 	// install learns about releases unless the operator opts out. Distinct

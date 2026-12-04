@@ -433,6 +433,33 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 				connections = h.applyConnectionStrategy(connections, effectiveStrat)
 			}
 
+			// B8 weighted credential scheduling (default OFF): when the operator
+			// opted in, draw connections proportionally to their per-connection
+			// weight (data.scheduleWeight) instead of the rotation order. Off =
+			// the historical order byte-identical; weight 0 excludes a connection;
+			// absent weight = egalitarian.
+			if settings != nil && settings.WeightedCredentialScheduling {
+				weighted := make([]weightedConn, 0, len(connections))
+				for _, c := range connections {
+					weighted = append(weighted, weightedConn{id: c.ID, weight: weightForConnection(c.Data)})
+				}
+				if picked := weightedSchedule(weighted, true); len(picked) > 0 {
+					byID := make(map[string]*models.ProviderConnection, len(connections))
+					for _, c := range connections {
+						byID[c.ID] = c
+					}
+					reordered := make([]*models.ProviderConnection, 0, len(picked))
+					for _, wc := range picked {
+						if c, ok := byID[wc.id]; ok {
+							reordered = append(reordered, c)
+						}
+					}
+					if len(reordered) > 0 {
+						connections = reordered
+					}
+				}
+			}
+
 			for _, c := range connections {
 				if excludeSet[c.ID] {
 					continue
