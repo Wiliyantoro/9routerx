@@ -48,8 +48,11 @@ func Inbound(store PolicyStore, audit Audit, sw Switch) func(http.Handler) http.
 				return
 			}
 			target := Target{APIKeyID: apiKeyID(r)}
-			engine, err := Resolve(store, target)
-			if err != nil || !engine.Enabled() {
+			// A14: with chaining on, every matching guardrail across the scope
+			// chain runs in order (strictest action wins); off, this resolves to
+			// the single most-specific engine — the historical behaviour.
+			guard, err := ResolveChain(store, target)
+			if err != nil || !guard.Enabled() {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -93,7 +96,7 @@ func Inbound(store PolicyStore, audit Audit, sw Switch) func(http.Handler) http.
 				return
 			}
 
-			scanned, decision := engine.ScanJSON(payload)
+			scanned, decision := guard.ScanJSON(payload)
 			if decision.Action == ActionAllow {
 				r.Body = io.NopCloser(bytes.NewReader(body))
 				next.ServeHTTP(w, r)
