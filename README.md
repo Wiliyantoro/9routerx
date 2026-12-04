@@ -281,6 +281,15 @@ docker run -d \
 | `ROUTE_HEADERS` | Optional extra headers attached to every upstream route call (JSON object). |
 | `URL` | Optional override of the URL a CLI tool points at in the CLI-tools panel. |
 | `SERVICE_BACKEND` | Optional backend selector for the systemone lane. |
+| `9ROUTERX_REQUEST_REDACTION` | Redact sensitive values (bearer tokens, API keys) from the stored request-detail log. Unset = full detail stored (default). |
+| `9ROUTERX_RESPONSE_COMPRESSION` | Gzip-compress non-streaming responses when the client sends `Accept-Encoding: gzip`. Unset = no compression (default). |
+| `9ROUTERX_REFRESH_DEFERRAL` | Defer an OAuth token refresh so it does not block the first request (a caller with a still-valid token proceeds). Unset = blocking refresh (default). |
+| `9ROUTERX_RESPONSES_RECOVERY` | Retry once with a repaired tool-call payload when the Codex `/responses` lane reports a malformed tool call. Unset = single attempt (default). |
+| `9ROUTERX_CACHE_ALIGN` | Stable-sort the request `tools` array by name before dispatch so logically identical requests carry an identical prompt prefix (improves provider prompt-cache hits). Unset = tools left in arrival order (default). |
+| `9ROUTERX_STREAMING_SEMANTIC_CACHE` | Serve a semantic-cache hit for streaming requests (replayed event-by-event). Unset = streaming bypasses the semantic cache (default). |
+| `9ROUTERX_GUARDRAIL_CHAIN` | Run every matching guardrail policy across the scope chain in order (strictest action wins) instead of only the most-specific one. Unset = single-guardrail behaviour (default). |
+| `9ROUTERX_TOOL_CATALOG_SHRINK` | Compress the `tools` array on a chat request (strip long descriptions/examples, keep every constraint) to cut the token prefix. Unset = catalog sent as-is (default). |
+
 ## Screenshots
 
 Every screen ships in dark and light themes, at desktop and mobile widths. The
@@ -599,6 +608,30 @@ Repository references:
 | [huntabyte/shadcn-svelte](https://github.com/huntabyte/shadcn-svelte) | ![stars](https://img.shields.io/github/stars/huntabyte/shadcn-svelte?style=social) | the dashboard component layer (chart, table, tooltip, separator via bits-ui + layerchart) |
 
 9RouterX stands on this lineage — thank you to the upstream maintainers and their communities for the gateway, the port, and the ideas this project builds on. The complete three-layer ownership inventory (inherited / ported / original) lives in [ATTRIBUTION.md](ATTRIBUTION.md), and everyone whose commit landed in the repository is credited on the wiki's [**Owner & Contributors**](https://yanstd888.github.io/9routerx/team.html) page.
+
+### Research References
+
+The v1.7.0 optimisation and feature work was scoped against a set of reference
+gateways and tools. Each was read for its **approach** (we studied the pattern,
+not the code) and its license was verified from the repository's own `LICENSE`
+file. Thank you to these maintainers:
+
+| Repository | License | What it informed in v1.7.0 |
+|---|---|---|
+| [BerriAI/litellm](https://github.com/BerriAI/litellm) | MIT | budget alert, context-window fallback, retrieval-tool pattern |
+| [QuantumNous/new-api](https://github.com/QuantumNous/new-api) | AGPL-3.0 | optimistic lock, auto-grouping, i18n |
+| [yetone/magpie](https://github.com/yetone/magpie) | MIT | quota-wait, statusline |
+| [maximhq/bifrost](https://github.com/maximhq/bifrost) | Apache-2.0 | complexity routing, streaming semantic cache |
+| [tbphp/gpt-load](https://github.com/tbphp/gpt-load) | MIT | responses recovery, request redaction |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | Apache-2.0 | tool-catalog compression |
+| [headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom) | Apache-2.0 | reversible compaction, cache-align |
+| [looplj/axonhub](https://github.com/looplj/axonhub) | Apache-2.0 | backpressure naming, AGENTS.md |
+| [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | MIT | body cap, response compression, refresh deferral, weighted scheduling |
+| [katanemo/plano](https://github.com/katanemo/plano) | Apache-2.0 | architecture context |
+
+Licenses were read from each repository's `LICENSE` file at the time of writing.
+9RouterX is an independent implementation: no source from these projects is
+copied into this repository.
 
 ## Contributors
 9RouterX stands on the work of its maintainers and every contributor whose commit landed here. Thank you.
