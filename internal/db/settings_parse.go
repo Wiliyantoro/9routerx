@@ -216,6 +216,9 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["statuslineEnabled"].(bool); ok {
 		s.StatuslineEnabled = v
 	}
+	if v, ok := raw["contextWindowFallbackEnabled"].(bool); ok {
+		s.ContextWindowFallbackEnabled = v
+	}
 	if v, ok := raw["autoUpdate"].(bool); ok {
 		s.AutoUpdate = v
 	}
