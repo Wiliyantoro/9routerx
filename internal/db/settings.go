@@ -166,7 +166,13 @@ type SettingsData struct {
 	// default = the historical egalitarian priority order; weight 0 excludes a
 	// connection from rotation; absent weight = egalitarian (weight 1).
 	WeightedCredentialScheduling bool `json:"weightedCredentialScheduling"`
-	AutoUpdate                   bool `json:"autoUpdate"`
+	// ReversibleCompaction (B10) makes the context squeezer reversible: instead
+	// of permanently dropping a large tool output or file, the payload is parked
+	// in a TTL store under a [9rx-ref:id] marker and a get_original_context(id)
+	// tool call fetches the original bytes back. Off by default = the historical
+	// permanent squeezer path, byte-identical.
+	ReversibleCompaction bool `json:"reversibleCompaction"`
+	AutoUpdate           bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
 	// install learns about releases unless the operator opts out. Distinct
