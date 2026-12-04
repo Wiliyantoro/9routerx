@@ -97,6 +97,10 @@ func ProvideRouter(repo *db.Repo, ts *handlers.TokenSaverConfig) (*chi.Mux, *cha
 	// unconfigured gateway is unchanged.
 	r.Use(middleware.MaxBodyByPath(middleware.MaxRequestBodyBytesFromEnv(), middleware.MediaBodyLimitRules()))
 	r.Use(chiMiddleware.Recoverer)
+	// Response compression negotiation (A10, default OFF): gzips eligible
+	// non-streaming responses when the client accepts gzip; event streams pass
+	// through uncompressed. Set 9ROUTERX_RESPONSE_COMPRESSION=1 to enable.
+	r.Use(middleware.ResponseCompression)
 	r.Use(middleware.RequestLogger)
 
 	engineChatH := handlers.SetupServerRouter(r, repo, ts)
