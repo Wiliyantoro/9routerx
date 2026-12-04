@@ -210,6 +210,9 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["quotaWaitMaxSeconds"].(float64); ok && v > 0 {
 		s.QuotaWaitMaxSeconds = int(v)
 	}
+	if v, ok := raw["reversibleCompaction"].(bool); ok {
+		s.ReversibleCompaction = v
+	}
 	if v, ok := raw["statuslineEnabled"].(bool); ok {
 		s.StatuslineEnabled = v
 	}

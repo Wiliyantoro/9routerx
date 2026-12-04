@@ -10,6 +10,7 @@ import (
 	"9routerx/proxy/internal/observ"
 	"9routerx/proxy/internal/providers"
 	"9routerx/proxy/internal/proxy/executor"
+	"9routerx/proxy/internal/reversiblerecall"
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/securitylog"
 	"9routerx/proxy/internal/thinking"
@@ -39,6 +40,14 @@ const StatusClientClosedRequest = 499
 // clientClosedBody is the JSON body that travels with StatusClientClosedRequest.
 // Single-sourced so the combo and account-fallback paths cannot drift apart.
 const clientClosedBody = `{"error":{"message":"client closed request","type":"client_closed_request","code":499}}`
+
+// reversibleRecallStore returns the process-wide store that backs B10 reversible
+// compaction. It is created on first use and shared across requests so a marker
+// written on an earlier turn still resolves on a later one carrying the same
+// context (the get_original_context(id) recall contract).
+func reversibleRecallStore() *reversiblerecall.Store {
+	return reversiblerecall.Shared()
+}
 
 // borrowZenKeyForGo returns the identity and key of an active opencode-zen
 // connection for the paid go lane, which shares the same backend account.
@@ -838,7 +847,17 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 		if sq, ok := connData.ProviderSpecificData["contextSqueezer"].(bool); ok && sq {
 			cw, _ := h.declaredTokenLimitsFor(provider, model)
 			if cw > 0 {
-				if squeezed, changed, _ := translator.SqueezeContextRequestBody(pipedBody, translator.SqueezeOptions{ContextWindow: cw}); changed {
+				opts := translator.SqueezeOptions{ContextWindow: cw}
+				// B10 reversible compaction (default OFF): when the operator
+				// opted in, oversized turns are parked in a TTL store under a
+				// [9rx-ref:id] marker and a get_original_context(id) tool call
+				// fetches the original bytes back, instead of losing them for
+				// good. Off = the historical permanent squeezer, byte-identical.
+				if settings, sErr := h.Repo.GetSettings(); sErr == nil && settings != nil && settings.ReversibleCompaction {
+					opts.Reversible = true
+					opts.Store = reversibleRecallStore()
+				}
+				if squeezed, changed, _ := translator.SqueezeContextRequestBody(pipedBody, opts); changed {
 					pipedBody = squeezed
 				}
 			}

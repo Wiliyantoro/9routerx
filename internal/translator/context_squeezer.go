@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	json "encoding/json/v2"
+
+	"9routerx/proxy/internal/reversiblerecall"
 )
 
 // Constants matching open-sse/translator/concerns/contextSqueezer.js
@@ -23,6 +25,13 @@ type SqueezeOptions struct {
 	ContextWindow int     `json:"contextWindow"`
 	FillRatio     float64 `json:"fillRatio,omitempty"`
 	MinTurns      int     `json:"minTurns,omitempty"`
+	// Reversible (B10) makes shortening reversible: instead of permanently
+	// dropping the elided middle of an oversized turn, the elided bytes are
+	// parked in a TTL store under a [9rx-ref:id] marker and a
+	// get_original_context(id) tool is injected so the model can fetch the
+	// original bytes back. Store must be non-nil when Reversible is true.
+	Reversible bool
+	Store      *reversiblerecall.Store
 }
 
 // SqueezeStats reports metrics and reason for the trim operation.
@@ -282,6 +291,16 @@ func SqueezeContext(messages []OpenAIMessage, opts SqueezeOptions) SqueezeResult
 		budgetCap := (budget / 4) * 4
 		cost := EstimateMessageTokens(*m)
 		if cost > budgetCap {
+			if opts.Reversible && opts.Store != nil {
+				// B10 reversible: park the FULL original and replace the turn
+				// with a marker plus a get_original_context(id) pointer, so the
+				// model can pull the bytes back instead of losing them for good.
+				id, marker := opts.Store.Store(str)
+				m.Content = marker + "\n(The full original content was compacted. " +
+					"Call get_original_context with id \"" + id + "\" to retrieve it verbatim.)"
+				shortened++
+				continue
+			}
 			if shortenMessage(m, (cost-budgetCap)*4) {
 				shortened++
 			}
