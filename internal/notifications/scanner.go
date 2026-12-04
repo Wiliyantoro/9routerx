@@ -143,6 +143,16 @@ func (s *ConditionScanner) Scan(ctx context.Context) (*ScanResult, error) {
 	return res, nil
 }
 
+// dailyCostWarnAt is the spend ratio at which a soft budget warning fires. An
+// operator-set AlertPct (1-100) wins; otherwise the historical 90% default
+// applies, so an unconfigured key behaves exactly as before.
+func dailyCostWarnAt(alertPct int) float64 {
+	if alertPct > 0 {
+		return float64(alertPct) / 100.0
+	}
+	return 0.90
+}
+
 func (s *ConditionScanner) scanKeys(ctx context.Context, res *ScanResult) error {
 	keys, err := s.repo.GetApiKeys()
 	if err != nil {
@@ -209,6 +219,7 @@ func (s *ConditionScanner) scanKeys(ctx context.Context, res *ScanResult) error 
 				spent = k.CostSpent
 			}
 			ratio := spent / k.DailyCostLimit
+			warnAt := dailyCostWarnAt(k.AlertPct)
 			if ratio >= 1.0 {
 				dedupeKey := fmt.Sprintf("quota:%s:cost:critical", k.ID)
 				id, err := s.notify(ctx, now.Format(time.RFC3339), dedupeKey, "quota", "critical",
@@ -218,7 +229,7 @@ func (s *ConditionScanner) scanKeys(ctx context.Context, res *ScanResult) error 
 				if err == nil && id != "" {
 					res.Created = append(res.Created, dedupeKey)
 				}
-			} else if ratio >= 0.90 {
+			} else if ratio >= warnAt {
 				dedupeKey := fmt.Sprintf("quota:%s:cost:warning", k.ID)
 				id, err := s.notify(ctx, now.Format(time.RFC3339), dedupeKey, "quota", "warn",
 					fmt.Sprintf("Daily cost warning: %s", label),
@@ -234,6 +245,7 @@ func (s *ConditionScanner) scanKeys(ctx context.Context, res *ScanResult) error 
 		if k.RequestLimit > 0 {
 			used := k.UsedRequests
 			ratio := float64(used) / float64(k.RequestLimit)
+			warnAt := dailyCostWarnAt(k.AlertPct)
 			if ratio >= 1.0 {
 				dedupeKey := fmt.Sprintf("quota:%s:requests:critical", k.ID)
 				id, err := s.notify(ctx, now.Format(time.RFC3339), dedupeKey, "quota", "critical",
@@ -243,7 +255,7 @@ func (s *ConditionScanner) scanKeys(ctx context.Context, res *ScanResult) error 
 				if err == nil && id != "" {
 					res.Created = append(res.Created, dedupeKey)
 				}
-			} else if ratio >= 0.90 {
+			} else if ratio >= warnAt {
 				dedupeKey := fmt.Sprintf("quota:%s:requests:warning", k.ID)
 				id, err := s.notify(ctx, now.Format(time.RFC3339), dedupeKey, "quota", "warn",
 					fmt.Sprintf("Request limit warning: %s", label),
