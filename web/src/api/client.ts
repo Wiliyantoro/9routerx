@@ -416,6 +416,8 @@ export interface Settings {
   semanticCacheEnabled?: boolean
   semanticCacheTTL?: number
   semanticCacheMaxEntries?: number
+  /** A8: auto-group the combo model picker by capability (vision/reasoning/general). */
+  comboCapabilityGrouping?: boolean
   autoUpdate?: boolean
   /**
    * "Check updates" toggle (default ON server-side): governs the version check

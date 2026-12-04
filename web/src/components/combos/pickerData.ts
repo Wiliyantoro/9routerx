@@ -45,6 +45,50 @@ export interface PickerExtras {
   deprecations?: Record<string, unknown>
 }
 
+// Capability buckets for A8 auto-grouping. A model lands in the FIRST bucket it
+// qualifies for (vision is the strongest signal), so a vision+reasoning model
+// shows under Vision rather than being double-listed.
+const CAPABILITY_BUCKETS: Array<{ id: string; name: string; has: (m: PickerModel) => boolean }> = [
+  { id: '__cap__vision', name: 'Vision', has: (m) => m.caps.vision },
+  { id: '__cap__reasoning', name: 'Reasoning', has: (m) => !m.caps.vision && m.caps.reasoning },
+  { id: '__cap__general', name: 'General', has: () => true },
+]
+
+// autoGroupByCapability re-partitions the picker's flat provider groups into
+// capability groups (Vision / Reasoning / General) so an operator can pick a
+// model by what it can do rather than by which provider it came from.
+//
+// Default OFF (autoGroup=false): the original provider groups are returned
+// unchanged — byte-identical to the historical picker. With it on, every model
+// still appears exactly once (in its strongest bucket), so nothing is lost or
+// duplicated by the regrouping.
+export function autoGroupByCapability(
+  groups: PickerGroup[] = [],
+  autoGroup: boolean
+): PickerGroup[] {
+  if (!autoGroup) {
+    return groups
+  }
+  const buckets = CAPABILITY_BUCKETS.map((b) => ({ ...b, models: [] as PickerModel[] }))
+  for (const g of groups) {
+    for (const m of g.models) {
+      for (const bucket of buckets) {
+        if (bucket.has(m)) {
+          bucket.models.push(m)
+          break
+        }
+      }
+    }
+  }
+  return buckets
+    .filter((b) => b.models.length > 0)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      models: b.models,
+    }))
+}
+
 export function resolveModelPickerGroups(
   connections: ProviderConnection[] = [],
   providerNodes: ProviderNode[] = [],

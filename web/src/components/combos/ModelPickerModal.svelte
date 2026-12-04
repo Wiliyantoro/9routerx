@@ -11,6 +11,7 @@
   import ModelPill from './ModelPill.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import {
+    autoGroupByCapability,
     resolveFilteredCombos,
     resolveFilteredGroups,
     resolveModelPickerGroups,
@@ -58,6 +59,9 @@
   let searchQuery = $state('')
   let parsedQuery = $derived(parseSearchQuery(searchQuery))
   let fetchedExtras = $state<ResolvedPickerExtras>(cachedPickerExtras ?? EMPTY_PICKER_EXTRAS)
+  // A8 capability auto-grouping toggle, read once per open from dashboard
+  // settings. Default OFF: the picker groups by provider as it always has.
+  let capabilityGrouping = $state(false)
 
   $effect(() => {
     if (isOpen) {
@@ -70,6 +74,16 @@
         cachedPickerExtras = extras
         fetchedExtras = extras
       })
+      // A8: read the auto-grouping toggle alongside the extras so one open does
+      // one batch. A failed read keeps the provider grouping (default OFF).
+      void api
+        .getSettings()
+        .then((s) => {
+          capabilityGrouping = Boolean(s?.comboCapabilityGrouping)
+        })
+        .catch(() => {
+          capabilityGrouping = false
+        })
     }
   })
 
@@ -82,12 +96,15 @@
   })
 
   let groups = $derived(
-    resolveModelPickerGroups(connections, providerNodes, {
-      modelAliases: modelAliases ?? fetchedExtras.modelAliases,
-      customModels: customModels ?? fetchedExtras.customModels,
-      disabledModels: disabledModels ?? fetchedExtras.disabledModels,
-      deprecations: deprecations ?? fetchedExtras.deprecations,
-    })
+    autoGroupByCapability(
+      resolveModelPickerGroups(connections, providerNodes, {
+        modelAliases: modelAliases ?? fetchedExtras.modelAliases,
+        customModels: customModels ?? fetchedExtras.customModels,
+        disabledModels: disabledModels ?? fetchedExtras.disabledModels,
+        deprecations: deprecations ?? fetchedExtras.deprecations,
+      }),
+      capabilityGrouping
+    )
   )
   let filteredCombos = $derived(
     resolveFilteredCombos(combos, currentComboName, searchQuery, target)

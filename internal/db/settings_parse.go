@@ -201,6 +201,9 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["semanticCacheMaxEntries"].(float64); ok && v > 0 {
 		s.SemanticCacheMaxEntries = int(v)
 	}
+	if v, ok := raw["comboCapabilityGrouping"].(bool); ok {
+		s.ComboCapabilityGrouping = v
+	}
 	if v, ok := raw["autoUpdate"].(bool); ok {
 		s.AutoUpdate = v
 	}
