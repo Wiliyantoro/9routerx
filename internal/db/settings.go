@@ -139,6 +139,12 @@ type SettingsData struct {
 	// capability (vision / reasoning / general) instead of by provider. Off by
 	// default: an existing install keeps the provider grouping it is used to.
 	ComboCapabilityGrouping bool `json:"comboCapabilityGrouping"`
+	// StatuslineEnabled (B5) serves the lightweight GET /api/statusline JSON
+	// (today's usage per provider/model/cost) for statusline integrations such
+	// as Claude Code / OpenCode. Off by default: an operator who never turned it
+	// on gets no new route at all, and it sits behind dashboard session auth so
+	// it is never publicly reachable.
+	StatuslineEnabled bool `json:"statuslineEnabled"`
 	// QuotaWaitEnabled (B2) turns on backpressure when every connection in a
 	// combo is quota-exhausted: hold the request until the earliest known reset
 	// (bounded by QuotaWaitMaxSeconds) and retry, instead of returning 429
