@@ -155,6 +155,12 @@ type SettingsData struct {
 	// giving up and returning 429. Zero or negative falls back to 60s. Only
 	// read when QuotaWaitEnabled is true.
 	QuotaWaitMaxSeconds int `json:"quotaWaitMaxSeconds,omitempty"`
+	// ContextWindowFallbackEnabled (B7) reroutes a combo to the first candidate
+	// whose context window fits the estimated request size (chars/4), when the
+	// leading candidate would overflow. Off by default = never reroute, the
+	// historical byte-identical combo order. Distinct from the F3 learned caps,
+	// which clamp max_tokens rather than rerouting.
+	ContextWindowFallbackEnabled bool `json:"contextWindowFallbackEnabled"`
 	// WeightedCredentialScheduling (B8) draws connections proportionally to an
 	// operator-assigned per-connection weight (data.scheduleWeight). Off by
 	// default = the historical egalitarian priority order; weight 0 excludes a
