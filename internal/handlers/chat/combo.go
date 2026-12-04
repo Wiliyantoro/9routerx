@@ -716,6 +716,14 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 
 	var settings, _ = h.Repo.GetSettings()
 
+	// B7 context-window fallback (nil when the knob is off = never reroute, the
+	// historical path). Read once per pass: the request's estimated token count
+	// and the opt-in flag.
+	var ctxFallback *ctxWindowFallbackConfig
+	if settings != nil && settings.ContextWindowFallbackEnabled {
+		ctxFallback = &ctxWindowFallbackConfig{estTokens: estimatePromptTokens(body)}
+	}
+
 	// B2 quota-wait config (nil when the knob is off = fail-fast, the historical
 	// path). Read once per pass, not per attempt.
 	var quotaWait *quotaWaitConfig
@@ -734,6 +742,12 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 	// ranking (by task suitability and quota allowance respectively), so honoring
 	// stored order would defeat the evaluation they exist to perform.
 	ctx, models := h.routeComboModels(ctx, body, comboModels, strategy, comboName, stickyLimit)
+
+	// B7 context-window fallback (default OFF): when the knob is on and the
+	// estimated request size overflows the leading candidate's window, rotate
+	// the first-fitting candidate to the front. Off = never reroute, the
+	// historical byte-identical path.
+	models = h.reorderForContextWindow(ctxFallback, models)
 
 	// 2. Auto-capability-switch: float models that satisfy the request's required capabilities to the front.
 	// This ensures that if the rotated model lacks required capabilities (e.g., vision), a capable model overrides it.

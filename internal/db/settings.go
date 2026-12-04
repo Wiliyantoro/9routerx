@@ -155,7 +155,13 @@ type SettingsData struct {
 	// giving up and returning 429. Zero or negative falls back to 60s. Only
 	// read when QuotaWaitEnabled is true.
 	QuotaWaitMaxSeconds int  `json:"quotaWaitMaxSeconds,omitempty"`
-	AutoUpdate          bool `json:"autoUpdate"`
+	// ContextWindowFallbackEnabled (B7) reroutes a combo to the first candidate
+	// whose context window fits the estimated request size (chars/4), when the
+	// leading candidate would overflow. Off by default = never reroute, the
+	// historical byte-identical combo order. Distinct from the F3 learned caps,
+	// which clamp max_tokens rather than rerouting.
+	ContextWindowFallbackEnabled bool `json:"contextWindowFallbackEnabled"`
+	AutoUpdate                   bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
 	// install learns about releases unless the operator opts out. Distinct
