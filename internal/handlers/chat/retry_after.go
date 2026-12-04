@@ -117,6 +117,12 @@ func retryableCooldownSec(statusCode int, base time.Duration, ue *upstreamError,
 type passRetry struct {
 	earliest    time.Duration
 	rateLimited bool
+	// rawEarliest is the earliest Retry-After the pass collected BEFORE the
+	// brief-429 cap in comboPassRetryWait clamps it. The bounded second pass only
+	// ever waits a couple of seconds, but B2 quota-wait wants the REAL reset so
+	// it can hold up to its own (longer) budget. Zero when no candidate reported
+	// a reset.
+	rawEarliest time.Duration
 }
 
 // note folds an upstream failure into the pass-wide wait.
@@ -124,8 +130,15 @@ func (p *passRetry) note(ue *upstreamError) {
 	if ue.StatusCode == http.StatusTooManyRequests {
 		p.rateLimited = true
 	}
-	if wait, ok := retryAfterWait(ue); ok && (p.earliest == 0 || wait < p.earliest) {
-		p.earliest = wait
+	if wait, ok := retryAfterWait(ue); ok {
+		if p.earliest == 0 || wait < p.earliest {
+			p.earliest = wait
+		}
+		// Keep the uncapped value for quota-wait (B2), which bounds by its own
+		// operator-configured budget rather than the brief-429 tolerance.
+		if p.rawEarliest == 0 || wait < p.rawEarliest {
+			p.rawEarliest = wait
+		}
 	}
 }
 
@@ -141,6 +154,29 @@ func (p *passRetry) wait() time.Duration {
 		return 0
 	}
 	return addRetryJitter(w)
+}
+
+// quotaWaitHold returns how long to hold the request under B2 quota-wait, or 0
+// when the historical bounded pass-retry wait already covers it (then the caller
+// falls back to wait()).
+//
+// quota-wait only fires when quotaWaitEnabled is on AND this was a real quota
+// exhaustion (rateLimited) AND a candidate reported a reset. It holds up to the
+// operator's quotaWaitMaxSeconds budget (default 60s) — far longer than the
+// brief-429 tolerance the normal wait() honours — so a combo whose connections
+// all reset soon can be served rather than handed a hard 429.
+func (p *passRetry) quotaWaitHold(maxWait time.Duration, now time.Time) time.Duration {
+	out := quotaWaitDecision(quotaWaitInput{
+		Enabled:     true,
+		MaxWait:     maxWait,
+		Earliest:    now.Add(p.rawEarliest),
+		Now:         now,
+		RateLimited: p.rateLimited,
+	})
+	if !out.Hold {
+		return 0
+	}
+	return out.Until.Sub(now)
 }
 
 // writeError answers the client with lastErr, publishing the earliest
