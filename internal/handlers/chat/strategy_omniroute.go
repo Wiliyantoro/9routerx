@@ -363,6 +363,38 @@ func (h *ChatHandler) applyResetAwareRouting(ctx context.Context, models []strin
 	return out
 }
 
+// applyComplexityRouting orders the combo ladder by prompt complexity (B6): a
+// light turn floats the cheap entry first (a cheap model serves it fine, saving
+// cost); a heavy turn — an image, tools, or a long technical prompt — floats a
+// capable entry first, because a cheap text-only model would fail it.
+//
+// Default OFF in effect: the strategy only acts when the operator selects
+// "complexity" for a combo, so an operator who never picks it sees zero change.
+// A candidate's cost comes from the pricing table; its capability signal is
+// whether it is a free-tier model (free models are the cheap text-only entries
+// that cannot serve a heavy turn).
+func (h *ChatHandler) applyComplexityRouting(body []byte, models []string) []string {
+	if len(models) <= 1 {
+		return models
+	}
+	var candidates []routing.ComplexityCandidate
+	for _, m := range models {
+		prefix, modelID, ok := strings.Cut(m, "/")
+		provider, model := "", modelID
+		if ok {
+			provider = resolveProviderAlias(prefix)
+		} else {
+			modelID = m
+		}
+		candidates = append(candidates, routing.ComplexityCandidate{
+			Model:     m,
+			CostPer1M: strategyCostPer1M(provider, model),
+			HeavyOK:   !pricing.IsFreeModel(modelID),
+		})
+	}
+	return routing.ComplexityOrder(body, candidates)
+}
+
 func clampStrategyUnit(v float64) float64 {
 	if math.IsNaN(v) || v < 0 {
 		return 0
