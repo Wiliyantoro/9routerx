@@ -2,10 +2,10 @@
 package chat
 
 import (
+	"bytes"
 	stdjson "encoding/json"
 	"os"
 	"sort"
-	"bytes"
 )
 
 // CacheAlignEnabled reports whether cache-aligned tool ordering (A12) is on.
