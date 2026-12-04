@@ -135,6 +135,10 @@ type SettingsData struct {
 	SemanticCacheEnabled    bool `json:"semanticCacheEnabled"`
 	SemanticCacheTTL        int  `json:"semanticCacheTTL,omitempty"`
 	SemanticCacheMaxEntries int  `json:"semanticCacheMaxEntries,omitempty"`
+	// ComboCapabilityGrouping (A8) auto-groups the combo model picker by model
+	// capability (vision / reasoning / general) instead of by provider. Off by
+	// default: an existing install keeps the provider grouping it is used to.
+	ComboCapabilityGrouping bool `json:"comboCapabilityGrouping"`
 	AutoUpdate              bool `json:"autoUpdate"`
 	// UpdateCheckEnabled governs the version CHECK (the dashboard banner and
 	// the background freshness ticker), not the install. Default ON — a fresh
