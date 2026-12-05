@@ -299,8 +299,16 @@ func (h *DashboardHandler) HandleUpdateCombo(w http.ResponseWriter, r *http.Requ
 	if name != existing.Name && h.guardNameCollision(w, nsCombo, name) {
 		return
 	}
-	if err := h.Repo.UpdateCombo(id, name, kind, modelsJSON, strategy); err != nil {
+	updated, err := h.Repo.UpdateComboIfVersion(r.Context(), id, req.UpdatedAt, name, kind, modelsJSON, strategy)
+	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !updated {
+		// The row's updatedAt moved between our read and the write: another
+		// editor saved in between. Surface 409 instead of silently overwriting.
+		handlerutil.WriteJSONError(w, http.StatusConflict,
+			"combo was modified by another session; reload and retry")
 		return
 	}
 	if req.BudgetLimitUsd != nil {

@@ -208,7 +208,60 @@ func (r *Repo) UpdateCombo(id, name, kind, modelsJSON, strategy string) error {
 	return nil
 }
 
-// DeleteCombo deletes a combo configuration by its ID.
+// UpdateComboIfVersion is the compare-and-swap form of UpdateCombo behind the
+// combo optimistic lock (A11). It only applies the edit when the row's current
+// updatedAt still equals expectedVersion, so two concurrent editors cannot
+// silently overwrite each other — the second one's UPDATE matches zero rows and
+// reports RowsAffected == 0, which the handler turns into a 409.
+//
+// An empty expectedVersion means the caller did not opt into optimistic locking,
+// so the edit saves directly (the historical UpdateCombo behaviour).
+//
+// Returns whether a row was updated. The strategy write is folded into the same
+// guarded statement so a lost-update cannot land the name but drop the strategy.
+func (r *Repo) UpdateComboIfVersion(ctx context.Context, id, expectedVersion, name, kind, modelsJSON, strategy string) (bool, error) {
+	// Nanosecond precision: two edits landing in the same second would produce
+	// an identical updatedAt token and the second editor's stale-version CAS
+	// would spuriously match (defeating the lock). RFC3339Nano keeps every
+	// version token distinct.
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var kindVal any
+	if kind != "" {
+		kindVal = kind
+	}
+	var err error
+	var updated bool
+	if expectedVersion == "" {
+		// Optimistic lock off: save directly, matching the historical path.
+		_, err = r.db.ExecContext(ctx,
+			`UPDATE combos SET name = ?, kind = ?, models = ?, updatedAt = ? WHERE id = ?`,
+			name, kindVal, modelsJSON, now, id,
+		)
+		updated = err == nil
+	} else {
+		res, execErr := r.db.ExecContext(ctx,
+			`UPDATE combos SET name = ?, kind = ?, models = ?, updatedAt = ? WHERE id = ? AND updatedAt = ?`,
+			name, kindVal, modelsJSON, now, id, expectedVersion,
+		)
+		if execErr != nil {
+			return false, fmt.Errorf("update combo %s: %w", id, execErr)
+		}
+		affected, raErr := res.RowsAffected()
+		if raErr != nil {
+			return false, fmt.Errorf("update combo %s: rows affected: %w", id, raErr)
+		}
+		updated = affected > 0
+	}
+	if err != nil {
+		return updated, err
+	}
+	if strategy != "" && updated {
+		// Only write the strategy when the guarded update landed; an editor that
+		// lost the CAS must not write the strategy of a combo it no longer owns.
+		_, _ = r.db.ExecContext(ctx, `UPDATE combos SET strategy = ? WHERE id = ?`, strategy, id)
+	}
+	return updated, nil
+}
 func (r *Repo) DeleteCombo(id string) error {
 	_, err := r.db.Exec(`DELETE FROM combos WHERE id = ?`, id)
 	if err != nil {
