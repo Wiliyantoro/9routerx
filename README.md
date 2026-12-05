@@ -1,6 +1,6 @@
 <div align="center">
 
-![9RouterX — Local AI Router, LLM Gateway, and Token Saver Single Binary](docs/9routerx-readme-hero-motion.gif)
+![9RouterX — Local AI Router, LLM Gateway, and Token Saver Single Binary](docs/diagrams/readme-hero.svg)
 
 # 9RouterX — FREE AI Router & Token Saver (Single Binary)
 
