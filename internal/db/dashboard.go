@@ -219,7 +219,7 @@ func (r *Repo) UpdateCombo(id, name, kind, modelsJSON, strategy string) error {
 //
 // Returns whether a row was updated. The strategy write is folded into the same
 // guarded statement so a lost-update cannot land the name but drop the strategy.
-func (r *Repo) UpdateComboIfVersion(id, expectedVersion, name, kind, modelsJSON, strategy string) (bool, error) {
+func (r *Repo) UpdateComboIfVersion(ctx context.Context, id, expectedVersion, name, kind, modelsJSON, strategy string) (bool, error) {
 	// Nanosecond precision: two edits landing in the same second would produce
 	// an identical updatedAt token and the second editor's stale-version CAS
 	// would spuriously match (defeating the lock). RFC3339Nano keeps every
@@ -233,13 +233,13 @@ func (r *Repo) UpdateComboIfVersion(id, expectedVersion, name, kind, modelsJSON,
 	var updated bool
 	if expectedVersion == "" {
 		// Optimistic lock off: save directly, matching the historical path.
-		_, err = r.db.Exec(
+		_, err = r.db.ExecContext(ctx,
 			`UPDATE combos SET name = ?, kind = ?, models = ?, updatedAt = ? WHERE id = ?`,
 			name, kindVal, modelsJSON, now, id,
 		)
 		updated = err == nil
 	} else {
-		res, execErr := r.db.Exec(
+		res, execErr := r.db.ExecContext(ctx,
 			`UPDATE combos SET name = ?, kind = ?, models = ?, updatedAt = ? WHERE id = ? AND updatedAt = ?`,
 			name, kindVal, modelsJSON, now, id, expectedVersion,
 		)
@@ -258,7 +258,7 @@ func (r *Repo) UpdateComboIfVersion(id, expectedVersion, name, kind, modelsJSON,
 	if strategy != "" && updated {
 		// Only write the strategy when the guarded update landed; an editor that
 		// lost the CAS must not write the strategy of a combo it no longer owns.
-		_, _ = r.db.Exec(`UPDATE combos SET strategy = ? WHERE id = ?`, strategy, id)
+		_, _ = r.db.ExecContext(ctx, `UPDATE combos SET strategy = ? WHERE id = ?`, strategy, id)
 	}
 	return updated, nil
 }

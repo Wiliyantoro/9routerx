@@ -299,7 +299,7 @@ func (h *DashboardHandler) HandleUpdateCombo(w http.ResponseWriter, r *http.Requ
 	if name != existing.Name && h.guardNameCollision(w, nsCombo, name) {
 		return
 	}
-	updated, err := h.Repo.UpdateComboIfVersion(id, req.UpdatedAt, name, kind, modelsJSON, strategy)
+	updated, err := h.Repo.UpdateComboIfVersion(r.Context(), id, req.UpdatedAt, name, kind, modelsJSON, strategy)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

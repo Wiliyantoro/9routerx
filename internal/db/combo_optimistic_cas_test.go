@@ -1,7 +1,10 @@
 // 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package db
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // TestUpdateComboIfVersion_CAS pins the B8/F-R2 fix: the optimistic lock must be
 // a true compare-and-swap at the SQL layer, not an advisory read-then-write.
@@ -20,7 +23,7 @@ func TestUpdateComboIfVersion_CAS(t *testing.T) {
 	version := existing.UpdatedAt
 
 	// First editor wins: version matches, the update applies.
-	updated, err := repo.UpdateComboIfVersion("combo-cas", version, "editor1", "chat", `["openai/gpt-4o"]`, "fallback")
+	updated, err := repo.UpdateComboIfVersion(context.Background(), "combo-cas", version, "editor1", "chat", `["openai/gpt-4o"]`, "fallback")
 	if err != nil {
 		t.Fatalf("matching version update: %v", err)
 	}
@@ -30,7 +33,7 @@ func TestUpdateComboIfVersion_CAS(t *testing.T) {
 
 	// Second editor arrives with the STALE version the first one already
 	// consumed: must be refused (RowsAffected = 0), not silently overwrite.
-	stale, err := repo.UpdateComboIfVersion("combo-cas", version, "editor2", "chat", `["openai/gpt-4o"]`, "fallback")
+	stale, err := repo.UpdateComboIfVersion(context.Background(), "combo-cas", version, "editor2", "chat", `["openai/gpt-4o"]`, "fallback")
 	if err != nil {
 		t.Fatalf("stale version update: %v", err)
 	}
@@ -60,7 +63,7 @@ func TestUpdateComboIfVersion_AbsentVersionIsOff(t *testing.T) {
 		t.Fatalf("seed combo: %v", err)
 	}
 
-	updated, err := repo.UpdateComboIfVersion("combo-off", "", "newname", "chat", `["openai/gpt-4o"]`, "fallback")
+	updated, err := repo.UpdateComboIfVersion(context.Background(), "combo-off", "", "newname", "chat", `["openai/gpt-4o"]`, "fallback")
 	if err != nil {
 		t.Fatalf("absent version update: %v", err)
 	}
