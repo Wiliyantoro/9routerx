@@ -592,6 +592,8 @@ Repository references:
 
 **Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) — the main site stays English; translations cover the README and core setup docs.
 
+**VS Code extension:** use 9RouterX as a language model provider inside VS Code / Copilot Chat, with a status-bar quota indicator — published on [Open VSX](https://open-vsx.org/extension/yanstd888/9routerx) (source: [yanstd888/9routerx-vscode](https://github.com/yanstd888/9routerx-vscode)).
+
 ## Acknowledgments
 
 | Repository | Stars | Contribution to 9RouterX |
