@@ -300,14 +300,12 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	if secret == "" {
 		secret = os.Getenv("JWT_SECRET")
 	}
-	// F-J1: an operator-set secret below the HS256 floor is rejected, so a weak
+	// F-J1: an operator-set secret below the 128-bit floor is rejected, so a weak
 	// value like "secret" or "123456" cannot be used verbatim for token signing.
-	// 32 bytes = 256 bits, the key size HS256 expects. Falling through makes the
-	// gateway generate a strong random secret (and persist it) instead.
 	if secret != "" {
 		if len(secret) < minJWTSecretBytes {
-			log.Warn("config", "JWT_SECRET is shorter than the 32-byte minimum; ignoring it and generating a strong random secret", "length", len(secret))
-			secret = ""
+			log.Warn("config", "JWT_SECRET is shorter than the 128-bit minimum; ignoring it and generating a strong random secret", "length", len(secret))
+			// Fall through to generate a strong random secret (and persist it).
 		} else {
 			return secret
 		}
