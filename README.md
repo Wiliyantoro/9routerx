@@ -590,6 +590,8 @@ Repository references:
 - [`DATABASE.md`](DATABASE.md) — SQLite schema & operator contract
 - [`CHANGELOG.md`](CHANGELOG.md) — release history. Work merged since the last tag lives in `.changes/` fragments and is folded in at the next release; the dashboard's changelog modal shows both. Check what you are running with `9routerx version`.
 
+**Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) — the main site stays English; translations cover the README and core setup docs.
+
 ## Acknowledgments
 
 | Repository | Stars | Contribution to 9RouterX |
