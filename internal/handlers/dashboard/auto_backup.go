@@ -158,6 +158,12 @@ func sanitizeAutoBackupConfig(cfg db.AutoBackupConfig) map[string]any {
 	}
 }
 
+// hasPrefixDir reports whether path lives inside dir (both already cleaned). It
+// is the containment check shared by the restore/delete paths (F-1).
+func hasPrefixDir(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
+}
+
 // resolveBackupFile resolves a restore/delete "file" parameter against the
 // backup directory and contains it there (F-1).
 //
@@ -172,26 +178,21 @@ func resolveBackupFile(backupDir, requested string) (string, bool) {
 	if requested == "" {
 		return "", false
 	}
-	// Reject a leading separator ("/etc/passwd") outright: it is rooted on this
-	// platform's semantics (even without a volume name), so it is not a name
-	// inside the backup directory.
-	if len(requested) > 0 && (requested[0] == '/' || requested[0] == '\\') {
-		return "", false
-	}
 	dir := filepath.Clean(backupDir)
-	cleaned := filepath.Clean(filepath.Join(dir, requested))
+	// An absolute path (the backup manager returns those) is judged in place; a
+	// relative path is resolved against backupDir first.
+	var cleaned string
+	if filepath.IsAbs(requested) {
+		cleaned = filepath.Clean(requested)
+	} else {
+		cleaned = filepath.Clean(filepath.Join(dir, requested))
+	}
 	// The cleaned path must be the backup dir itself or live under it. A path
-	// that escapes (via `..`) is rejected.
+	// that escapes (via `..`, or an absolute outside the directory) is rejected.
 	if cleaned != dir && !hasPrefixDir(cleaned, dir) {
 		return "", false
 	}
 	return cleaned, true
-}
-
-// hasPrefixDir reports whether path lives inside dir (both already cleaned). It
-// is the containment check shared by the restore/delete paths (F-1).
-func hasPrefixDir(path, dir string) bool {
-	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
 // HandlePostAutoBackup handles POST /api/settings/auto-backup (actions: backup, restore, delete).
