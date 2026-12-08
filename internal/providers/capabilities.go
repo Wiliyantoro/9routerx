@@ -12,6 +12,12 @@ import (
 var (
 	capsCacheMu sync.RWMutex
 	capsCache   = make(map[unique.Handle[string]]Capabilities)
+	// capsCacheMax bounds the process-lifetime capability cache the same way
+	// tokenLimitsCacheMax bounds its sibling a few hundred lines below: a model
+	// id that a request ever mentions is retained until the wholesale rebuild,
+	// so without a cap the map grows monotonically on a gateway that rotates
+	// through many free-model ids.
+	capsCacheMax = 20000
 )
 
 var (
@@ -1387,6 +1393,9 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 	if isCommandCodeProvider(provider) {
 		res := commandCodeCapabilities(model)
 		capsCacheMu.Lock()
+		if len(capsCache) >= capsCacheMax {
+			capsCache = make(map[unique.Handle[string]]Capabilities, capsCacheMax)
+		}
 		capsCache[key] = res
 		capsCacheMu.Unlock()
 		return res
@@ -1394,6 +1403,9 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 	if isCommandCodeGoatProvider(provider) {
 		res := commandCodeGoatCapabilities(model)
 		capsCacheMu.Lock()
+		if len(capsCache) >= capsCacheMax {
+			capsCache = make(map[unique.Handle[string]]Capabilities, capsCacheMax)
+		}
 		capsCache[key] = res
 		capsCacheMu.Unlock()
 		return res
@@ -1475,6 +1487,9 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 	}
 
 	capsCacheMu.Lock()
+	if len(capsCache) >= capsCacheMax {
+		capsCache = make(map[unique.Handle[string]]Capabilities, capsCacheMax)
+	}
 	capsCache[key] = res
 	capsCacheMu.Unlock()
 
