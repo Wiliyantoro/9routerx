@@ -2,8 +2,12 @@
 package chat
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"9routerx/proxy/internal/db"
 )
 
 // TestAccountsBlacklistTTLConfig pins the contract: 0 (default) keeps the
@@ -22,5 +26,33 @@ func TestAccountsBlacklistTTLConfig(t *testing.T) {
 	want := time.Date(2026, 11, 18, 12, 30, 0, 0, time.UTC)
 	if !until.Equal(want) {
 		t.Errorf("blacklist until = %v, want %v (30 minutes)", until, want)
+	}
+}
+
+// TestAutopruneSweepStartedOnce pins the once-guard: four construction sites
+// share NewChatHandler, so without a sync.Once each would spawn its own
+// process-lifetime ticker. Only the first StartKeysAutopruneSweep call may
+// launch the sweep goroutine.
+func TestAutopruneSweepStartedOnce(t *testing.T) {
+	resetKeysAutopruneSweepForTest()
+	t.Cleanup(resetKeysAutopruneSweepForTest)
+
+	var spawns atomic.Int32
+	keysAutopruneSpawn = func(fn func()) {
+		spawns.Add(1)
+	}
+
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+	h := &ChatHandler{Repo: repo}
+
+	// First call spawns; second/third are no-ops.
+	StartKeysAutopruneSweep(context.Background(), h, time.Minute)
+	StartKeysAutopruneSweep(context.Background(), h, time.Minute)
+	StartKeysAutopruneSweep(context.Background(), h, time.Minute)
+
+	if got := spawns.Load(); got != 1 {
+		t.Errorf("spawns = %d, want 1 (once-guard must collapse the four NewChatHandler construction sites into one sweep goroutine)", got)
 	}
 }

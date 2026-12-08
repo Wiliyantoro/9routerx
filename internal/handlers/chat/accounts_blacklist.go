@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -52,9 +53,30 @@ func keysAutopruneTTL() time.Duration {
 	return time.Duration(keysAutopruneTTLMins.Load()) * time.Minute
 }
 
+// keysAutopruneSweepOnce guards the sweep so the multiple construction sites
+// for ChatHandler (router + jailbreak handler) do not each spawn their own
+// never-ending ticker goroutine. A second call is a no-op: the first caller's
+// context — `shutdown.Context()` — is the one that lives for the process.
+var keysAutopruneSweepOnce sync.Once
+
+// keysAutopruneSpawn is the goroutine launcher, a var so a test can observe how
+// many sweeps were started without running a real ticker.
+var keysAutopruneSpawn = func(fn func()) { go fn() }
+
+// resetKeysAutopruneSweepForTest clears the once-guard and restores the real
+// launcher, so tests can drive StartKeysAutopruneSweep deterministically.
+func resetKeysAutopruneSweepForTest() {
+	keysAutopruneSweepOnce = sync.Once{}
+	keysAutopruneSpawn = func(fn func()) { go fn() }
+}
+
 // StartKeysAutopruneSweep runs the auto-prune background pass until ctx ends:
 // each tick deactivates connections whose credential-failure marking is older
 // than the configured TTL. A zero TTL (the default) keeps the sweep inert.
+//
+// Only the first invocation spawns the goroutine; later calls return without
+// replacing it. The caller is expected to pass shutdown.Context() so the sweep
+// stops with the process instead of surviving it.
 func StartKeysAutopruneSweep(ctx context.Context, h *ChatHandler, interval time.Duration) {
 	if h == nil || h.Repo == nil {
 		return
@@ -62,31 +84,33 @@ func StartKeysAutopruneSweep(ctx context.Context, h *ChatHandler, interval time.
 	if interval <= 0 {
 		interval = time.Minute
 	}
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				ttl := keysAutopruneTTL()
-				if ttl <= 0 {
-					continue
-				}
-				cutoff := time.Now().UTC().Add(-ttl)
-				ids, err := h.Repo.GetConnectionsDisabledBefore(cutoff)
-				if err != nil {
-					log.Warn("autoprune", "sweep read failed", "error", err)
-					continue
-				}
-				for _, id := range ids {
-					// Already deactivated by the marking; the sweep only logs
-					// that the TTL released it from the pool for review.
-					log.Info("autoprune", "connection past autoprune TTL; kept out of the active pool",
-						"conn", id, "ttl_minutes", int(ttl.Minutes()))
+	keysAutopruneSweepOnce.Do(func() {
+		keysAutopruneSpawn(func() {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					ttl := keysAutopruneTTL()
+					if ttl <= 0 {
+						continue
+					}
+					cutoff := time.Now().UTC().Add(-ttl)
+					ids, err := h.Repo.GetConnectionsDisabledBefore(cutoff)
+					if err != nil {
+						log.Warn("autoprune", "sweep read failed", "error", err)
+						continue
+					}
+					for _, id := range ids {
+						// Already deactivated by the marking; the sweep only logs
+						// that the TTL released it from the pool for review.
+						log.Info("autoprune", "connection past autoprune TTL; kept out of the active pool",
+							"conn", id, "ttl_minutes", int(ttl.Minutes()))
+					}
 				}
 			}
-		}
-	}()
+		})
+	})
 }
