@@ -450,6 +450,14 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 			return
 		}
 	}
+	// A create body that carries proxyPoolId at all — even as null or "" — is
+	// an explicit statement about the binding, so the overwrite path must not
+	// second-guess it. Its absence is what a re-login sends.
+	rawCreate := map[string]any{}
+	if len(body) > 0 {
+		_ = json.Unmarshal(body, &rawCreate)
+	}
+	_, hasProxyPoolField := rawCreate["proxyPoolId"]
 
 	if req.Provider == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
@@ -550,6 +558,46 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 		dataStr = string(encoded)
 	}
 
+	// preserveUnmentionedProxyPool keeps a stored proxy-pool binding when the
+	// incoming payload does not mention one. A re-login (re-OAuth, re-key) posts
+	// the connection's identity and a fresh credential, but the login modal
+	// never carries proxyPoolId — so the overwrite below used to write a data
+	// blob without it and the operator's configured pool came back as "none"
+	// after every login. An explicit unbind (proxyPoolId: null on the edit path)
+	// goes through HandleUpdateConnection, not here, so omission on a create
+	// means "leave it as it was".
+	preserveUnmentionedProxyPool := func(existingData string) string {
+		if hasProxyPoolField {
+			return dataStr
+		}
+		var prev map[string]any
+		if existingData == "" || json.Unmarshal([]byte(existingData), &prev) != nil {
+			return dataStr
+		}
+		prevPool, _ := prev["proxyPoolId"].(string)
+		if strings.TrimSpace(prevPool) == "" {
+			return dataStr
+		}
+		var merged map[string]any
+		if json.Unmarshal([]byte(dataStr), &merged) != nil || merged == nil {
+			return dataStr
+		}
+		if _, has := merged["proxyPoolId"]; has {
+			return dataStr
+		}
+		merged["proxyPoolId"] = prevPool
+		if psd, ok := prev["providerSpecificData"].(map[string]any); ok {
+			prevPSDPool, _ := psd["proxyPoolId"].(string)
+			if strings.TrimSpace(prevPSDPool) != "" {
+				mergeMapField(merged, "providerSpecificData", map[string]any{"proxyPoolId": prevPSDPool})
+			}
+		}
+		if encoded, err := json.Marshal(merged); err == nil {
+			return string(encoded)
+		}
+		return dataStr
+	}
+
 	// A create that reuses a name that is already in use used to replace the
 	// stored key without a word: a script naming rows "Key 1", "Key 2", … kept
 	// the existing pool entries and handed back a success. A caller that means
@@ -576,7 +624,7 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 			// Overwriting rewrites the row in place, keeping its id and its
 			// place in the rotation; adding a second row with the same name would
 			// leave the account picker with two candidates it cannot tell apart.
-			if err := h.Repo.ReplaceProviderConnectionPayload(existing.ID, name, dataStr); err != nil {
+			if err := h.Repo.ReplaceProviderConnectionPayload(existing.ID, name, preserveUnmentionedProxyPool(existing.Data)); err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
@@ -620,7 +668,7 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			if err := h.Repo.ReplaceProviderConnectionPayload(dup.ID, connectionDisplayName(dup), dataStr); err != nil {
+			if err := h.Repo.ReplaceProviderConnectionPayload(dup.ID, connectionDisplayName(dup), preserveUnmentionedProxyPool(dup.Data)); err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
