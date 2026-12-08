@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	json "encoding/json/v2"
 	"fmt"
+	"math/big"
 	"net/url"
 	"strings"
 	"sync"
@@ -152,10 +153,18 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	return pool, nil
 }
 
-// NextURL returns the next proxy URL using round-robin selection.
+// NextURL returns the next proxy URL. The pool's Strategy decides how:
+// "random" picks uniformly at random, every other value round-robins.
 func (p *ProxyPool) NextURL() string {
 	if len(p.URLs) == 0 {
 		return ""
+	}
+	if p.Strategy == "random" {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(p.URLs))))
+		if err == nil {
+			return p.URLs[n.Int64()]
+		}
+		// fall through to round-robin on the (vanishingly rare) rand error
 	}
 	idx := atomic.AddUint64(&p.index, 1)
 	return p.URLs[idx%uint64(len(p.URLs))]

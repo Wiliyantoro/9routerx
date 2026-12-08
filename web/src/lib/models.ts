@@ -1986,6 +1986,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "kind": "systemone"
     },
     {
+      "id": "@cf/cloudflare/clef",
+      "name": "Clef"
+    },
+    {
+      "id": "@cf/cloudflare/clef-omni",
+      "name": "Clef Omni"
+    },
+    {
+      "id": "@cf/cloudflare/clairic",
+      "name": "Clairic"
+    },
+    {
       "id": "@cf/meta/llama-3.2-1b-instruct",
       "name": "Llama 3.2 1B Instruct"
     },
@@ -2129,8 +2141,37 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "size"
       ],
       "kind": "image"
-    }
+    },
+    {
+      "id": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      "name": "deepseek-v4.1-flash-1017"
+    },
+    {
+      "id": "@cf/google/gemma-4-26b-a4b-it",
+      "name": "gemma-4-26b-a4b-it"
+    },
+    {
+      "id": "@cf/meta/llama-4-scout-17b-16e-instruct",
+      "name": "llama-4-scout-17b-16e-instruct"
+    },
+    {
+      "id": "@cf/openai/gpt-oss-120b",
+      "name": "gpt-oss-120b"
+    },
+    {
+      "id": "@cf/openai/gpt-oss-20b",
+      "name": "gpt-oss-20b"
+    },
+    {
+      "id": "@cf/qwen/qwen3.8-27b",
+      "name": "qwen3.8-27b"
+    },
+    {
+      "id": "@cf/zai-org/glm-5.3",
+      "name": "glm-5.3"
+    },
   ],
+
   "cbcn": [
     {
       "id": "glm-5.2",
@@ -9100,6 +9141,11 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "jev-1.13-free",
       "name": "Jev 1.13 Free",
       "kind": "systemone"
+    },
+    {
+      "id": "union-alpha",
+      "name": "Union Alpha Free",
+      "supportedFormats": ["claude"]
     },
   ],
   "ocz": [
