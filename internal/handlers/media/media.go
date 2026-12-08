@@ -439,17 +439,32 @@ func (h *MediaHandler) forwardSystemoneRequest(w http.ResponseWriter, r *http.Re
 			req.Header.Set(k, v)
 		}
 	}
+	var ocSession, mediaSessionKey string
 	if modelInfo.Provider == "opencode" || modelInfo.Provider == "opencode-zen" {
 		// One stable session per provider+connection, like the chat lanes:
 		// minting a fresh session per request drains the egress budget at
 		// mint time and surfaces as 429 FreeUsageLimitError. A separate
 		// namespace from the chat lanes keeps media traffic from drawing on
 		// a conversation's session budget.
-		mediaSessionKey := "media:" + modelInfo.Provider
+		mediaSessionKey = "media:" + modelInfo.Provider
 		if modelInfo.ConnectionID != "" {
 			mediaSessionKey += ":conn:" + modelInfo.ConnectionID
 		}
-		req.Header.Set("x-opencode-session", proxy.StableOpenCodeSessionID(mediaSessionKey))
+		// The fingerprint must be the whole shape the chat lane sends, not a
+		// bare x-opencode-session. The inference gate refuses 403 when
+		// x-opencode-session-id, x-session-affinity and x-session-id disagree
+		// with x-opencode-session (internal/integration/
+		// opencode_zen_gate_simulation_test.go), and b3/traceparent/
+		// x-opencode-project:global are also part of the live gate's identity
+		// contract. Forwarding every header BuildOpenCodeHeaders produces is
+		// also how the media lane stays in step if the chat lane's fingerprint
+		// gains a new mirror later.
+		ocSession = proxy.StableOpenCodeSessionID(mediaSessionKey)
+		for k, v := range proxy.BuildOpenCodeHeaders(
+			map[string]string{"x-opencode-session": ocSession}, ocSession, true,
+		) {
+			req.Header.Set(k, v)
+		}
 	}
 	client, clientErr := h.ChatH.GetClientForConnection(connData)
 	if clientErr != nil {
@@ -473,6 +488,33 @@ func (h *MediaHandler) forwardSystemoneRequest(w http.ResponseWriter, r *http.Re
 				}
 				resp = resp2
 				err = nil
+			}
+		}
+	}
+	// The free-tier gate accounts quota per session: once the stable session's
+	// budget is spent it answers 429 FreeUsageLimitError (or 403 FreeTierError)
+	// for every request that reuses it. The chat lane rotates the session and
+	// replays once (forwardOpenCodeRotatingWithExpiry); the media lane had no
+	// such retry, so one exhausted session made every media/systemone probe of
+	// an opencode model fail until the idle TTL recycled it. Rotate and replay
+	// once here too, and retire the fresh session if it is also refused so the
+	// next request mints a clean one.
+	if err == nil && ocSession != "" && opencodeFreeTierRefused(resp) {
+		resp.Body.Close()
+		proxy.ExpireStableOpenCodeSession(mediaSessionKey, ocSession)
+		rotated := proxy.StableOpenCodeSessionID(mediaSessionKey)
+		for k, v := range proxy.BuildOpenCodeHeaders(
+			map[string]string{"x-opencode-session": rotated}, rotated, true,
+		) {
+			req.Header.Set(k, v)
+		}
+		if retryReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodPost, targetURL, bytes.NewReader(finalBody)); rErr == nil {
+			retryReq.Header = req.Header.Clone()
+			if retryResp, rErr2 := client.Do(retryReq); rErr2 == nil {
+				resp = retryResp
+				if opencodeFreeTierRefused(resp) {
+					proxy.ExpireStableOpenCodeSession(mediaSessionKey, rotated)
+				}
 			}
 		}
 	}
@@ -1615,6 +1657,33 @@ func buildEmbeddingsURL(baseURL string) string {
 		return strings.Replace(baseURL, "/chat/completions", "/embeddings", 1)
 	}
 	return strings.TrimRight(baseURL, "/") + "/embeddings"
+}
+
+// opencodeFreeTierRefused reports whether an opencode free-tier response is
+// the gate's own refusal shape: 403 FreeTierError (the gate is not serving
+// free traffic from this egress at the moment) or 429 FreeUsageLimitError
+// (the stable session's budget is spent). The tokens are the stable halves of
+// the gate's payload, and matching on them cannot sweep in another provider's
+// wording. A body we cannot read counts as not-refused so unrelated lanes
+// fall through to the ordinary pass-through.
+func opencodeFreeTierRefused(resp *http.Response) bool {
+	if resp == nil || (resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests) {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, constants.UpstreamErrLimit))
+	if err != nil {
+		return false
+	}
+	// The body has to stay readable for the caller that inspects it after
+	// this, so re-synthesize a reader over what we just consumed.
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return bytes.Contains(body, []byte("FreeTierError"))
+	case http.StatusTooManyRequests:
+		return bytes.Contains(body, []byte("FreeUsageLimitError"))
+	}
+	return false
 }
 
 // buildSystemoneURL joins a saved host override with the registry path
