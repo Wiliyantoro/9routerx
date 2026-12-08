@@ -1,7 +1,7 @@
 <!-- 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
   import { t } from '../../lib/i18n.svelte'
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { notifications } from '../../lib/notifications'
   import {
     api,
@@ -202,6 +202,16 @@
         freebuffPollTimer = null
       }
     }
+  })
+
+  // Device / codex OAuth polls survive a user navigating away mid-flow
+  // otherwise: closeOAuthModal stops them, but the back button and sidebar
+  // navigation destroy the component without going through that path. The
+  // component-scope teardown is the safety net the endpoint handlers can't
+  // reach.
+  onDestroy(() => {
+    stopDevicePoll()
+    stopCodexPoll()
   })
 
   // Storage alias
