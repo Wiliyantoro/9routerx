@@ -690,8 +690,8 @@ var ProviderModelKinds = map[string]map[string]string{
 		"nomic-ai/nomic-embed-text-v1.5": "embedding",
 	},
 	"gemini": {
-		"embedding-001":    "embedding",
-		"gemini-2.0-flash": "stt",
+		"embedding-001":                               "embedding",
+		"gemini-2.0-flash":                            "stt",
 		"gemini-2.5-flash-native-audio-preview-09-17": "stt",
 		"gemini-2.5-flash":                            "stt",
 		"gemini-2.5-flash-image":                      "image",
