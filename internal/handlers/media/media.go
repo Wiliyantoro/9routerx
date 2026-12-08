@@ -500,7 +500,7 @@ func (h *MediaHandler) forwardSystemoneRequest(w http.ResponseWriter, r *http.Re
 	// once here too, and retire the fresh session if it is also refused so the
 	// next request mints a clean one.
 	if err == nil && ocSession != "" && opencodeFreeTierRefused(resp) {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		proxy.ExpireStableOpenCodeSession(mediaSessionKey, ocSession)
 		rotated := proxy.StableOpenCodeSessionID(mediaSessionKey)
 		for k, v := range proxy.BuildOpenCodeHeaders(
