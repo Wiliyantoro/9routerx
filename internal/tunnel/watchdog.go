@@ -186,8 +186,16 @@ func (w *Watchdog) run(ctx context.Context) {
 			case changed:
 				// Let the new network settle before restarting, or the
 				// tunnel is rebuilt against an interface that is about to
-				// change again.
-				time.Sleep(networkSettle)
+				// change again. The wait must stay interruptible: a plain
+				// sleep would hold Stop() for the whole settle window and
+				// swallow ctx cancellation.
+				select {
+				case <-time.After(networkSettle):
+				case <-ctx.Done():
+					return
+				case <-w.stop:
+					return
+				}
 				w.restart(ctx, "netchange")
 				w.restartTailscale(ctx, "netchange")
 			case slept:

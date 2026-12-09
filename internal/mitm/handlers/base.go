@@ -16,7 +16,12 @@ var proxyBase = "http://localhost:20128"
 // routerClient is shared across intercepted requests: a fresh client per call
 // means a fresh transport, no idle-connection pool, and a new dial to the
 // local router for every request the MITM proxy forwards.
-var routerClient = &http.Client{Timeout: 5 * time.Minute}
+//
+// The timeout is 60s rather than the original 5m: Stop() closes live
+// connections so blocked reads/handlers return, but a slow upstream would
+// otherwise hold one goroutine+socket for the full 5 minutes per request
+// during a shutdown window.
+var routerClient = &http.Client{Timeout: 60 * time.Second}
 
 // FetchRouter sends a request body to the 9router proxy endpoint and returns the response.
 func FetchRouter(ctx context.Context, body []byte, endpoint string, headers http.Header, apiKey string) (*http.Response, error) {

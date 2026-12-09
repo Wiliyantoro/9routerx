@@ -687,7 +687,10 @@ func awaitQuickTunnelURL(cmd *exec.Cmd, stdout, stderr io.Reader, onURL func(str
 		return logTail
 	}
 
+	var scanWG sync.WaitGroup
+	scanWG.Add(2)
 	scan := func(r io.Reader) {
+		defer scanWG.Done()
 		buf := make([]byte, 4096)
 		for {
 			n, err := r.Read(buf)
@@ -708,6 +711,14 @@ func awaitQuickTunnelURL(cmd *exec.Cmd, stdout, stderr io.Reader, onURL func(str
 	}
 	go scan(stdout)
 	go scan(stderr)
+	// Close urlCh once both scans finish so watchURLChange (started after the
+	// first URL resolves) exits when the cloudflared process dies. Without this
+	// the watcher goroutine parked on `range urlCh` lived until process exit
+	// even after the pipe readers had returned, one leak per enable.
+	go func() {
+		scanWG.Wait()
+		close(urlCh)
+	}()
 
 	var firstURL string
 	timer := time.NewTimer(quickTunnelTimeout)
