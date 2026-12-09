@@ -48,7 +48,7 @@ type RecentRequest struct {
 	// LatencyMs is how long the request took, recorded for completed requests
 	// only: a refused member has a rejection time, not a latency, and the map
 	// must not present one as the other.
-	LatencyMs int64 `json:"latencyMs,omitempty"`
+	LatencyMs   int64  `json:"latencyMs,omitempty"`
 	LoopWarning string `json:"loopWarning,omitempty"`
 }
 
@@ -250,32 +250,43 @@ func (t *Tracker) ensureRingInitialized(repo *db.Repo) {
 	}
 }
 
+// connNameMap reads the connection id→display-name map from the repo. It is
+// I/O (a SELECT plus a per-row sealed-pair sub-query), so callers run it BEFORE
+// taking t.mu: holding the read lock across it blocked every writer
+// (TrackPendingRequested, PushRecent) for the duration of the query, and the
+// broadcast timer fires on every request completion.
+func connNameMap(repo *db.Repo) map[string]string {
+	connMap := make(map[string]string)
+	if repo == nil {
+		return connMap
+	}
+	if conns, err := repo.GetProviderConnections("", true); err == nil {
+		for _, c := range conns {
+			name := c.ID
+			if c.Name != nil && *c.Name != "" {
+				name = *c.Name
+			} else if c.Email != nil && *c.Email != "" {
+				name = *c.Email
+			}
+			connMap[c.ID] = name
+		}
+	}
+	return connMap
+}
+
 // GetActiveState computes the current active state for SSE streaming.
 func (t *Tracker) GetActiveState(repo *db.Repo) StreamPayload {
 	t.ensureRingInitialized(repo)
 
+	connMap := connNameMap(repo)
+
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
-	return t.buildPayloadLocked(repo)
+	return t.buildPayloadLocked(connMap)
 }
 
-func (t *Tracker) buildPayloadLocked(repo *db.Repo) StreamPayload {
-	// Build connection name map
-	connMap := make(map[string]string)
-	if repo != nil {
-		if conns, err := repo.GetProviderConnections("", true); err == nil {
-			for _, c := range conns {
-				name := c.ID
-				if c.Name != nil && *c.Name != "" {
-					name = *c.Name
-				} else if c.Email != nil && *c.Email != "" {
-					name = *c.Email
-				}
-				connMap[c.ID] = name
-			}
-		}
-	}
+func (t *Tracker) buildPayloadLocked(connMap map[string]string) StreamPayload {
 	var active []ActiveRequest
 	accountCountedModels := make(map[string]int)
 	for connID, models := range t.byAccount {
@@ -428,10 +439,13 @@ func (t *Tracker) scheduleBroadcastLocked(repo *db.Repo) {
 
 	t.broadcastDebounce = time.AfterFunc(50*time.Millisecond, func() {
 		t.ensureRingInitialized(repo)
+		// The connection-name lookup is I/O; run it before the read lock so it
+		// does not block writers for the query's duration.
+		connMap := connNameMap(repo)
 		t.mu.RLock()
 		defer t.mu.RUnlock()
 
-		payload := t.buildPayloadLocked(repo)
+		payload := t.buildPayloadLocked(connMap)
 		b, err := json.Marshal(payload)
 		if err != nil {
 			return

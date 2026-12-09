@@ -17,6 +17,19 @@ var fencedBlockRe = regexp.MustCompile(`(?i)` + "```" + `(?:json|jsonc|json5)?[ 
 var trailingCommaRe = regexp.MustCompile(`,\s*([}\]])`)
 var singleQuoteRe = regexp.MustCompile(`'([^'\\]*(?:\\.[^'\\]*)*)'`)
 
+// Python/JS literal rewrites, hoisted out of repairLiterals: that function runs
+// per outside-string segment of every completion payload, and compiling six
+// patterns on each call was a measurable CPU tax. Order matters at the call
+// site (-Infinity before Infinity), not here.
+var (
+	literalTrueRe     = regexp.MustCompile(`\bTrue\b`)
+	literalFalseRe    = regexp.MustCompile(`\bFalse\b`)
+	literalNoneRe     = regexp.MustCompile(`\bNone\b`)
+	literalNaNRe      = regexp.MustCompile(`\bNaN\b`)
+	literalNegInfRe   = regexp.MustCompile(`-Infinity\b`)
+	literalInfinityRe = regexp.MustCompile(`\bInfinity\b`)
+)
+
 // ScanBalancedJSON finds the first balanced JSON container ({...} or [...]) in text,
 // ignoring braces inside string literals. Returns (matched, true) or ("", false).
 func ScanBalancedJSON(text string) (string, bool) {
@@ -125,12 +138,12 @@ func mapOutsideStrings(text string, fn func(string) string) string {
 // `-Infinity` into `-null`, which no later pass can parse.
 func repairLiterals(seg string) string {
 	s := seg
-	s = regexp.MustCompile(`\bTrue\b`).ReplaceAllString(s, "true")
-	s = regexp.MustCompile(`\bFalse\b`).ReplaceAllString(s, "false")
-	s = regexp.MustCompile(`\bNone\b`).ReplaceAllString(s, "null")
-	s = regexp.MustCompile(`\bNaN\b`).ReplaceAllString(s, "null")
-	s = regexp.MustCompile(`-Infinity\b`).ReplaceAllString(s, "null")
-	s = regexp.MustCompile(`\bInfinity\b`).ReplaceAllString(s, "null")
+	s = literalTrueRe.ReplaceAllString(s, "true")
+	s = literalFalseRe.ReplaceAllString(s, "false")
+	s = literalNoneRe.ReplaceAllString(s, "null")
+	s = literalNaNRe.ReplaceAllString(s, "null")
+	s = literalNegInfRe.ReplaceAllString(s, "null")
+	s = literalInfinityRe.ReplaceAllString(s, "null")
 	return s
 }
 
