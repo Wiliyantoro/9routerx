@@ -126,6 +126,7 @@ var headingIcons = map[string]string{
 	"credential-encryption":                        "lock",
 	"claude-web-unofficial-opt-in":                 "cloud",
 	"contributors":                                 "users",
+	"sponsored-providers":                          "signal",
 	"star-history":                                 "activity",
 	"frequently-asked-questions-faq":               "help-circle",
 	"contributing":                                 "users",

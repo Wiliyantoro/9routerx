@@ -38,6 +38,10 @@ type ProviderMeta struct {
 	Regions            []Region `json:"regions,omitempty"`
 	DefaultRegion      string   `json:"defaultRegion,omitempty"`
 
+	// Contact is the public handle a sponsorship placeholder shows so a reader
+	// knows how to claim the slot. No other provider sets it.
+	Contact string `json:"contact,omitempty"`
+
 	// OptInDisabled is set per response by the catalog handler, never at
 	// registration: the opt-in lanes stay listed with the flag on while their
 	// gate is off, so the operator can see the lane exists.
@@ -5173,5 +5177,48 @@ var ProviderRegistry = map[string]ProviderMeta{
 		NoAuth:       true,
 		ServiceKinds: []string{"embedding"},
 		Website:      "https://github.com/ggml-org/llama.cpp",
+	},
+	"supertoken": {
+		ID:           "supertoken",
+		Name:         "SuperToken",
+		Alias:        "supertoken",
+		Category:     CategorySponsorship,
+		AuthType:     "apikey",
+		Color:        "#CA8A04",
+		Icon:         "workspace_premium",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://std.ai.id",
+		AuthHint:     "Paste the API key from your std.ai.id dashboard.",
+		Notice:       &Notice{Text: "OpenAI-compatible gateway from SuperToken. Get a key at std.ai.id.", APIKeyURL: "https://std.ai.id"},
+	},
+	"sponsor-slot-2": {
+		ID:       "sponsor-slot-2",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
+	},
+	"sponsor-slot-3": {
+		ID:       "sponsor-slot-3",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
+	},
+	"sponsor-slot-4": {
+		ID:       "sponsor-slot-4",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
 	},
 }

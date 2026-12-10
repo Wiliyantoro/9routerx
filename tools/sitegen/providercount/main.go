@@ -22,6 +22,7 @@ type counts struct {
 	FreeTier      int `json:"freeTier"`
 	Free          int `json:"free"`
 	WebCookie     int `json:"webCookie"`
+	Sponsorship   int `json:"sponsorship"`
 	FreeModels    int `json:"freeModels"`
 	FreeProviders int `json:"freeProviders"`
 	Keyless       int `json:"keyless"`
@@ -45,6 +46,8 @@ func collect() counts {
 			c.Free++
 		case providers.CategoryWebCookie:
 			c.WebCookie++
+		case providers.CategorySponsorship:
+			c.Sponsorship++
 		}
 		c.Total++
 	}
@@ -75,6 +78,8 @@ func (c counts) value(key string) (string, bool) {
 		return strconv.Itoa(c.FreeTier + c.Free), true
 	case "webCookie":
 		return strconv.Itoa(c.WebCookie), true
+	case "sponsorship":
+		return strconv.Itoa(c.Sponsorship), true
 	}
 	return "", false
 }

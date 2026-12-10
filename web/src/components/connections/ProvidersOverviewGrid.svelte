@@ -82,7 +82,18 @@
       .map((n) => ({ ...n, stats: getProviderStats(connections, n.id) }))
   )
 
-  // 2. OAuth Providers
+  // 2. Sponsorship Providers
+  // Deliberately NOT filtered by isChatProvider: placeholder slots carry empty
+  // serviceKinds, which isChatProvider treats as non-llm, so filtering would
+  // hide exactly the tiles the section exists to show.
+  let sponsorshipProviders = $derived(
+    PROVIDER_CATALOG
+      .filter((p) => !p.hidden && p.category === 'sponsorship' && matchesSearch(p.name, searchQuery, p.id, p.alias))
+      .map((p) => ({ ...p, stats: getProviderStats(connections, p.id) }))
+      .sort((a, b) => (b.stats.connected > 0 ? 1 : 0) - (a.stats.connected > 0 ? 1 : 0) || a.name.localeCompare(b.name))
+  )
+
+  // 3. OAuth Providers
   let oauthProviders = $derived(
     PROVIDER_CATALOG
       .filter((p) => isChatProvider(p) && !p.hidden && p.category === 'oauth' && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id, providerAuthTypes(p, ['oauth'])), statusFilter))
@@ -192,7 +203,27 @@
     {/if}
   </div>
 
-  <!-- 2. OAuth Providers -->
+  <!-- 2. Sponsorship Providers -->
+  {#if sponsorshipProviders.length > 0}
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 class="text-lg sm:text-xl font-semibold leading-tight text-text-main">{t('Sponsorship')}</h2>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+        {#each sponsorshipProviders as p (p.id)}
+          <ProviderCard
+            id={p.id}
+            name={p.name}
+            stats={p.stats}
+            onClick={() => onSelectProvider(p.id)}
+            onToggleAll={(active) => onToggleAll(p.id, active)}
+          />
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <!-- 3. OAuth Providers -->
   {#if oauthProviders.length > 0}
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
