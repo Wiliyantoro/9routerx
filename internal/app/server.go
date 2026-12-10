@@ -29,6 +29,7 @@ import (
 	"9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
+	"9routerx/proxy/internal/proxypool_daemon"
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/schedule"
 	"9routerx/proxy/internal/shutdown"
@@ -142,6 +143,17 @@ func ProvideServer(p ServerParams) *http.Server {
 			// 180-day default window — the same fire-and-forget shape as the
 			// diagnostics prune above.
 			db.StartAuditLogRetention(shutdown.Context(), p.Repo, db.DefaultAuditLogRetentionDays)
+			// Proxy harvester daemon: default OFF (dials external feeds). Only
+			// runs when the operator enabled it in settings.
+			if p.Repo != nil {
+				if settings, sErr := p.Repo.GetSettings(); sErr == nil && settings != nil && settings.ProxyHarvestEnabled {
+					interval := time.Duration(settings.ProxyHarvestLoopMinutes) * time.Minute
+					proxypool_daemon.Start(shutdown.Context(), p.Repo, proxypool_daemon.Config{
+						Target: settings.ProxyHarvestTarget,
+					}, interval)
+					log.Printf("[config] proxy harvester enabled target=%d loop=%v", settings.ProxyHarvestTarget, interval)
+				}
+			}
 			// The Gemini Web session cookie is renewed by the site every few
 			// minutes, and the renewed value is what keeps a signed-in
 			// account reaching the models it pays for. Without this loop the
