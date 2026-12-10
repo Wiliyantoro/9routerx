@@ -163,7 +163,7 @@ func TestFreeCountClaimsMatchCatalogSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(root, "out")
-	stats := heroStats{Providers: 394, FreeModels: wantModels, FreeProviders: wantProviders, Keyless: wantKeyless, TokenSavings: "20-40%"}
+	stats := heroStats{Providers: 395, FreeModels: wantModels, FreeProviders: wantProviders, Keyless: wantKeyless, TokenSavings: "20-40%"}
 	if err := generate(readme, assets, out, "yanstd888/9routerx", stats); err != nil {
 		t.Fatalf("generate: %v", err)
 	}

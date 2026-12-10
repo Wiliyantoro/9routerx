@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +74,78 @@ func TestDocsCountsMatchSource(t *testing.T) {
 	}
 	if snap != c {
 		t.Errorf("counts.json = %+v, but the live count is %+v — regenerate with `go run ./tools/sitegen/providercount > tools/sitegen/counts.json`", snap, c)
+	}
+
+	// The other surfaces that quote the catalog numbers used to be hand-edited
+	// and drifted (llms.txt 394/11, template.go footer 394, npm description
+	// 155/28/248). Gate them against the same live count so a stale number
+	// cannot ship again.
+	checkLLMsTxt(t, c)
+	checkTemplateProviders(t, c)
+	checkNPMDescription(t)
+}
+
+// llmsLineRe captures the catalog sentence in site/llms.txt.
+var llmsLineRe = regexp.MustCompile(`routes across (\d+) providers \((\d+) API key, (\d+) OAuth, (\d+) free, (\d+) web cookie\)`)
+
+func readFirst(t *testing.T, rels []string) ([]byte, string) {
+	t.Helper()
+	var err error
+	var data []byte
+	for _, rel := range rels {
+		data, err = os.ReadFile(rel)
+		if err == nil {
+			return data, rel
+		}
+	}
+	t.Fatalf("none of %v readable: %v", rels, err)
+	return nil, ""
+}
+
+func checkLLMsTxt(t *testing.T, c counts) {
+	t.Helper()
+	data, rel := readFirst(t, []string{"../../site/llms.txt", "../../../site/llms.txt", "site/llms.txt"})
+	m := llmsLineRe.FindStringSubmatch(string(data))
+	if m == nil {
+		t.Fatalf("%s: catalog sentence not found (expected 'routes across N providers (...)')", rel)
+	}
+	want := map[int]string{
+		1: strconv.Itoa(c.Total),
+		2: strconv.Itoa(c.APIKey),
+		3: strconv.Itoa(c.OAuth),
+		4: strconv.Itoa(c.FreeTier + c.Free),
+		5: strconv.Itoa(c.WebCookie),
+	}
+	labels := map[int]string{1: "total", 2: "API key", 3: "OAuth", 4: "free", 5: "web cookie"}
+	for idx, w := range want {
+		if m[idx] != w {
+			t.Errorf("%s: %s = %s, but the provider registry says %s", rel, labels[idx], m[idx], w)
+		}
+	}
+}
+
+func checkTemplateProviders(t *testing.T, c counts) {
+	t.Helper()
+	data, rel := readFirst(t, []string{"../template.go", "tools/sitegen/template.go"})
+	body := string(data)
+	live := strconv.Itoa(c.Total)
+	for _, stale := range []string{"394 providers", "155 providers", "248 free models"} {
+		if strings.Contains(body, stale) {
+			t.Errorf("%s: stale catalog number %q (live total is %s)", rel, stale, live)
+		}
+	}
+	if !strings.Contains(body, live+" providers") {
+		t.Errorf("%s: missing current catalog number %q providers", rel, live)
+	}
+}
+
+func checkNPMDescription(t *testing.T) {
+	t.Helper()
+	data, rel := readFirst(t, []string{"../../.github/workflows/npm-publish.yml", "../../../.github/workflows/npm-publish.yml"})
+	body := string(data)
+	for _, stale := range []string{"155 providers", "28 OAuth", "248 free models"} {
+		if strings.Contains(body, stale) {
+			t.Errorf("%s: stale npm description number %q", rel, stale)
+		}
 	}
 }
