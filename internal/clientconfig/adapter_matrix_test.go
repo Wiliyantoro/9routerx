@@ -20,7 +20,7 @@ func fixtureFor(id string) string {
 		return "{\n  // user comment\n  \"keepMe\": \"yes\"\n}\n"
 	case "cline":
 		return "{\n  // user comment\n  \"keepMe\": \"yes\"\n}\n"
-	case "codex", "forge", "codewhale":
+	case "codex", "forge", "codewhale", "jcode":
 		return "# user comment\nkeep_me = \"yes\"\n"
 	case "omp":
 		return "# user comment\nkeepMe: \"yes\"\n"
@@ -31,6 +31,9 @@ func fixtureFor(id string) string {
 }
 
 func TestAdapterS1RoundTrip(t *testing.T) {
+	// jcode and crush honour $XDG_CONFIG_HOME; clearing it keeps every path
+	// under the test's own home on runners that export it.
+	t.Setenv("XDG_CONFIG_HOME", "")
 	opts := Options{BaseURL: "http://localhost:20130", APIKey: "sk-s1", Model: "m1"}
 	for _, id := range IDs() {
 		t.Run(id, func(t *testing.T) {
@@ -75,6 +78,7 @@ func TestAdapterS1RoundTrip(t *testing.T) {
 }
 
 func TestAdapterS2PreservesForeignContent(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	opts := Options{BaseURL: "http://h:1", APIKey: "k", Model: "m"}
 	for _, id := range IDs() {
 		t.Run(id, func(t *testing.T) {
@@ -106,10 +110,11 @@ func TestAdapterS2PreservesForeignContent(t *testing.T) {
 }
 
 func TestAdapterS3RefusesMalformed(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	broken := map[string]string{
 		"claude": "{\"a\": ", "opencode": "{\"a\": ", "droid": "{\"a\": ",
 		"crush": "{\"a\": ", "kilo": "{\"a\": ", "pi": "{\"a\": ",
-		"smelt": "{\"a\": ", "forge": "[[[", "codewhale": "[[[",
+		"smelt": "{\"a\": ", "forge": "[[[", "codewhale": "[[[", "jcode": "[[[",
 		"cline": "{\"a\": ", "codex": "model = \n[[[", "omp": "\t\tbad: [\n", "hermes": "just scalar\n",
 	}
 	opts := Options{BaseURL: "http://h:1", APIKey: "k", Model: "m"}
@@ -142,8 +147,8 @@ func TestAdapterS3RefusesMalformed(t *testing.T) {
 // aliases are checked rather than assumed.
 func TestRegistry(t *testing.T) {
 	ids := IDs()
-	if len(ids) != 13 {
-		t.Fatalf("got %d adapters, want 13 (matrix §1.1 + smelt/forge/codewhale + hermes)", len(ids))
+	if len(ids) != 14 {
+		t.Fatalf("got %d adapters, want 14 (matrix §1.1 + smelt/forge/codewhale/jcode + hermes)", len(ids))
 	}
 	for _, a := range []string{"claude-code", "claudecode", "factory", "kilocode", "pi-coding-agent", "oh-my-pi"} {
 		if _, err := Resolve(a); err != nil {
@@ -157,8 +162,8 @@ func TestRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveAll(all): %v", err)
 	}
-	if len(all) != 13 {
-		t.Errorf(`"all" expanded to %d, want 13`, len(all))
+	if len(all) != 14 {
+		t.Errorf(`"all" expanded to %d, want 14`, len(all))
 	}
 	dup, err := ResolveAll([]string{"claude", "claude-code", "claude"})
 	if err != nil {

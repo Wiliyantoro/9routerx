@@ -430,8 +430,9 @@
       description: 'High-performance Rust-based coding agent harness',
       configType: 'env',
       instructions: [
-        `export JCODE_9ROUTERX_API_KEY="<your-api-key>"`,
-        `Configure [[providers.9router]] with base_url = "${localOrigin}/v1"`,
+        `In ~/.jcode/config.toml add [providers.xrouter] with base_url = "${localOrigin}/v1", api_key_env = "JCODE_9ROUTER_API_KEY", env_file = "provider-xrouter.env"`,
+        `In ~/.config/jcode/provider-xrouter.env set JCODE_9ROUTER_API_KEY="<your-api-key>"`,
+        `Run: jcode --provider-profile xrouter`,
       ],
     },
     {
@@ -532,7 +533,7 @@
       configType: 'guide',
       instructions: [
         `Add 9RouterX gateway configuration to ~/.smelt/config.json:`,
-        `{"baseUrl":"${localOrigin}/v1","apiKey":"${snippetApiKey}","_managedBy":"9router"}`,
+        `{"baseUrl":"${localOrigin}/v1","apiKey":"${snippetApiKey}","_managedBy":"9routerx"}`,
         keyNote(
           `No API key exists yet — create one in API Keys first, then update "apiKey".`,
           `Launch 'smelt' in your workspace directory to begin.`,

@@ -109,7 +109,7 @@ func scanTOML(buf, src []byte) (*tomlDoc, error) {
 			}
 			doc.sections = append(doc.sections, s)
 		case unstable.KeyValue:
-			parts, _, _ := tomlKeyParts(n)
+			parts, _, last := tomlKeyParts(n)
 			if len(parts) == 0 {
 				return nil, fmt.Errorf("%w: key without a name", ErrParseFailure)
 			}
@@ -121,6 +121,15 @@ func scanTOML(buf, src []byte) (*tomlDoc, error) {
 				valStart:  int(v.Raw.Offset),
 				valEnd:    int(v.Raw.Offset + v.Raw.Length),
 				valKind:   v.Kind,
+			}
+			// The linear parser reports no range for a boolean value. Without
+			// one, verifyTOML cannot read the edit back and removeTOMLLine
+			// would delete the file's first line, so the range is recovered
+			// from the key's own range: the token after '=' on that line.
+			if v.Raw.Length == 0 {
+				if start, end, ok := tomlValueRangeAfterKey(src, last); ok {
+					kv.valStart, kv.valEnd = start, end
+				}
 			}
 			if v.Kind == unstable.String {
 				kv.multiLine = isTOMLMultiLine(src, kv.valStart)
@@ -169,6 +178,33 @@ func tomlHeaderRange(src []byte, first, last int) (int, int) {
 		end++
 	}
 	return start - 1, end
+}
+
+// tomlValueRangeAfterKey finds the value token that follows a key ending at
+// keyEnd: it skips the spaces and '=' between them and reads to the end of the
+// line, trimming trailing whitespace and a comment. Used only when the parser
+// itself reported no range (booleans).
+func tomlValueRangeAfterKey(src []byte, keyEnd int) (start, end int, ok bool) {
+	i := keyEnd
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t') {
+		i++
+	}
+	if i >= len(src) || src[i] != '=' {
+		return 0, 0, false
+	}
+	i++
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t') {
+		i++
+	}
+	start = i
+	for i < len(src) && src[i] != '\n' && src[i] != '#' {
+		i++
+	}
+	end = i
+	for end > start && (src[end-1] == ' ' || src[end-1] == '\t' || src[end-1] == '\r') {
+		end--
+	}
+	return start, end, end > start
 }
 
 func isTOMLMultiLine(src []byte, off int) bool {
