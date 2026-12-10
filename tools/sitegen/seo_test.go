@@ -30,12 +30,15 @@ func TestCrawlFiles(t *testing.T) {
 	if err := xml.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Entries) != 6 {
-		t.Fatalf("sitemap entries = %d, want 6", len(doc.Entries))
+	if len(doc.Entries) != 5 {
+		t.Fatalf("sitemap entries = %d, want 5 (tg/index.html is noindex and must be excluded)", len(doc.Entries))
 	}
 	for _, entry := range doc.Entries {
 		if !strings.HasPrefix(entry.Location, siteBaseURL) || entry.Lastmod != "2026-11-09" {
 			t.Fatalf("invalid sitemap entry: %+v", entry)
+		}
+		if strings.Contains(entry.Location, "/tg") {
+			t.Errorf("noindex tg page must not be in the sitemap: %s", entry.Location)
 		}
 	}
 	robots, err := os.ReadFile(filepath.Join(out, "robots.txt"))

@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	json "encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -101,8 +102,15 @@ func generateWiki(wikiDir, outDir, repo string) error {
 
 	for _, p := range pages {
 		p.Description = describePage(p)
+		var faq json.RawMessage
+		if p.Slug == "faq" {
+			faq = faqPageFromMarkdown(p.Text)
+		}
 		var buf bytes.Buffer
-		if err := tmpl.Execute(&buf, wikiData{Page: p, Pages: pages, Groups: groupBySection(pages), Repo: repo, Breadcrumb: breadcrumbSchema(p)}); err != nil {
+		if err := tmpl.Execute(&buf, wikiData{
+			Page: p, Pages: pages, Groups: groupBySection(pages), Repo: repo,
+			Breadcrumb: breadcrumbSchema(p), Article: techArticleSchema(p), FAQ: faq,
+		}); err != nil {
 			return fmt.Errorf("render wiki page %s: %w", p.Slug, err)
 		}
 		if err := writeFile(filepath.Join(outDir, p.Slug+".html"), buf.Bytes()); err != nil {

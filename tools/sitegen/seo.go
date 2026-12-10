@@ -210,6 +210,62 @@ func breadcrumbSchema(p *page) json.RawMessage {
 	return data
 }
 
+// techArticleSchema describes one wiki page as a TechArticle. Practical.md
+// asks for TechArticle on docs pages: it is the schema that says "this is
+// technical documentation", which SoftwareApplication (the landing) does not.
+// author is the same Person the landing's SoftwareApplication declares.
+func techArticleSchema(p *page) json.RawMessage {
+	builtAt := time.Now().UTC().Format(time.RFC3339)
+	data, _ := json.Marshal(map[string]any{
+		"@context":      "https://schema.org",
+		"@type":         "TechArticle",
+		"headline":      html.UnescapeString(p.Title),
+		"description":   p.Description,
+		"url":           siteBaseURL + p.Slug + ".html",
+		"datePublished": builtAt,
+		"dateModified":  builtAt,
+		"inLanguage":    "en",
+		"author":        map[string]any{"@type": "Person", "name": "Muhammad Dian", "url": "https://yanstd888.github.io/"},
+		"publisher":     map[string]any{"@type": "Organization", "name": "9RouterX", "url": siteBaseURL},
+	})
+	return data
+}
+
+// faqHeadingRe matches a wiki FAQ entry heading: "## 3. How is it different…".
+var faqEntryHeadingRe = regexp.MustCompile(`(?m)^##\s+\d+\.\s+(.+)$`)
+
+// faqPageFromMarkdown builds a FAQPage from a wiki FAQ page's markdown: each
+// "## N. Question" heading plus the paragraph text under it becomes one
+// Question/Answer. Returns nil when the page has no such entries.
+func faqPageFromMarkdown(md string) json.RawMessage {
+	matches := faqEntryHeadingRe.FindAllStringSubmatchIndex(md, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	var questions []map[string]any
+	for i, m := range matches {
+		question := strings.TrimSpace(md[m[2]:m[3]])
+		bodyStart := m[1]
+		bodyEnd := len(md)
+		if i+1 < len(matches) {
+			bodyEnd = matches[i+1][0]
+		}
+		answer := strings.Join(strings.Fields(md[bodyStart:bodyEnd]), " ")
+		if question == "" || answer == "" {
+			continue
+		}
+		questions = append(questions, map[string]any{
+			"@type": "Question", "name": question,
+			"acceptedAnswer": map[string]any{"@type": "Answer", "text": answer},
+		})
+	}
+	if len(questions) == 0 {
+		return nil
+	}
+	data, _ := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": questions})
+	return data
+}
+
 var corpusTag = regexp.MustCompile(`<[^>]+>`)
 
 // Keep code examples verbatim while removing prose-only HTML wrappers.
@@ -285,7 +341,15 @@ func writeCrawlFiles(outDir string, builtAt time.Time) error {
 			if err != nil {
 				return err
 			}
-			paths = append(paths, filepath.ToSlash(rel))
+			slash := filepath.ToSlash(rel)
+			// tg.html and tg/index.html are the Telegram-invite redirects: both
+			// carry meta robots noindex, and a sitemap is a list of indexable
+			// URLs. Listing a noindex page asks crawlers to fetch a page they
+			// are told not to index.
+			if slash == "tg.html" || slash == "tg/index.html" {
+				return nil
+			}
+			paths = append(paths, slash)
 		}
 		return nil
 	}); err != nil {
