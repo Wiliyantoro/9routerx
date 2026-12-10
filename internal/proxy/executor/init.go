@@ -242,6 +242,9 @@ func RegisterAll() {
 	// meta-web gates chat behind ENABLE_WEB_EXECUTORS (default off) like
 	// the other web-cookie executors; ForwardMetaWeb enforces the gate.
 	Register("meta-web", func() Executor { return ForwardMetaWeb })
+	// musat-web (muse.ai) is double-gated: ENABLE_WEB_EXECUTORS + MUSE_WEB_ENABLED,
+	// both default off. ForwardMusatWeb enforces both.
+	Register("musat-web", func() Executor { return ForwardMusatWeb })
 	Register("kimi-coding", func() Executor { return ForwardKimi })
 	Register("claude", func() Executor { return ForwardOpenAI })
 	Register("perplexity-agent", func() Executor { return ForwardCodex })

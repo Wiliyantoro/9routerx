@@ -4934,6 +4934,24 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm"},
 		Website:      "https://www.meta.ai",
 	},
+	// musat-web: Muse AI (muse.ai) via web session, ported from muse2api.
+	// Unofficial grey-zone: automates the consumer web app with a session
+	// cookie. Opt-in only (ENABLE_WEB_EXECUTORS + MUSE_WEB_ENABLED), violates
+	// the site's ToS, may break anytime. Deliberately kept out of the free-tier
+	// headline, like claude-web. Distinct from muse-web (Baidu Yiyan) and muse
+	// (Meta Model API).
+	"musat-web": {
+		ID:           "musat-web",
+		Name:         "Muse AI Web (Free, Unofficial)",
+		Alias:        "musat",
+		Category:     CategoryWebCookie,
+		AuthType:     "cookie",
+		Color:        "#7B61FF",
+		Icon:         "graphic_eq",
+		AuthHint:     "Paste the hatch_sess and hatch_native_auth_device cookie values (or the full DevTools cookie line) from muse.ai. Unofficial grey-zone lane — may break anytime, violates the site ToS, use at your own risk.",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://muse.ai",
+	},
 	// Unofficial, opt-in only (CLAUDE_WEB_ENABLED=true or the dashboard
 	// toggle): violates Anthropic ToS, may break anytime. Deliberately kept
 	// out of the free-tier headline; the dashboard hides it while disabled.

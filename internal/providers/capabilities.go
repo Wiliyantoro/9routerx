@@ -894,6 +894,13 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"kimi-k3":                {Vision: true, Reasoning: true, Tools: true},
 		"minimax-m2.7":           {Reasoning: true, Tools: true},
 	},
+	// musat-web: the muse.ai web-session lane. Capabilities are the minimal
+	// honest set for the Muse chat model the UI serves; the wire is shaped for
+	// chat text, so vision and tool-calling stay off until the protocol is
+	// mapped. Verified against the live UI at execution, not assumed.
+	"musat-web": {
+		"muse-spark-1.3": {},
+	},
 }
 
 func init() {

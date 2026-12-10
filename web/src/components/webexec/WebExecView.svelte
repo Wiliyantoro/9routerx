@@ -119,6 +119,8 @@
     'gemini-web': 'Gemini',
     'chatgpt-web': 'ChatGPT',
     'muse-web': 'Baidu Yiyan',
+    'meta-web': 'Meta AI',
+    'musat-web': 'Muse',
   }
 
   function providerLabel(provider: string): string {
