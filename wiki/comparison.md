@@ -6,7 +6,7 @@ section: Under the Hood
 
 # Comparison
 
-How 9RouterX relates to **9Router** (decolua — the JavaScript project it was ported from) and **OmniRoute** (cheaper-inference). Facts only; where no public benchmark exists the wording is *on paper*. Star counts checked live on Nov 14, 2026 (9Router 32,422 · OmniRoute 87,366 · 9RouterX 68) and move constantly — judge by the feature rows.
+How 9RouterX relates to **9Router** (decolua — the JavaScript project it was ported from) and **OmniRoute** (cheaper-inference). Facts only; where no public benchmark exists the wording is *on paper*. Star counts checked live on 2026-12-10 (9Router 33,310 · OmniRoute 93,245 · 9RouterX 337) and move constantly — judge by the feature rows.
 
 ## At a glance
 
