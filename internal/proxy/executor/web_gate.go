@@ -72,3 +72,36 @@ func CheckClaudeWebAllowed(w http.ResponseWriter, provider string) bool {
 	}
 	return true
 }
+
+var musatWebEnabled atomic.Bool
+
+// SetMusatWebEnabled controls the musat-web master switch from the stored
+// settings. MUSE_WEB_ENABLED overrides both directions.
+func SetMusatWebEnabled(v bool) {
+	musatWebEnabled.Store(v)
+}
+
+// MusatWebEnabled reports whether the unofficial muse.ai lane may run. Default
+// false (OFF): it automates a consumer web app and violates its terms.
+// MUSE_WEB_ENABLED=true forces it on, =false is the operator kill-switch.
+func MusatWebEnabled() bool {
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("MUSE_WEB_ENABLED")))
+	switch env {
+	case "true", "1":
+		return true
+	case "false", "0":
+		return false
+	}
+	return musatWebEnabled.Load()
+}
+
+// CheckMusatWebAllowed checks if the musat-web lane is permitted, writing an
+// HTTP 403 error if blocked.
+func CheckMusatWebAllowed(w http.ResponseWriter, provider string) bool {
+	if !MusatWebEnabled() {
+		handlerutil.WriteJSONErrorCode(w, http.StatusForbidden, "muse_web_disabled",
+			fmt.Sprintf("%s is disabled by policy (unofficial provider; set MUSE_WEB_ENABLED=true to enable)", provider))
+		return false
+	}
+	return true
+}

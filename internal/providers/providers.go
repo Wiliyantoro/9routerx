@@ -502,6 +502,13 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Cookie",
 		AuthScheme: "raw",
 	},
+	// musat-web: muse.ai web session. The executor builds the URL and drives the
+	// browser; the credential is the hatch_* cookie pair.
+	"musat-web": {
+		BaseURL:    "https://muse.ai/api",
+		AuthHeader: "Cookie",
+		AuthScheme: "raw",
+	},
 	// v1m System One — a calibrated decision engine, not a chat model. Its
 	// two registry models carry kind "systemone", so the only endpoint it
 	// answers is /v1/systemone. BaseURL is empty because the port has no
