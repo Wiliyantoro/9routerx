@@ -4810,6 +4810,22 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://venice.ai",
 		Notice:       &Notice{Text: "OpenAI-compatible. Private inference + uncensored models (Venice Uncensored, GLM, Qwen, DeepSeek, Llama).", APIKeyURL: "https://venice.ai/settings/api"},
 	},
+	"venice-free": {
+		// Venice keyless webchat lane (xrouter T2a): the outerface endpoint
+		// mints an anonymous attestation token, so no user key is stored.
+		// Separate from the apikey "venice" entry on purpose.
+		ID:           "venice-free",
+		Name:         "Venice AI (Keyless Webchat)",
+		Alias:        "venice-free",
+		Category:     CategoryFree,
+		AuthType:     "none",
+		Color:        "#FF5500",
+		Icon:         "bolt",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://venice.ai",
+		AuthHint:     "No key required: the lane mints an anonymous client-attestation token. It is off unless VENICE_FREE_ENABLED=true.",
+		Notice:       &Notice{Text: "Keyless webchat lane against Venice's outerface endpoint. No account key is stored. Roster rotates; refresh models from /v1/models if a pinned id 404s.", APIKeyURL: "https://venice.ai"},
+	},
 	"vercel-ai-gateway": {
 		ID:            "vercel-ai-gateway",
 		Name:          "Vercel AI Gateway",
