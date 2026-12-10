@@ -23,7 +23,7 @@
 
   interface Props {
     isOpen: boolean
-    target: 'combo' | 'vision' | 'audio' | 'judge' | 'router'
+    target: 'combo' | 'vision' | 'audio' | 'audioInput' | 'pdf' | 'videoInput' | 'judge' | 'router'
     connections?: ProviderConnection[]
     combos?: Combo[]
     providerNodes?: ProviderNode[]
