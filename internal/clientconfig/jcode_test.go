@@ -11,6 +11,10 @@ import (
 // in a dotenv file under the XDG config dir (upstream
 // cli-tools/jcode-settings/route.js).
 func TestJcodeAdapter(t *testing.T) {
+	// jcode's env file honours $XDG_CONFIG_HOME; pinning it to empty keeps the
+	// test inside t.TempDir() on runners that export it (it leaked between the
+	// two homes otherwise).
+	t.Setenv("XDG_CONFIG_HOME", "")
 	home := t.TempDir()
 	adapter, err := Resolve("jcode")
 	if err != nil {

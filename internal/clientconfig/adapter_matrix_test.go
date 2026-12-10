@@ -31,6 +31,9 @@ func fixtureFor(id string) string {
 }
 
 func TestAdapterS1RoundTrip(t *testing.T) {
+	// jcode and crush honour $XDG_CONFIG_HOME; clearing it keeps every path
+	// under the test's own home on runners that export it.
+	t.Setenv("XDG_CONFIG_HOME", "")
 	opts := Options{BaseURL: "http://localhost:20130", APIKey: "sk-s1", Model: "m1"}
 	for _, id := range IDs() {
 		t.Run(id, func(t *testing.T) {
@@ -75,6 +78,7 @@ func TestAdapterS1RoundTrip(t *testing.T) {
 }
 
 func TestAdapterS2PreservesForeignContent(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	opts := Options{BaseURL: "http://h:1", APIKey: "k", Model: "m"}
 	for _, id := range IDs() {
 		t.Run(id, func(t *testing.T) {
@@ -106,6 +110,7 @@ func TestAdapterS2PreservesForeignContent(t *testing.T) {
 }
 
 func TestAdapterS3RefusesMalformed(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	broken := map[string]string{
 		"claude": "{\"a\": ", "opencode": "{\"a\": ", "droid": "{\"a\": ",
 		"crush": "{\"a\": ", "kilo": "{\"a\": ", "pi": "{\"a\": ",
