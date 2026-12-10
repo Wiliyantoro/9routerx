@@ -378,5 +378,42 @@ func writeCrawlFiles(outDir string, builtAt time.Time) error {
 	if err := writeFile(filepath.Join(outDir, "sitemap.xml"), append([]byte(xml.Header), data...)); err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(outDir, "robots.txt"), []byte("User-agent: *\nAllow: /\nSitemap: "+siteBaseURL+"sitemap.xml\n"))
+	return writeFile(filepath.Join(outDir, "robots.txt"), []byte(robotsTxt()))
+}
+
+// aiCrawlers are the AI/LLM crawlers the site intentionally allows. AEO is the
+// point of this site, so every one is an explicit Allow, not a wildcard: a
+// blanket "AI bot" rule hides that each crawler has a different consequence (a
+// search crawler feeds citations, a training crawler does not), and the
+// practical.md guidance is to decide per documented agent.
+//
+// Names verified against the vendors' published crawler docs; keep this list in
+// step with them rather than adding guessed user-agents.
+var aiCrawlers = []string{
+	"GPTBot",            // OpenAI training/general
+	"OAI-SearchBot",     // OpenAI search index
+	"ChatGPT-User",      // OpenAI user-initiated fetch
+	"ClaudeBot",         // Anthropic general
+	"Claude-SearchBot",  // Anthropic search
+	"Claude-User",       // Anthropic user-initiated
+	"PerplexityBot",     // Perplexity index
+	"Perplexity-User",   // Perplexity user-initiated
+	"Google-Extended",   // Google Gemini/Vertex training controls
+	"CCBot",             // Common Crawl
+	"Applebot-Extended", // Apple AI
+	"Bytespider",        // ByteDance
+}
+
+// robotsTxt renders robots.txt: every AI crawler explicitly allowed, then the
+// wildcard, then the sitemap. The comment records that the allow is a decision,
+// so a future reader does not "tighten" it by reflex.
+func robotsTxt() string {
+	var b strings.Builder
+	b.WriteString("# AI crawlers: intentional allow (AEO decision, see docs/GEO-PROMPTS.md)\n")
+	for _, ua := range aiCrawlers {
+		b.WriteString("User-agent: " + ua + "\nAllow: /\n")
+	}
+	b.WriteString("User-agent: *\nAllow: /\n")
+	b.WriteString("Sitemap: " + siteBaseURL + "sitemap.xml\n")
+	return b.String()
 }
