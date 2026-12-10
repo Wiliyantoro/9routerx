@@ -107,7 +107,40 @@ func ClearCustomModelCaps() {
 	customCapsMu.Lock()
 	customCaps = map[string]Capabilities{}
 	customCapsMu.Unlock()
+	customThinkingFormats.Range(func(k, _ any) bool { customThinkingFormats.Delete(k); return true })
 	InvalidateCapabilitiesCache()
+}
+
+// customThinkingFormats holds the operator's explicit thinking-format choice per
+// custom model, keyed "provider||model". It exists because applyCustomCaps only
+// merges modality flags and token limits — ThinkingFormat is not a bool, so it
+// cannot ride the Caps map, and without this a custom model's level set was a
+// coincidence of its name matching a registry substring.
+var customThinkingFormats sync.Map // key string -> format string
+
+// SetCustomModelThinkingFormat records the thinking format for a custom model
+// and drops the cached capabilities, so the next GetCapabilitiesForModel
+// rebuild picks it up. format is "" (auto), "openai", or "none".
+func SetCustomModelThinkingFormat(provider, model, format string) {
+	key := provider + "||" + model
+	if format == "" {
+		customThinkingFormats.Delete(key)
+	} else {
+		customThinkingFormats.Store(key, format)
+	}
+	capsCacheMu.Lock()
+	delete(capsCache, unique.Make(key))
+	capsCacheMu.Unlock()
+}
+
+// customThinkingFormat returns the operator-set format for provider||model, or "".
+func customThinkingFormat(provider, model string) string {
+	if v, ok := customThinkingFormats.Load(provider + "||" + model); ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
 }
 
 // jailbreakNameMarkers are the tokens a model id carries when the model is
@@ -1477,6 +1510,16 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 	// replaces the table's guess instead of only filling a gap.
 	if custom, ok := lookupCustomModelCaps(provider, model); ok {
 		applyCustomCaps(&res, custom)
+		// The operator's explicit thinking format wins over the name-derived
+		// default: applyCustomCaps cannot carry it (it is not a bool), so it is
+		// read here. "none" means the model exposes no thinking levels.
+		switch customThinkingFormat(provider, model) {
+		case "none":
+			res.ThinkingFormat = "none"
+			res.Reasoning = false
+		case "openai":
+			res.ThinkingFormat = "openai"
+		}
 	}
 
 	// Last resort: a model id that names its modality ("qwen3-vl-plus",

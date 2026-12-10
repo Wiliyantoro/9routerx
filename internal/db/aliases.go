@@ -81,6 +81,10 @@ type CustomModel struct {
 	Caps          map[string]bool `json:"caps"`
 	ContextWindow int             `json:"contextWindow,omitempty"`
 	MaxOutput     int             `json:"maxOutput,omitempty"`
+	// ThinkingFormat is the operator's explicit choice for how thinking levels
+	// travel to this endpoint: "" (auto-detect from the model name, the old
+	// behavior), "openai" (reasoning_effort), or "none" (no thinking levels).
+	ThinkingFormat string `json:"thinkingFormat,omitempty"`
 }
 
 // UnmarshalJSON reads a customModels row without letting one unusable `caps`
@@ -100,13 +104,14 @@ type CustomModel struct {
 // The row itself — ids, name, declared limits — always survives.
 func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 	type row struct {
-		ProviderAlias string         `json:"providerAlias"`
-		ID            string         `json:"id"`
-		Type          string         `json:"type"`
-		Name          string         `json:"name"`
-		Caps          jsontext.Value `json:"caps"`
-		ContextWindow int            `json:"contextWindow,omitempty"`
-		MaxOutput     int            `json:"maxOutput,omitempty"`
+		ProviderAlias  string         `json:"providerAlias"`
+		ID             string         `json:"id"`
+		Type           string         `json:"type"`
+		Name           string         `json:"name"`
+		Caps           jsontext.Value `json:"caps"`
+		ContextWindow  int            `json:"contextWindow,omitempty"`
+		MaxOutput      int            `json:"maxOutput,omitempty"`
+		ThinkingFormat string         `json:"thinkingFormat,omitempty"`
 	}
 	var r row
 	if err := json.Unmarshal(data, &r); err != nil {
@@ -118,6 +123,7 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 	cm.Name = r.Name
 	cm.ContextWindow = r.ContextWindow
 	cm.MaxOutput = r.MaxOutput
+	cm.ThinkingFormat = r.ThinkingFormat
 	cm.Caps = nil
 	if len(r.Caps) == 0 || string(r.Caps) == "null" {
 		return nil

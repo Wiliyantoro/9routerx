@@ -204,6 +204,21 @@ func publishCustomModelCaps(cm *db.CustomModel) {
 	caps.ContextWindow = cm.ContextWindow
 	caps.MaxOutput = cm.MaxOutput
 	providers.SetCustomModelCaps(cm.ProviderAlias, cm.ID, caps)
+	// The thinking format is not a bool cap, so it is published separately: it
+	// decides which level set the dashboard's thinking dropdown shows.
+	if validThinkingFormat(cm.ThinkingFormat) {
+		providers.SetCustomModelThinkingFormat(cm.ProviderAlias, cm.ID, cm.ThinkingFormat)
+	}
+}
+
+// validThinkingFormat reports whether f is one of the accepted custom-model
+// thinking formats: "" (auto), "openai" (reasoning_effort), "none" (no levels).
+func validThinkingFormat(f string) bool {
+	switch f {
+	case "", "openai", "none":
+		return true
+	}
+	return false
 }
 
 // isLLMCustomModelType keeps image/audio/video custom rows out of a chat

@@ -24,7 +24,7 @@
     isOpen: boolean
     /** Storage alias of the provider (e.g. "oc") — used to strip the alias prefix and to test. */
     providerAlias: string
-    onSave: (modelId: string, caps: ModelCaps, limits: ModelLimits) => Promise<void> | void
+    onSave: (modelId: string, caps: ModelCaps, limits: ModelLimits, thinkingFormat: '' | 'openai' | 'none') => Promise<void> | void
     /** Called after a bulk save, so the parent reloads the list the paste changed. */
     onBulkSaved?: () => void
     onClose: () => void
@@ -45,6 +45,8 @@
   let modelId = $state('')
   let caps = $state<ModelCaps>(defaultCaps())
   let limits = $state<ModelLimits>(defaultLimits())
+  // '' = auto (detect from name), 'openai' = reasoning_effort, 'none' = no levels.
+  let thinkingFormat = $state<'' | 'openai' | 'none'>('')
   let testStatus = $state<'testing' | 'ok' | 'error' | null>(null)
   let testError = $state('')
   let saving = $state(false)
@@ -130,7 +132,7 @@
         // (D10), and the endpoint stays general for a caller that does not.
         bulkResult = await api.saveCustomModelsBulk({
           providerAlias,
-          models: plan.ids.map((id): CustomModelBatchEntry => ({ id, ...caps, ...limits })),
+          models: plan.ids.map((id): CustomModelBatchEntry => ({ id, ...caps, ...limits, thinkingFormat })),
         })
         onBulkSaved?.()
       } catch (err) {
@@ -144,7 +146,7 @@
     if (!cleanId || saving) return
     saving = true
     try {
-      await onSave(cleanId, { ...caps }, { ...limits })
+      await onSave(cleanId, { ...caps }, { ...limits }, thinkingFormat)
     } finally {
       saving = false
     }
@@ -257,6 +259,23 @@
           </div>
         {/each}
       </div>
+    </div>
+
+    <div>
+      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-thinking">{t('Thinking')}</label>
+      <select
+        id="add-custom-model-thinking"
+        class="w-full rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-sm text-text-main"
+        value={thinkingFormat}
+        onchange={(e) => (thinkingFormat = (e.target as HTMLSelectElement).value as '' | 'openai' | 'none')}
+      >
+        <option value="">{t('Auto (detect from model name)')}</option>
+        <option value="openai">{t('OpenAI Effort')}</option>
+        <option value="none">{t('None')}</option>
+      </select>
+      <p class="mt-1 text-xs text-text-muted">
+        {t('How thinking levels reach this endpoint. Auto guesses from the model name.')}
+      </p>
     </div>
 
     <div>

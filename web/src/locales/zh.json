@@ -2836,5 +2836,8 @@
   "Telegram — AICLUB": "加入 Telegram — AICLUB",
   "Sponsorship": "赞助商位",
   "Contact:": "联系方式：",
-  "Sponsor slot available. Contact telegram @yanstd888 to claim this slot.": "此赞助位空缺中。想要认领，请在 Telegram 联系 @yanstd888。"
+  "Sponsor slot available. Contact telegram @yanstd888 to claim this slot.": "此赞助位空缺中。想要认领，请在 Telegram 联系 @yanstd888。",
+  "Auto (detect from model name)": "自动（根据模型名判断）",
+  "OpenAI Effort": "OpenAI 强度",
+  "How thinking levels reach this endpoint. Auto guesses from the model name.": "思考等级如何传到此端点。自动模式依据模型名推断。"
 }
