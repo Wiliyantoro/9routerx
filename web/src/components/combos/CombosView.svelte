@@ -59,6 +59,8 @@
   let capacityAdapter = $state<CapacityAdapterState>({
     vision: { enabled: true, roundRobin: false, models: ['ag/gemini-3.8-flash-high'] },
     audioInput: { enabled: true, roundRobin: false, models: [] },
+    pdf: { enabled: false, roundRobin: false, models: [] },
+    videoInput: { enabled: false, roundRobin: false, models: [] },
   })
   // Upstream #4576: the inherit option has to name what it inherits, and an
   // inheriting combo still routes with the global mode, so the value has to be
@@ -75,7 +77,26 @@
 
   // Model Picker Modal state
   let showModelPicker = $state(false)
-  let modelPickerTarget = $state<'combo' | 'vision' | 'audio' | 'judge' | 'router'>('combo')
+  let modelPickerTarget = $state<'combo' | 'vision' | 'audio' | 'audioInput' | 'pdf' | 'videoInput' | 'judge' | 'router'>('combo')
+
+  // The picker speaks "vision"/"audio" for the two pools that existed first;
+  // map every capacity target onto its CapacityAdapterState key so the four
+  // pools share one branch instead of four copies.
+  function capacityPoolKey(target: typeof modelPickerTarget): 'vision' | 'audioInput' | 'pdf' | 'videoInput' | null {
+    switch (target) {
+      case 'vision':
+        return 'vision'
+      case 'audio':
+      case 'audioInput':
+        return 'audioInput'
+      case 'pdf':
+        return 'pdf'
+      case 'videoInput':
+        return 'videoInput'
+      default:
+        return null
+    }
+  }
   let policyCombo = $state<Combo | null>(null)
 
   // Confirm Delete Modal state (upstream confirmState parity). Carries the ids
@@ -471,15 +492,15 @@
     }
   }
 
-  function openModelPicker(target: 'combo' | 'vision' | 'audio' | 'judge' | 'router') {
+  function openModelPicker(target: typeof modelPickerTarget) {
     modelPickerTarget = target
     showModelPicker = true
   }
 
   let addedModelValues = $derived.by(() => {
     if (modelPickerTarget === 'combo') return modalModels
-    if (modelPickerTarget === 'vision') return capacityAdapter.vision.models
-    if (modelPickerTarget === 'audio') return capacityAdapter.audioInput.models
+    const poolKey = capacityPoolKey(modelPickerTarget)
+    if (poolKey) return capacityAdapter[poolKey].models
     if (modelPickerTarget === 'judge') {
       const judge = editingCombo?.name ? comboStrategies[editingCombo.name]?.judgeModel : undefined
       return judge ? [judge] : []
@@ -494,15 +515,11 @@
   function handleSelectModel(val: string) {
     if (modelPickerTarget === 'combo') {
       if (!modalModels.includes(val)) modalModels = [...modalModels, val]
-    } else if (modelPickerTarget === 'vision') {
-      const cur = capacityAdapter.vision.models
+    } else if (capacityPoolKey(modelPickerTarget)) {
+      const key = capacityPoolKey(modelPickerTarget)!
+      const cur = capacityAdapter[key].models
       if (!cur.includes(val)) {
-        saveCapacityAdapter({ ...capacityAdapter, vision: { ...capacityAdapter.vision, models: [...cur, val] } })
-      }
-    } else if (modelPickerTarget === 'audio') {
-      const cur = capacityAdapter.audioInput.models
-      if (!cur.includes(val)) {
-        saveCapacityAdapter({ ...capacityAdapter, audioInput: { ...capacityAdapter.audioInput, models: [...cur, val] } })
+        saveCapacityAdapter({ ...capacityAdapter, [key]: { ...capacityAdapter[key], models: [...cur, val] } })
       }
     } else if (modelPickerTarget === 'judge' && editingCombo) {
       handleSetJudge(editingCombo.name, val)
@@ -516,12 +533,10 @@
   function handleDeselectModel(val: string) {
     if (modelPickerTarget === 'combo') {
       modalModels = modalModels.filter((m) => m !== val)
-    } else if (modelPickerTarget === 'vision') {
-      const cur = capacityAdapter.vision.models
-      saveCapacityAdapter({ ...capacityAdapter, vision: { ...capacityAdapter.vision, models: cur.filter((m) => m !== val) } })
-    } else if (modelPickerTarget === 'audio') {
-      const cur = capacityAdapter.audioInput.models
-      saveCapacityAdapter({ ...capacityAdapter, audioInput: { ...capacityAdapter.audioInput, models: cur.filter((m) => m !== val) } })
+    } else if (capacityPoolKey(modelPickerTarget)) {
+      const key = capacityPoolKey(modelPickerTarget)!
+      const cur = capacityAdapter[key].models
+      saveCapacityAdapter({ ...capacityAdapter, [key]: { ...capacityAdapter[key], models: cur.filter((m) => m !== val) } })
     } else if (modelPickerTarget === 'judge' && editingCombo) {
       clearJudge(editingCombo.name)
       showModelPicker = false
