@@ -17,6 +17,20 @@ Claude Code / Codex / OpenClaw / Cursor / Cline Settings:
 
 For Claude Messages clients: `ANTHROPIC_BASE_URL=http://localhost:20128/v1`.
 
+## Tested with coding agents
+
+Not yet agent-tested in CI; the configuration below follows each tool's
+documented setup. When you run it, the quickest check is one completion
+round-trip against the local gateway.
+
+| Tool | Configuration | Status |
+|---|---|---|
+| Claude Code | `ANTHROPIC_BASE_URL=http://localhost:20128/v1` (plus `ANTHROPIC_API_KEY` = a dashboard key) | documented, not yet agent-tested |
+| Cursor | OpenAI-compatible base URL `http://localhost:20128/v1`, model `kr/claude-sonnet-4.5` | documented, not yet agent-tested |
+
+If a round-trip fails, the gateway log on port 20128 names the upstream status;
+check [Client Setup issues](https://github.com/yanstd888/9routerx/issues) or open one.
+
 ## curl example
 
 ```bash

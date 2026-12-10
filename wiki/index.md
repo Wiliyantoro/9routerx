@@ -29,6 +29,7 @@ section: Getting Started
 | Run it in production | [Operations](operations.html) |
 | Configure everything in the dashboard | [Settings](settings.html) |
 | Compare with upstream 9Router | [Parity](parity.html) |
+| Compare with other gateways | [9RouterX vs LiteLLM](vs-litellm.html) · [vs OpenRouter](vs-openrouter.html) · [vs OmniRoute](vs-omniroute.html) · [vs 9Router](vs-9router.html) |
 | See what was ported, and from where | [Advanced Features](advanced-features.html) |
 | Every CLI command and env var | [CLI](cli.html) |
 | Contribute | [Contributing](contributing.html) |

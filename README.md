@@ -129,6 +129,8 @@ AI-assisted software engineering workflows suffer from fragmented monthly subscr
 | **Behavior Under Heavy Traffic** | *On paper:* a compiled native Go process—one process for the gateway, dashboard, and SQLite engine, with no V8 heap or GC pauses growing with the request queue. Measure on your own workload. | *On paper:* Node.js runtime (V8 + single-threaded event loop); sustained throughput depends on Node version and warm-up state. | *On paper:* Node.js runtime, same event-loop and V8 heap considerations. |
 | **Latency Profile** | *On paper:* zero cold-start tax after boot; hot request paths use allocation-conscious Go routines and FastJSON. | *On paper:* first-request warm-up on the Node/Next.js side. | *On paper:* first-request warm-up on the Node side. |
 
+Head-to-head pages with the same fact-only format: [9RouterX vs LiteLLM](https://yanstd888.github.io/9routerx/vs-litellm.html) and [9RouterX vs OpenRouter](https://yanstd888.github.io/9routerx/vs-openrouter.html) (plus [vs OmniRoute](https://yanstd888.github.io/9routerx/vs-omniroute.html) and [vs 9Router](https://yanstd888.github.io/9routerx/vs-9router.html)).
+
 ### What 9RouterX Adds on Top of 9Router
 
 9RouterX preserves 100% SQLite database compatibility with upstream 9Router while adding a dedicated optimization and security stack:
