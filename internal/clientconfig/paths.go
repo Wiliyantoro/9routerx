@@ -188,6 +188,21 @@ func codewhalePaths(home string) Paths {
 	}
 }
 
+// jcodePaths is two files: the TOML profile under ~/.jcode, and the dotenv
+// file holding the credential under the XDG config dir (upstream
+// cli-tools/jcode-settings).
+func jcodePaths(home string) Paths {
+	dir := filepath.Join(home, ".jcode")
+	envDir := filepath.Join(xdgConfigHome(home), "jcode")
+	return Paths{
+		Dir: dir,
+		Files: []TargetFile{
+			{Path: filepath.Join(dir, "config.toml"), Dir: dir, Format: FormatTOML, Purpose: "config"},
+			{Path: filepath.Join(envDir, "provider-xrouter.env"), Dir: envDir, Format: FormatDotenv, Purpose: "provider env"},
+		},
+	}
+}
+
 // ompPaths is ~/.omp/agent/models.yml. The SQLite agent.db beside it is the
 // dashboard's business, not connect's (matrix §3.9).
 func ompPaths(home string) Paths {

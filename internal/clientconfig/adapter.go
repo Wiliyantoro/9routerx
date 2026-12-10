@@ -248,13 +248,13 @@ func applyOnePlan(p FilePlan, now func() time.Time) (changed bool, backup string
 		return false, "", nil
 	}
 	// An empty result is only a no-op when it mirrors an empty start. TOML's
-	// empty document is genuinely zero bytes, so a plan that deletes the last
-	// key of a TOML file lands here legitimately — dropping it silently
-	// discarded exactly that reset (a config holding nothing but this
-	// gateway's keys stayed forever). JSONC and YAML start from "{}" and
-	// never reach zero bytes from real edits, so their empty results still
-	// mean nothing was produced.
-	if len(cur) == 0 && (len(old) == 0 || p.File.Format != FormatTOML) {
+	// and dotenv's empty document is genuinely zero bytes, so a plan that
+	// deletes the last key of one lands here legitimately — dropping it
+	// silently discarded exactly that reset (a config holding nothing but this
+	// gateway's keys stayed forever). JSONC and YAML start from "{}" and never
+	// reach zero bytes from real edits, so their empty results still mean
+	// nothing was produced.
+	if len(cur) == 0 && (len(old) == 0 || (p.File.Format != FormatTOML && p.File.Format != FormatDotenv)) {
 		return false, "", nil
 	}
 	wr, err := BackupAndWrite(g, old, cur, now, hooks{})
@@ -276,7 +276,7 @@ func emptyDocument(f Format) ([]byte, error) {
 	switch f {
 	case FormatJSONC, FormatYAML:
 		return []byte("{}"), nil
-	case FormatTOML:
+	case FormatTOML, FormatDotenv:
 		return nil, nil
 	}
 	return nil, fmt.Errorf("%w: no empty document for %s", ErrUnsupportedStructure, f)

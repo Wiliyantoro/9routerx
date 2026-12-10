@@ -17,6 +17,8 @@ const (
 	FormatTOML
 	// FormatYAML is YAML 1.2, as used by many CLI tools.
 	FormatYAML
+	// FormatDotenv is flat KEY="value" lines, as used by jcode's provider env.
+	FormatDotenv
 )
 
 // String names the format for error messages.
@@ -28,6 +30,8 @@ func (f Format) String() string {
 		return "toml"
 	case FormatYAML:
 		return "yaml"
+	case FormatDotenv:
+		return "dotenv"
 	}
 	return fmt.Sprintf("format(%d)", int(f))
 }
@@ -124,6 +128,8 @@ func Patch(src []byte, format Format, edits []Edit) ([]byte, error) {
 			next, err = patchTOML(cur, e)
 		case FormatYAML:
 			next, err = patchYAML(cur, e)
+		case FormatDotenv:
+			next, err = patchDotenv(cur, e)
 		default:
 			return nil, fmt.Errorf("%w: unknown %s", ErrUnsupportedStructure, format)
 		}

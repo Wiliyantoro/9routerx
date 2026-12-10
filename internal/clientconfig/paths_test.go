@@ -87,6 +87,14 @@ func TestPathResolution(t *testing.T) {
 			paths: codewhalePaths(home),
 			want:  []string{filepath.Join(home, ".codewhale", "config.toml")},
 		},
+		{
+			name:  "jcode config and provider env",
+			paths: jcodePaths(home),
+			want: []string{
+				filepath.Join(home, ".jcode", "config.toml"),
+				filepath.Join(home, ".config", "jcode", "provider-xrouter.env"),
+			},
+		},
 	}
 
 	for _, tt := range tests {
