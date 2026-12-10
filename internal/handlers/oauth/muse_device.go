@@ -250,7 +250,7 @@ func museMintKey(ctx context.Context, accessToken string) (map[string]any, error
 		return nil, fmt.Errorf("Muse Code subscription is inactive — activate it on muse.ai first")
 	}
 	if _, needsPayment := data["require_payment"]; needsPayment {
-		return nil, fmt.Errorf("Muse Code subscription required%s", museActionURL(data))
+		return nil, fmt.Errorf("subscription or pay-as-you-go credit required to mint a Muse Code Model API key — the free chat plan's quota on muse.ai does not apply here%s", museActionURL(data))
 	}
 	return data, nil
 }
