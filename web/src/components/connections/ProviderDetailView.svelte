@@ -3504,6 +3504,9 @@
     <div class="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
       <span class="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
       <p class="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{providerNoticeText}</p>
+      {#if selectedCatalogItem?.contact}
+        <span class="text-xs font-medium text-blue-600 dark:text-blue-400">{t('Contact:')} {selectedCatalogItem.contact}</span>
+      {/if}
       {#if providerNoticeApiKeyUrl}
         <a
           href={providerNoticeApiKeyUrl}

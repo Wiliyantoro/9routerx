@@ -2044,6 +2044,13 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme:   "bearer",
 		AuthOptional: true,
 	},
+	// SuperToken (std.ai.id) is the first Sponsorship-category provider. The
+	// base URL comes from the owner; the gateway is OpenAI-compatible.
+	"supertoken": {
+		BaseURL:    "https://std.ai.id/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
 	// FriendliAI: serverless passthrough (OmniRoute pin 632d84f5); see the
 	// registry comment for the flp_* /dedicated 403 that keeps this lane on
 	// the serverless base URL.

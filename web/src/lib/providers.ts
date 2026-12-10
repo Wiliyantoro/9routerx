@@ -19,7 +19,7 @@ export interface ProviderRegion {
 export interface ProviderCatalogItem {
   id: string
   name: string
-  category: 'oauth' | 'free' | 'freeTier' | 'apikey' | 'webCookie' | 'custom'
+  category: 'oauth' | 'free' | 'freeTier' | 'apikey' | 'webCookie' | 'custom' | 'sponsorship'
   alias?: string
   color?: string
   icon?: string
@@ -58,6 +58,8 @@ export interface ProviderCatalogItem {
   apiKeyOptionalWith?: string
   /** Upstream registry features.usage: the quota tracker can read this provider. */
   usage?: boolean
+  /** Sponsor placeholder contact handle (Sponsorship category only). */
+  contact?: string
   searchConfig?: Record<string, unknown>
   fetchConfig?: Record<string, unknown>
   searchViaChat?: {
@@ -84,6 +86,7 @@ export interface ProviderCatalog {
 
 export const PROVIDER_CATEGORIES = [
   { id: 'custom', label: 'Compatible Endpoints' },
+  { id: 'sponsorship', label: 'Sponsorship' },
   { id: 'oauth', label: 'OAuth Providers' },
   { id: 'free', label: 'Free Providers (No Key)' },
   { id: 'freeTier', label: 'Free Tier Providers' },
