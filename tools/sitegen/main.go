@@ -66,6 +66,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	// The social preview is the og:image every page advertises. Copied like the
+	// icons: a template pointing at it while the file is absent would 404 the
+	// card on every share, so a missing source fails the build here.
+	if err := copyFile(filepath.Join("docs", "social", "preview-1280x640.png"),
+		filepath.Join(*outDir, "preview-1280x640.png")); err != nil {
+		fmt.Fprintln(os.Stderr, "sitegen:", err)
+		os.Exit(1)
+	}
+
 	// The wiki renders BEFORE the README so the landing wins index.html. Both
 	// used to write that name — wiki/index.md renders with the slug "index" —
 	// and the Pages workflow's contract is that the project page is the site's

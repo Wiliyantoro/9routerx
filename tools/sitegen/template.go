@@ -8,17 +8,22 @@ import (
 	"strings"
 )
 
-// ogImageURL is the absolute URL of the brand logo, shared by both templates'
-// og:image meta. The string is baked into the page markup (the wiki template
-// cannot be handed extra data — generateWiki in wiki.go executes it with
-// wikiData only), so it lives as one constant here and both templates splice
-// it in with a Go constant expression; TestPageTemplateChrome and
+// ogImageURL is the absolute URL of the social preview card, shared by both
+// templates' og:image meta. The string is baked into the page markup (the wiki
+// template cannot be handed extra data — generateWiki in wiki.go executes it
+// with wikiData only), so it lives as one constant here and both templates
+// splice it in with a Go constant expression; TestPageTemplateChrome and
 // TestWikiTemplateChrome fail if either template ever drifts from it.
 //
 // Absolute, not relative: og:image is read by crawlers that fetch the image
 // out of context — a relative URL would resolve against the crawler's own
 // origin, not the /9routerx/ subpath this site is published under.
-const ogImageURL = "https://yanstd888.github.io/9routerx/logo-9routerx.png"
+//
+// It points at the 1280x640 landscape preview (docs/social/preview-1280x640.png,
+// copied into the site by main.go), not the square logo: card renderers crop a
+// square to a strip, and the old 1.97 MB logo made every crawler fetch a heavy
+// image for a thumbnail. The logo stays the favicon.
+const ogImageURL = "https://yanstd888.github.io/9routerx/preview-1280x640.png"
 
 // heroStats carries the numbers the homepage hero is allowed to claim. Every
 // computed field is gathered from the repository at build time; a field the
