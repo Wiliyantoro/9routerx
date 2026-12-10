@@ -115,6 +115,22 @@ jobs:
                 sed "s|href=\"||;s|\"$||;s|^|$page |"
             done
           )
+          # Absolute project-subpath links (href="/9routerx/<slug>") are the
+          # other way a reader lands on a 404: the relative-link pass above
+          # cannot see them, which is how /9routerx/free-tiers shipped dead.
+          # Resolve each to _site/<slug>.html (Pages serves the extension too).
+          while read -r page slug; do
+            [ -n "$slug" ] || continue
+            if [ ! -f "_site/$slug.html" ] && [ ! -f "_site/$slug" ]; then
+              echo "::error::$page links to missing absolute path /9routerx/$slug"
+              dead=1
+            fi
+          done < <(
+            for page in _site/*.html; do
+              grep -o 'href="/9routerx/[a-z0-9-]*"' "$page" |
+                sed "s|href=\"/9routerx/||;s|\"$||;s|^|$page |"
+            done
+          )
           [ "$dead" -eq 0 ] || exit 1
           # The index has to carry page bodies, not just headings: a feature
           # documented only in prose is unreachable through search otherwise.
