@@ -12,6 +12,10 @@ type wikiData struct {
 	Groups     []pageGroup
 	Repo       string
 	Breadcrumb json.RawMessage
+	// Article is the TechArticle JSON-LD for this page; FAQ is the FAQPage
+	// JSON-LD, set only on the FAQ page (empty otherwise).
+	Article json.RawMessage
+	FAQ     json.RawMessage
 }
 
 // pageGroup is one sidebar section: its heading (empty for the first group, which
@@ -76,6 +80,8 @@ var wikiTemplate = `<!doctype html>
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
     <script type="application/ld+json">{{ .Breadcrumb }}</script>
+    {{ if .Article }}<script type="application/ld+json">{{ .Article }}</script>{{ end }}
+    {{ if .FAQ }}<script type="application/ld+json">{{ .FAQ }}</script>{{ end }}
     <!-- The dashboard's glyph pairing (web/src/index.css): Manrope for display
          and body, Geist Mono for code and technical labels. Same link block as
          the project page, so both halves of the site load one set of faces. -->
