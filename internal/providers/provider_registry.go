@@ -3175,7 +3175,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		ServiceKinds:      []string{"llm"},
 		Website:           "https://muse.ai",
-		Notice:            &Notice{Text: "Sign in with your Meta account (Muse Code subscription) or paste a Model API key from dev.meta.ai. Subscription keys are minted per account; Meta may train on contributor-tier data.", APIKeyURL: "https://dev.meta.ai", SignupURL: "https://muse.ai"},
+		Notice:            &Notice{Text: "Sign in with your Meta account (Muse Code subscription) or paste a Model API key from dev.meta.ai. Subscription keys are minted per account; Meta may train on contributor-tier data. Free plan chat quota on muse.ai does not apply to Model API key mint.", APIKeyURL: "https://dev.meta.ai", SignupURL: "https://muse.ai"},
 	},
 	"codex": {
 		ID:           "codex",
