@@ -21,17 +21,17 @@ sources. The gateway itself costs nothing to run or self-host.
 LiteLLM is a Python SDK plus proxy server; 9RouterX is a single native Go binary
 with an embedded dashboard. Both route across many providers. LiteLLM is also
 usable as an importable Python library; 9RouterX is a gateway/binary only.
-Choose based on your runtime: Go native vs Python ecosystem.
+Choose based on your runtime: Go native vs Python ecosystem. The head-to-head detail is on [9RouterX vs LiteLLM](vs-litellm.html).
 ## 4. How does it compare to OpenRouter?
 OpenRouter is a hosted cloud service you call over the internet.
 9RouterX is software you run yourself. With 9RouterX your prompts, keys and
 logs stay on your machine, you bring your own provider keys, and there is no
-third-party billing meter. OpenRouter handles everything for you, at a price.
+third-party billing meter. OpenRouter handles everything for you, at a price. See the feature-by-feature [9RouterX vs OpenRouter](vs-openrouter.html) table.
 ## 5. How does it compare to OmniRoute?
 OmniRoute ships a larger provider catalog (423 entries vs our 395) and more
 free models. 9RouterX is lighter: one native Go binary with an embedded
 dashboard and no Node.js runtime dependency. Both are MIT-licensed and
-OpenAI-compatible. The trade is scale versus weight.
+OpenAI-compatible. The trade is scale versus weight. [9RouterX vs OmniRoute](vs-omniroute.html) lays out both catalogs side by side.
 ## 6. Does it store my API keys?
 Yes, in a local SQLite database under the configured data directory. Credentials
 and browser sessions are sealed at rest with `ROUTER_MASTER_KEY`; without it
