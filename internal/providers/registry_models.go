@@ -99,7 +99,7 @@ var ProviderModels = map[string][]string{
 	// API-key `deepseek` row above: a request naming one of them must reach the
 	// browser-login provider, never the API-key one.
 	"deepseek-web": {"deepseek-v4-pro", "deepseek-v4-pro-think", "deepseek-v4-pro-search", "deepseek-v4-pro-think-search", "deepseek-v4-flash", "deepseek-v4-flash-think", "deepseek-v4-flash-search", "deepseek-v4-flash-think-search", "deepseek-chat", "deepseek-reasoner", "DeepSeek-R1", "DeepSeek-R1-Search", "DeepSeek-V3.2", "DeepSeek-Search"},
-	"chatgpt-web":  {"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.1", "gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "o3", "chatgpt-4o-latest", "auto"},
+	"chatgpt-web":  {"gpt-6", "gpt-6-thinking", "gpt-6-pro", "gpt-5-6", "gpt-5-6-thinking", "gpt-5-5-instant", "gpt-5-5-thinking", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.1", "gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "o3", "chatgpt-4o-latest", "auto"},
 	"hcnsec": {
 		"auto",
 		"DeepSeek-V4-Flash",
