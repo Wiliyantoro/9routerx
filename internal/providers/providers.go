@@ -2051,6 +2051,11 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme:   "bearer",
 		AuthOptional: true,
 	},
+	// GPT.me keyless free lane (xrouter A1). No auth: the public endpoint
+	// answers anonymously.
+	"gptme": {
+		BaseURL: "https://gpt.me/api/chat",
+	},
 	// SuperToken (std.ai.id) is the first Sponsorship-category provider. The
 	// base URL comes from the owner; the gateway is OpenAI-compatible.
 	"supertoken": {

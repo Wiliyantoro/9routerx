@@ -21,6 +21,7 @@ func RegisterAll() {
 	Register("atria", func() Executor { return ForwardOpenAI })
 	Register("agnes", func() Executor { return ForwardOpenAI })
 	Register("uncloseai", func() Executor { return ForwardOpenAI })
+	Register("gptme", func() Executor { return ForwardGptme })
 	Register("friendliai", func() Executor { return ForwardOpenAI })
 	Register("databricks", func() Executor { return ForwardDatabricks })
 	Register("snowflake", func() Executor { return ForwardSnowflake })

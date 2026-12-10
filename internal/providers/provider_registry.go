@@ -2916,6 +2916,23 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:        &Notice{Text: "UncloseAI is a free anonymous lane on hermes.ai.unturf.com. The roster rotates every few weeks: if the pinned id 404s, refresh models from /v1/models or Auto-Sync. Verified live 2026-11-27: the public beta is currently closed and key registration is shut, so a 401 public_beta_closed answer means wait for the reopen; existing keys keep working. Tool calling is emulated.", APIKeyURL: "https://uncloseai.com"},
 		ModelsFetcher: &Fetcher{URL: "https://hermes.ai.unturf.com/v1/models", Type: "openai"},
 	},
+	"gptme": {
+		// GPT.me keyless free lane (xrouter A1). Public endpoint, authType
+		// "none": no user key. The endpoint answers anonymously; the roster
+		// rotates, so the pinned ids are a snapshot and a 404 means refresh from
+		// the live catalog. gpt-6-sol is subscription-locked upstream.
+		ID:           "gptme",
+		Name:         "GPT.me (Luna / Terra, keyless)",
+		Alias:        "gptme",
+		Category:     CategoryFree,
+		AuthType:     "none",
+		Color:        "#111827",
+		Icon:         "psychology",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://gpt.me",
+		AuthHint:     "No key required: gpt.me serves a keyless free lane. A locked model (gpt-6-sol) needs a subscription upstream.",
+		Notice:       &Notice{Text: "GPT.me is a keyless free lane. Quota is message-level and the roster rotates; a locked model needs a subscription. No account key is stored.", APIKeyURL: "https://gpt.me"},
+	},
 	"friendliai": {
 		// FriendliAI serverless lane (OmniRoute apikey metadata, pinned
 		// 632d84f5): OpenAI-compatible chat over api.friendli.ai/serverless.
