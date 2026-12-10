@@ -160,6 +160,34 @@ func piPaths(home string) Paths {
 	}
 }
 
+// smeltPaths is ~/.smelt/config.json (upstream cli-tools/smelt-settings).
+func smeltPaths(home string) Paths {
+	dir := filepath.Join(home, ".smelt")
+	return Paths{
+		Dir:   dir,
+		Files: []TargetFile{{Path: filepath.Join(dir, "config.json"), Dir: dir, Format: FormatJSONC, Purpose: "config"}},
+	}
+}
+
+// forgePaths is ~/.forge/config.toml (upstream cli-tools/forge-settings).
+func forgePaths(home string) Paths {
+	dir := filepath.Join(home, ".forge")
+	return Paths{
+		Dir:   dir,
+		Files: []TargetFile{{Path: filepath.Join(dir, "config.toml"), Dir: dir, Format: FormatTOML, Purpose: "config"}},
+	}
+}
+
+// codewhalePaths is ~/.codewhale/config.toml (upstream
+// cli-tools/codewhale-settings).
+func codewhalePaths(home string) Paths {
+	dir := filepath.Join(home, ".codewhale")
+	return Paths{
+		Dir:   dir,
+		Files: []TargetFile{{Path: filepath.Join(dir, "config.toml"), Dir: dir, Format: FormatTOML, Purpose: "config"}},
+	}
+}
+
 // ompPaths is ~/.omp/agent/models.yml. The SQLite agent.db beside it is the
 // dashboard's business, not connect's (matrix §3.9).
 func ompPaths(home string) Paths {

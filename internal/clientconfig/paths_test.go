@@ -72,6 +72,21 @@ func TestPathResolution(t *testing.T) {
 			paths: ompPaths(home),
 			want:  []string{filepath.Join(home, ".omp", "agent", "models.yml")},
 		},
+		{
+			name:  "smelt",
+			paths: smeltPaths(home),
+			want:  []string{filepath.Join(home, ".smelt", "config.json")},
+		},
+		{
+			name:  "forge",
+			paths: forgePaths(home),
+			want:  []string{filepath.Join(home, ".forge", "config.toml")},
+		},
+		{
+			name:  "codewhale",
+			paths: codewhalePaths(home),
+			want:  []string{filepath.Join(home, ".codewhale", "config.toml")},
+		},
 	}
 
 	for _, tt := range tests {
