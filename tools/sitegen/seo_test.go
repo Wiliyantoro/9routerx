@@ -45,8 +45,23 @@ func TestCrawlFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(robots) != "User-agent: *\nAllow: /\nSitemap: "+siteBaseURL+"sitemap.xml\n" {
-		t.Fatalf("unexpected robots.txt: %s", robots)
+	robotsStr := string(robots)
+	// Every AI crawler is explicitly allowed, the wildcard is kept, and the
+	// sitemap is advertised. Per-bot, not a blanket rule: a crawler folded into
+	// "User-agent: *" cannot be audited later.
+	for _, ua := range aiCrawlers {
+		if !strings.Contains(robotsStr, "User-agent: "+ua+"\nAllow: /\n") {
+			t.Errorf("robots.txt is missing an explicit allow for %s", ua)
+		}
+	}
+	if strings.Contains(robotsStr, "Disallow: /") {
+		t.Errorf("robots.txt must not disallow anything (intentional allow policy): %s", robotsStr)
+	}
+	if !strings.Contains(robotsStr, "User-agent: *\nAllow: /\n") {
+		t.Errorf("robots.txt is missing the wildcard allow: %s", robotsStr)
+	}
+	if !strings.HasSuffix(robotsStr, "Sitemap: "+siteBaseURL+"sitemap.xml\n") {
+		t.Errorf("robots.txt is missing the sitemap line: %s", robotsStr)
 	}
 }
 

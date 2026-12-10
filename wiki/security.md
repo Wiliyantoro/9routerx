@@ -177,6 +177,18 @@ lets `9routerx` talk to its own daemon lives in `internal/auth/clitoken.go`.
 The CLI token is what makes destructive operations work from a terminal without a
 browser session.
 
+## AI crawler policy
+
+The documentation site intentionally allows AI and LLM crawlers to index it.
+AEO (answer-engine optimization) is the point: being readable and citable by
+assistants is how the docs reach a developer asking an engine a question. The
+generated `robots.txt` lists each documented crawler (GPTBot, OAI-SearchBot,
+ClaudeBot, PerplexityBot, Google-Extended, CCBot and the rest) with an explicit
+`Allow: /` rather than one wildcard rule, so the decision per agent stays
+visible and auditable. Nothing is disallowed. The policy can be changed in
+`robots.txt` at any time; the prompt set used to track engine visibility lives
+in `docs/GEO-PROMPTS.md`.
+
 ## Further reading
 
 - Security panel UI: `web/src/components/security/SecurityPanel.svelte`
