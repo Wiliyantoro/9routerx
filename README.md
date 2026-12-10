@@ -115,11 +115,11 @@ AI-assisted software engineering workflows suffer from fragmented monthly subscr
 
 ## 9RouterX vs 9Router vs OmniRoute
 
-9RouterX is an independent Go + Svelte 5 evolution of 9Router (`decolua/9router` and `luqman-v1/9router-go`) that expanded its own enterprise governance and token-saving architecture, sitting in the same self-hosted gateway space as OmniRoute (`cheaper-inference/OmniRoute`). Every row in the table below states a verifiable fact—where an architectural trait has no standardized public benchmark behind it, it is explicitly labeled *On paper* rather than given a synthetic number. Star counts were checked live on **Nov 14, 2026**; evaluate each gateway by its operational requirements and feature rows.
+9RouterX is an independent Go + Svelte 5 evolution of 9Router (`decolua/9router` and `luqman-v1/9router-go`) that expanded its own enterprise governance and token-saving architecture, sitting in the same self-hosted gateway space as OmniRoute (`cheaper-inference/OmniRoute`). Every row in the table below states a verifiable fact—where an architectural trait has no standardized public benchmark behind it, it is explicitly labeled *On paper* rather than given a synthetic number. Star counts were checked live on **2026-12-10**; evaluate each gateway by its operational requirements and feature rows.
 
 | Metric / Capability | **9RouterX** (This Repo) | **9Router** (`decolua`) | **OmniRoute** (`cheaper-inference`) |
 | :--- | :--- | :--- | :--- |
-| **GitHub Stars (Nov 14, 2026)** | 68 | 32,422 | 87,366 |
+| **GitHub Stars (2026-12-10)** | 337 | 33,310 | 93,245 |
 | **Language / Runtime** | **Go, single native binary + Svelte 5 dashboard** | JavaScript / Node.js + Next.js | TypeScript / Node.js |
 | **Installation Footprint** | **One native binary (~48 MB linux-amd64), zero runtime dependencies** | `npm i -g 9router` (6 deps, requires Node.js runtime) | npm (~105 deps) / Docker / pnpm |
 | **Supported Providers** | **<!-- GEN:PROVIDERCOUNT total -->395<!-- /GEN -->** (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> `API` · <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> `OAuth` · <!-- GEN:PROVIDERCOUNT freeAll -->31<!-- /GEN --> `free` · <!-- GEN:PROVIDERCOUNT webCookie -->12<!-- /GEN --> `cookie`) | 40+ | 375–380 (150+ free) |
