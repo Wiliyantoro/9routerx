@@ -849,6 +849,8 @@ export interface CustomModelBatchEntry {
   reasoning?: boolean
   contextWindow?: number
   maxOutput?: number
+  /** '' auto · 'openai' reasoning_effort · 'none' no thinking levels. */
+  thinkingFormat?: '' | 'openai' | 'none'
 }
 
 export interface SystemVersionInfo {

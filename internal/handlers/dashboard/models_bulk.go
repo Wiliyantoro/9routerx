@@ -35,13 +35,14 @@ var (
 
 // customModelBatchEntry is one line of a bulk save.
 type customModelBatchEntry struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Type          string `json:"type"`
-	Vision        bool   `json:"vision"`
-	Reasoning     bool   `json:"reasoning"`
-	ContextWindow int    `json:"contextWindow"`
-	MaxOutput     int    `json:"maxOutput"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Type           string `json:"type"`
+	Vision         bool   `json:"vision"`
+	Reasoning      bool   `json:"reasoning"`
+	ContextWindow  int    `json:"contextWindow"`
+	MaxOutput      int    `json:"maxOutput"`
+	ThinkingFormat string `json:"thinkingFormat,omitempty"`
 }
 
 // customModelBatchSkip explains one line the batch left out. Reason is the
@@ -119,6 +120,13 @@ func (h *DashboardHandler) saveCustomModelsBatch(w http.ResponseWriter, r *http.
 			continue
 		}
 
+		// Same thinking-format validation as the single save: a batch must not
+		// accept a value the single-save path rejects.
+		if !validThinkingFormat(strings.TrimSpace(entry.ThinkingFormat)) {
+			skipped = append(skipped, customModelBatchSkip{ID: modelID, Reason: "invalid thinkingFormat", Code: "INVALID_THINKING_FORMAT"})
+			continue
+		}
+
 		value, err := json.Marshal(customModelValue(alias, modelID, modelType, entry))
 		if err != nil {
 			skipped = append(skipped, customModelBatchSkip{ID: modelID, Reason: "could not encode the model", Code: "ENCODE_FAILED"})
@@ -171,8 +179,9 @@ func customModelValue(alias, modelID, modelType string, entry customModelBatchEn
 			"vision":    entry.Vision,
 			"reasoning": entry.Reasoning,
 		},
-		"contextWindow": entry.ContextWindow,
-		"maxOutput":     entry.MaxOutput,
+		"contextWindow":  entry.ContextWindow,
+		"maxOutput":      entry.MaxOutput,
+		"thinkingFormat": entry.ThinkingFormat,
 	}
 }
 

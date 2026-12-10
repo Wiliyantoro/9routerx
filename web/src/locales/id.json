@@ -1467,5 +1467,8 @@
   "Telegram — AICLUB": "Bergabung di Telegram — AICLUB",
   "Sponsorship": "Sponsorship",
   "Contact:": "Kontak:",
-  "Sponsor slot available. Contact telegram @yanstd888 to claim this slot.": "Slot sponsor tersedia. Hubungi telegram @yanstd888 untuk mengambil slot ini."
+  "Sponsor slot available. Contact telegram @yanstd888 to claim this slot.": "Slot sponsor tersedia. Hubungi telegram @yanstd888 untuk mengambil slot ini.",
+  "Auto (detect from model name)": "Otomatis (deteksi dari nama model)",
+  "OpenAI Effort": "OpenAI Effort",
+  "How thinking levels reach this endpoint. Auto guesses from the model name.": "Bagaimana level thinking dikirim ke endpoint ini. Otomatis menebak dari nama model."
 }
