@@ -5,9 +5,9 @@ import "testing"
 
 func TestCollectMatchesRegistry(t *testing.T) {
 	c := collect()
-	if c.Total != c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie {
+	if c.Total != c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie+c.Sponsorship {
 		t.Fatalf("category totals %+v sum to %d, not total %d", c,
-			c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie, c.Total)
+			c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie+c.Sponsorship, c.Total)
 	}
 	if c.Total == 0 {
 		t.Fatal("collect returned no connectable providers")
