@@ -254,3 +254,28 @@ func TestGetBestConnection_PreFiltersCoolingBeforeRotation(t *testing.T) {
 		t.Errorf("the cooling account was stamped by the selector: %q -> %q", oldStamp, stamp)
 	}
 }
+
+// TestSelectByRecencyRotatesAcrossMoreThanThree pins that a provider with four
+// accounts still rotates through all of them: nothing in the window/tie-break
+// or cooldown work may leave the fourth account unreachable.
+func TestSelectByRecencyRotatesAcrossMoreThanThree(t *testing.T) {
+	h := NewChatHandler(nil)
+	mk := func(id string) *models.ProviderConnection {
+		count := 0
+		return &models.ProviderConnection{ID: id, ConsecutiveUseCount: &count}
+	}
+	conns := []*models.ProviderConnection{mk("a"), mk("b"), mk("c"), mk("d")}
+	seen := map[string]int{}
+	for range 4 {
+		conns = h.selectByRecency(conns, 1, 0)
+		seen[conns[0].ID]++
+	}
+	if len(seen) != 4 {
+		t.Fatalf("only %d of 4 accounts served: %v", len(seen), seen)
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Errorf("%s served %d times in 4 picks, want 1: %v", id, n, seen)
+		}
+	}
+}
