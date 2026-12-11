@@ -37,7 +37,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       # Deliberately no ROUTERX_BLOCK_NET here: reaching real upstreams is the

@@ -39,7 +39,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       # golangci-lint reports an absent web/dist as `pattern dist/*: no matching
@@ -321,7 +321,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       - name: Vet
@@ -407,7 +407,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       - name: Test service package
@@ -459,7 +459,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       - name: Test with race detector
@@ -503,7 +503,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       # `go vet ./...` skips the suite: its files are behind the "integration"
@@ -582,7 +582,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version: "1.27.5"
           cache: true
 
       # `make cross` starts five go builds, and Go fills the module cache as it
