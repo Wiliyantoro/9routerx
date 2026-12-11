@@ -188,10 +188,13 @@
   /** The throwaway-browser sign-in is running, or its outcome. */
   let browserLogin = $state<'running' | 'done' | 'failed' | null>(null)
   let browserLoginNote = $state('')
-  // Generic web-login (B): providers with a WebLoginConfig get the
-  // throwaway-browser and import-chrome buttons; providers without one
-  // render exactly as before.
-  const genericWebLoginProviders = ['grok-web', 'perplexity-web', 'chatgpt-web', 'muse-web']
+  // Generic web-login (B): the backend says which providers have a
+  // WebLoginConfig (browserlogin.ConfigFor), served as webLogin on the
+  // catalog. gemini-web and deepseek-web have dedicated flows below, so they
+  // are excluded here rather than rendering two sign-in blocks.
+  let canGenericWebLogin = $derived(
+    !!catalogItem?.webLogin && providerId !== 'gemini-web' && providerId !== 'deepseek-web'
+  )
   let genericLogin = $state<'running' | 'done' | 'failed' | null>(null)
   let genericLoginNote = $state('')
 
@@ -827,7 +830,7 @@
               </p>
             {/if}
 
-            {#if genericWebLoginProviders.includes(providerId)}
+            {#if canGenericWebLogin}
               <div class="flex flex-wrap gap-2">
                 <button
                   type="button"

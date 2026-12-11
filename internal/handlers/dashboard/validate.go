@@ -519,6 +519,15 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 		return validateNous(ctx, apiKey)
 	}
 
+	// A web-session provider with no dedicated probe above is not an API
+	// endpoint: its BaseURL is a web app route (a GraphQL endpoint, a chat
+	// passthrough), so the generic /models + chat probe reads any non-401/403
+	// answer as "Valid". Say the auto-check is unavailable instead of
+	// inventing a verdict.
+	if meta, ok := providers.GetProviderMeta(provider); ok && meta.Category == providers.CategoryWebCookie {
+		return validateOutcome{}
+	}
+
 	if isAnthropicProbe(cfg) {
 		return validateAnthropicStyle(ctx, provider, cfg, apiKey)
 	}

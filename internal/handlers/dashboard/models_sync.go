@@ -43,20 +43,23 @@ func (h *DashboardHandler) HandleSyncProviderModels(w http.ResponseWriter, r *ht
 	}
 
 	synced, failed, skipped, revived, added := 0, 0, 0, 0, 0
+	var skippedProviders []string
 	var lastErr error
 	for _, conn := range conns {
 		if conn == nil {
 			continue
 		}
-		live, fetchErr, listable := h.fetchLiveModelIDs(r, conn)
-		if !listable {
+		if !canListConnectionModels(conn.Provider) {
 			// The provider has no catalogue endpoint at all. That is a
 			// property of the provider, not a failed sync, and reporting it as
 			// one would turn every Sync Models click on such a provider into a
-			// 502 the operator cannot act on.
+			// 502 the operator cannot act on. The reason rides back to the
+			// dashboard so it can say why nothing happened.
 			skipped++
+			skippedProviders = append(skippedProviders, conn.Provider)
 			continue
 		}
+		live, fetchErr := h.fetchLiveModelIDs(r, conn)
 		if fetchErr != nil {
 			failed++
 			lastErr = fetchErr
@@ -96,17 +99,30 @@ func (h *DashboardHandler) HandleSyncProviderModels(w http.ResponseWriter, r *ht
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "model sync failed: "+lastErr.Error())
 		return
 	}
-	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"success":      true,
-		"provider":     provider,
-		"synced":       synced,
-		"failed":       failed,
-		"skipped":      skipped,
-		"revived":      revived,
-		"added":        added,
-		"lastError":    errText(lastErr),
-		"catalogState": providers.GetCatalogState(),
-	})
+	payload := map[string]any{
+		"success":          true,
+		"provider":         provider,
+		"synced":           synced,
+		"failed":           failed,
+		"skipped":          skipped,
+		"skippedProviders": skippedProviders,
+		"revived":          revived,
+		"added":            added,
+		"lastError":        errText(lastErr),
+		"catalogState":     providers.GetCatalogState(),
+	}
+	// The dashboard toasts success on anything but an error, so a no-op sync
+	// needs a reason of its own or it reads as "Sync complete."
+	switch {
+	case synced > 0:
+	case skipped > 0 && failed == 0:
+		payload["message"] = "No models synced: " + strings.Join(skippedProviders, ", ") + " has no listable model catalog."
+	case failed > 0:
+		payload["message"] = "Model sync failed: " + errText(lastErr)
+	default:
+		payload["message"] = "The catalogue returned no models to sync."
+	}
+	handlerutil.WriteJSON(w, http.StatusOK, payload)
 }
 
 // errText renders an optional error for a JSON field.
@@ -176,18 +192,15 @@ func (h *DashboardHandler) upsertPassthroughRows(conn *models.ProviderConnection
 // fetchLiveModelIDs returns the set of model ids a connection's upstream
 // currently publishes, keyed the way deprecations are keyed.
 //
-// listable is false when the provider has no catalogue endpoint, which is a
-// property of the provider rather than a sync failure — the dashboard answers
-// 400 for those, and treating that as an error would make every provider
-// without a catalogue report a broken sync.
-func (h *DashboardHandler) fetchLiveModelIDs(r *http.Request, conn *models.ProviderConnection) (map[string]bool, error, bool) {
+// The caller checks canListConnectionModels first, so a non-200 here is a real
+// failure: a 400 means the connection is misconfigured (no base URL, no
+// credential), not that the provider cannot list models. Folding that into
+// "skipped" hid an actionable misconfiguration behind a success response.
+func (h *DashboardHandler) fetchLiveModelIDs(r *http.Request, conn *models.ProviderConnection) (map[string]bool, error) {
 	capture := newModelsCapture()
 	h.writeConnectionModels(capture, r, conn.ID)
-	if capture.status == http.StatusBadRequest {
-		return nil, nil, false
-	}
 	if capture.status != http.StatusOK {
-		return nil, fmt.Errorf("catalogue unavailable: %s", strings.TrimSpace(capture.body.String())), true
+		return nil, fmt.Errorf("catalogue unavailable (%d): %s", capture.status, strings.TrimSpace(capture.body.String()))
 	}
 
 	var resp struct {
@@ -197,7 +210,7 @@ func (h *DashboardHandler) fetchLiveModelIDs(r *http.Request, conn *models.Provi
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(capture.body.Bytes(), &resp); err != nil {
-		return nil, fmt.Errorf("invalid catalogue response: %w", err), true
+		return nil, fmt.Errorf("invalid catalogue response: %w", err)
 	}
 
 	live := make(map[string]bool, len(resp.Models))
@@ -211,7 +224,7 @@ func (h *DashboardHandler) fetchLiveModelIDs(r *http.Request, conn *models.Provi
 		}
 		live[providers.DeprecationKey(conn.Provider, id)] = true
 	}
-	return live, nil, true
+	return live, nil
 }
 
 // modelsCapture is a ResponseWriter that keeps what the discovery handler wrote

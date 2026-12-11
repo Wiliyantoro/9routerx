@@ -51,6 +51,14 @@ export interface ProviderCatalogItem {
   credentialForm?: string
   optInDisabled?: boolean
   /**
+   * Backend capability: writeConnectionModels can enumerate this provider's
+   * models (live catalogue URL, a bespoke branch, or a compatible endpoint).
+   * Computed in Go, never hand-copied here.
+   */
+  modelsList?: boolean
+  /** Backend capability: a browser sign-in recipe exists (browserlogin.ConfigFor). */
+  webLogin?: boolean
+  /**
    * Upstream registry apiKeyOptionalWith: the providerSpecificData field that stands in
    * for an API key, so the create and validate routes accept an empty key rather than
    * rejecting a documented setup.
