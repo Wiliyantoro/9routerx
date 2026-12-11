@@ -7,7 +7,6 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"strings"
-	"time"
 
 	"9routerx/proxy/internal/combos/smart"
 )
@@ -160,7 +159,7 @@ func (r *Repo) ReconcileCombo(
 	if err != nil {
 		return false, fmt.Errorf("reconcile combo %s: encode rules: %w", id, err)
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := comboVersionNow()
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE combos SET models = ?, `+rulesColumn+` = ?, updatedAt = ? WHERE id = ?`,
 		string(encodedModels), encodedRules, now, id,
