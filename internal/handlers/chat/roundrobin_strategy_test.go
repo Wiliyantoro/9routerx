@@ -4,6 +4,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"9routerx/proxy/internal/db"
@@ -277,5 +278,39 @@ func TestSelectByRecencyRotatesAcrossMoreThanThree(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s served %d times in 4 picks, want 1: %v", id, n, seen)
 		}
+	}
+}
+
+// TestSelectByRecencyRotatesAcrossFiftyAndHundred pins that the selector keeps
+// cycling through a large pool: with 50 or 100 accounts and stickyLimit 1, one
+// full round serves every account exactly once. The selection is O(n) per pick
+// and the rotation stamp is persisted per winner, so the pool size alone must
+// not skip or repeat an account.
+func TestSelectByRecencyRotatesAcrossFiftyAndHundred(t *testing.T) {
+	for _, size := range []int{50, 100} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			h := NewChatHandler(nil)
+			conns := make([]*models.ProviderConnection, 0, size)
+			for i := range size {
+				count := 0
+				conns = append(conns, &models.ProviderConnection{
+					ID:                  fmt.Sprintf("conn-%03d", i),
+					ConsecutiveUseCount: &count,
+				})
+			}
+			seen := map[string]int{}
+			for range size {
+				conns = h.selectByRecency(conns, 1, 0)
+				seen[conns[0].ID]++
+			}
+			if len(seen) != size {
+				t.Fatalf("%d accounts: only %d were ever served", size, len(seen))
+			}
+			for id, n := range seen {
+				if n != 1 {
+					t.Errorf("%s served %d times in one round, want 1", id, n)
+				}
+			}
+		})
 	}
 }
