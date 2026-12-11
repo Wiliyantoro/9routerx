@@ -148,6 +148,11 @@ func ProvideServer(p ServerParams) *http.Server {
 			if p.Repo != nil {
 				if settings, sErr := p.Repo.GetSettings(); sErr == nil && settings != nil && settings.ProxyHarvestEnabled {
 					interval := time.Duration(settings.ProxyHarvestLoopMinutes) * time.Minute
+					if interval <= 0 {
+						// time.NewTicker panics on a non-positive period; a
+						// stored 0 means "unset", not "as fast as possible".
+						interval = time.Hour
+					}
 					proxypool_daemon.Start(shutdown.Context(), p.Repo, proxypool_daemon.Config{
 						Target: settings.ProxyHarvestTarget,
 					}, interval)

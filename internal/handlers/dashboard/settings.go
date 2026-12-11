@@ -514,6 +514,7 @@ var numericSettingKeys = []string{
 	"rtkMaxLines", "rtkMaxChars", "headroomTimeoutMs",
 	"semanticCacheTTL", "semanticCacheMaxEntries",
 	"stickyRoundRobinLimit", "comboStickyRoundRobinLimit",
+	"proxyHarvestTarget", "proxyHarvestLoopMinutes",
 }
 
 func validateNumericSettings(updates map[string]any) error {

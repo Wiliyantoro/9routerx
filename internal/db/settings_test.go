@@ -597,3 +597,36 @@ func TestGetSettings_UpdateCheckEnabledDefaultOn(t *testing.T) {
 		t.Error("explicit updateCheckEnabled=true must read as ON")
 	}
 }
+
+// TestProxyHarvestSettingsRoundtrip pins the read side of the proxy-harvester
+// daemon switches: the dashboard writes them through the raw settings blob, and
+// without a parser arm they fell back to the defaults (daemon unreachable).
+func TestProxyHarvestSettingsRoundtrip(t *testing.T) {
+	s, ok := parseSettings(`{"proxyHarvestEnabled":true,"proxyHarvestTarget":50,"proxyHarvestLoopMinutes":60}`)
+	if !ok {
+		t.Fatal("parseSettings failed")
+	}
+	if !s.ProxyHarvestEnabled || s.ProxyHarvestTarget != 50 || s.ProxyHarvestLoopMinutes != 60 {
+		t.Fatalf("roundtrip = enabled:%v target:%d loop:%d, want true/50/60",
+			s.ProxyHarvestEnabled, s.ProxyHarvestTarget, s.ProxyHarvestLoopMinutes)
+	}
+
+	// Absent keys keep the default: the daemon dials external feeds, so it
+	// ships OFF.
+	s, ok = parseSettings(`{}`)
+	if !ok {
+		t.Fatal("parseSettings failed")
+	}
+	if s.ProxyHarvestEnabled || s.ProxyHarvestTarget != 0 || s.ProxyHarvestLoopMinutes != 0 {
+		t.Fatalf("absent keys = enabled:%v target:%d loop:%d, want the zero defaults",
+			s.ProxyHarvestEnabled, s.ProxyHarvestTarget, s.ProxyHarvestLoopMinutes)
+	}
+
+	// Zero is not an instruction: a target of 0 is inert and a loop of 0 would
+	// make time.NewTicker panic at boot.
+	s, _ = parseSettings(`{"proxyHarvestTarget":0,"proxyHarvestLoopMinutes":0}`)
+	if s.ProxyHarvestTarget != 0 || s.ProxyHarvestLoopMinutes != 0 {
+		t.Fatalf("zeros were stored as %d/%d, want them ignored",
+			s.ProxyHarvestTarget, s.ProxyHarvestLoopMinutes)
+	}
+}
