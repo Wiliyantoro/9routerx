@@ -33,6 +33,7 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 	applySeatAttemptBudget(s, raw)
 	applyDispatchGuardSettings(s, raw)
 	applyWebExecSettings(s, raw)
+	applyProxyHarvestSettings(s, raw)
 	applyHiddenModelsSettings(s, raw)
 	return s, true
 }
@@ -73,6 +74,22 @@ func applyWebExecSettings(s *SettingsData, raw map[string]any) {
 	}
 	if v, ok := raw["webExecMaxReqPerMin"].(float64); ok && v > 0 {
 		s.WebExecMaxReqPerMin = int(v)
+	}
+}
+
+// applyProxyHarvestSettings reads the proxy-harvester daemon switches. Absent
+// or wrongly typed means the default: the daemon dials external feeds, so it
+// ships OFF. Zero is not an instruction either — a target of 0 is inert and a
+// loop interval of 0 would make time.NewTicker panic at boot.
+func applyProxyHarvestSettings(s *SettingsData, raw map[string]any) {
+	if v, ok := raw["proxyHarvestEnabled"].(bool); ok {
+		s.ProxyHarvestEnabled = v
+	}
+	if v, ok := raw["proxyHarvestTarget"].(float64); ok && v > 0 {
+		s.ProxyHarvestTarget = int(v)
+	}
+	if v, ok := raw["proxyHarvestLoopMinutes"].(float64); ok && v >= 1 {
+		s.ProxyHarvestLoopMinutes = int(v)
 	}
 }
 

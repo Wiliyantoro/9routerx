@@ -450,6 +450,10 @@ export interface Settings {
   /** Serve requests from the account that frees up first when all are cooling down. */
   forceFallback?: boolean
   enableObservability?: boolean
+  /** Proxy harvester daemon (default off: it dials public proxy feeds). */
+  proxyHarvestEnabled?: boolean
+  proxyHarvestTarget?: number
+  proxyHarvestLoopMinutes?: number
   /** Global system prompt: prefix leads the system prompt, suffix ends it. */
   systemPromptEnabled?: boolean
   systemPromptPrefix?: string

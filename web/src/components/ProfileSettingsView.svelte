@@ -122,6 +122,11 @@
   let sessionTimeout = $state('24h')
   let enableObservability = $state(false)
   let observabilityMode = $state<'full' | 'errors_only' | 'off'>('full')
+  // Proxy harvester daemon: defaults match the backend's (off, 50 alive target,
+  // 60-minute loop). Zero is never put in the inputs: the server ignores it.
+  let proxyHarvestEnabled = $state(false)
+  let proxyHarvestTarget = $state<number>(50)
+  let proxyHarvestLoopMinutes = $state<number>(60)
   let retentionDays = $state<number>(7)
   let maxRequestRecords = $state<number>(5000)
   let usageHistoryRetentionDays = $state<number>(0)
@@ -336,6 +341,9 @@
       untrack(() => hydrateRequireLogin(settings.requireLogin))
       untrack(() => hydrateBackgroundAnimation(settings.backgroundAnimation))
       enableObservability = !!settings.enableObservability
+      proxyHarvestEnabled = !!settings.proxyHarvestEnabled
+      if (typeof settings.proxyHarvestTarget === 'number' && settings.proxyHarvestTarget > 0) proxyHarvestTarget = settings.proxyHarvestTarget
+      if (typeof settings.proxyHarvestLoopMinutes === 'number' && settings.proxyHarvestLoopMinutes >= 1) proxyHarvestLoopMinutes = settings.proxyHarvestLoopMinutes
       if (settings.observabilityMode === 'full' || settings.observabilityMode === 'errors_only' || settings.observabilityMode === 'off') {
         observabilityMode = settings.observabilityMode
       }
@@ -382,6 +390,9 @@
         hydrateRequireLogin(s.requireLogin)
         hydrateBackgroundAnimation(s.backgroundAnimation)
         enableObservability = !!s.enableObservability
+        proxyHarvestEnabled = !!s.proxyHarvestEnabled
+        if (typeof s.proxyHarvestTarget === 'number' && s.proxyHarvestTarget > 0) proxyHarvestTarget = s.proxyHarvestTarget
+        if (typeof s.proxyHarvestLoopMinutes === 'number' && s.proxyHarvestLoopMinutes >= 1) proxyHarvestLoopMinutes = s.proxyHarvestLoopMinutes
         if (s.sessionTimeout) sessionTimeout = String(s.sessionTimeout)
         if (s.fallbackStrategy) fallbackStrategy = String(s.fallbackStrategy)
         if (typeof s.stickyRoundRobinLimit === 'number') stickyRoundRobinLimit = s.stickyRoundRobinLimit
@@ -535,6 +546,9 @@
         ...(backgroundAnimationKnown ? { backgroundAnimation } : {}),
         sessionTimeout,
         enableObservability,
+        proxyHarvestEnabled,
+        proxyHarvestTarget,
+        proxyHarvestLoopMinutes,
         observabilityMode,
         retentionDays,
         maxRequestRecords,
@@ -1270,6 +1284,48 @@
         />
         <p class="text-[11px] text-text-subtle">{t('When every account is in cooldown, send the request through the account that frees up first instead of failing. Requests can still be rejected upstream.')}</p>
 
+      </div>
+    </Card>
+
+    <!-- SECTION 4b: Proxy Harvest Daemon -->
+    <Card padding="md" class="space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-border">
+        <div class="flex items-center gap-2">
+          <RefreshCw class="w-4 h-4 text-brand-500" />
+          <h2 class="text-sm font-bold text-text-main">{t('Proxy Harvest Daemon')}</h2>
+        </div>
+        <Toggle
+          checked={proxyHarvestEnabled}
+          size="sm"
+          label={t('Enable Proxy Harvest')}
+          onChange={(val) => (proxyHarvestEnabled = val)}
+        />
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <p class="text-text-muted leading-relaxed">{t('Fetches public proxy feeds, probes them and fills the Harvested Proxies pool automatically. Off by default; changes apply after a 9rx restart. The resulting pool appears on the Proxy Pools page.')}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label for="proxy-harvest-target" class="text-[11px] font-medium text-text-muted">{t('Alive Target')}</label>
+            <input
+              id="proxy-harvest-target"
+              type="number"
+              min="1"
+              bind:value={proxyHarvestTarget}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="proxy-harvest-interval" class="text-[11px] font-medium text-text-muted">{t('Loop Interval (minutes)')}</label>
+            <input
+              id="proxy-harvest-interval"
+              type="number"
+              min="1"
+              bind:value={proxyHarvestLoopMinutes}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
       </div>
     </Card>
 
