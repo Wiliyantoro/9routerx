@@ -3004,46 +3004,16 @@
     selectedModelIds = new Set()
   })
 
-  // Providers whose /models the backend can enumerate
-  // (internal/providers.modelsListURL + compatible nodes + live-catalog
-  // providers). Kept in sync so the button only renders where it can work.
-  const ModelsListURLs = new Set([
-    'tokenharbor',
-    'sumopod',
-    'martllm',
-    'dahl',
-    'atria',
-    'agnes',
-    'bai',
-    'muse',
-    // Command Code's Provider API publishes its whole catalogue — free tiers
-    // included — on the standard OpenAI /v1/models shape. Its registry
-    // catalog is a 22-model snapshot, so this is the only path that surfaces
-    // models added after it (reflection/beam:free, minimax/minimax-m3.1-flash).
-    'command-code',
-    'commandcode-goat',
-    'commandcode',
-    // Five more keyless catalogues, each probed live at 200 with no
-    // Authorization header. vercel-ai-gateway and chutes ship no static
-    // catalog at all, so this is the only surface that can list a model for
-    // either; nvidia and ollama carry 11 and 8 static rows against 84 and 23
-    // live ones; openrouter already had a free-tier fetcher but no backend
-    // entry, so its button never rendered.
-    'vercel-ai-gateway',
-    'chutes',
-    'nvidia',
-    'ollama',
-    'openrouter',
-  ])
-
-  // canListLiveModels mirrors the backend's list of providers with a live
-  // catalogue (HandleGetConnectionModels): a button that cannot work should
-  // not render.
+  // canListLiveModels comes from the backend's own capability flag
+  // (modelsList on the provider catalog, computed from
+  // writeConnectionModels in Go) plus compatible nodes, which are not registry
+  // entries. A hand-copied list here had already drifted from the backend, so
+  // the button was missing where a catalogue exists and shown where none does.
   let canListLiveModels = $derived(
-    providerId.startsWith('openai-compatible-') ||
-      isCompatibleNode ||
-      ['antigravity', 'gemini-cli', 'cline', 'clinepass', 'qoder', 'qoder-cn', 'zed'].includes(providerId) ||
-      ModelsListURLs.has(providerId)
+    isCompatibleNode ||
+      providerId.startsWith('openai-compatible-') ||
+      providerId.startsWith('anthropic-compatible-') ||
+      !!selectedCatalogItem?.modelsList
   )
 
   async function handleCheckLatestModels() {
@@ -3410,12 +3380,24 @@
         notifyCustomModelsChanged()
       }
       const added = res.added ?? 0
+      const synced = res.synced ?? 0
+      const skipped = res.skipped ?? 0
       if (added > 0) {
         await reloadDeprecations()
         notifications.success(`Sync complete — ${added} model(s) added to Available Models.`)
       } else if (res.revived > 0) {
         await reloadDeprecations()
         notifications.success(`Sync complete — ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
+      } else if (synced === 0) {
+        // Nothing was read from upstream: say why instead of a success toast
+        // over a no-op (a web-cookie provider has no listable catalogue).
+        await reloadDeprecations()
+        notifications.info(
+          res.message ||
+            (skipped > 0
+              ? 'Nothing synced: this provider has no listable model catalog.'
+              : 'The catalogue returned no models to sync.')
+        )
       } else {
         await reloadDeprecations()
         notifications.success('Sync complete. Models the provider no longer serves stay marked until a live request confirms they are gone.')
@@ -4871,7 +4853,7 @@
         </button>
       {/if}
 
-      {#if providerConnections.some((c) => c.isActive !== 0)}
+      {#if canListLiveModels && providerConnections.some((c) => c.isActive !== 0)}
         <button
           type="button"
           onclick={handleSyncModelDeprecations}
