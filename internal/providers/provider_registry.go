@@ -3345,6 +3345,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Name:          "OpenCode Free",
 		Alias:         "oc",
 		Category:      CategoryFree,
+		AuthType:      "none",
 		Color:         "#E87040",
 		Icon:          "terminal",
 		Priority:      40,
