@@ -609,7 +609,8 @@ func (h *ChatHandler) resolveComboRouting(comboName string, fallbackStrategy str
 		return strategy, stickyLimit, ""
 	}
 
-	if cs, ok := settings.ComboStrategies[comboName]; ok {
+	cs, hasEntry := settings.ComboStrategies[comboName]
+	if hasEntry {
 		if cs.Strategy != "" {
 			strategy = cs.Strategy
 		}
@@ -617,15 +618,15 @@ func (h *ChatHandler) resolveComboRouting(comboName string, fallbackStrategy str
 			stickyLimit = cs.StickyLimit
 		}
 		judgeModel = cs.JudgeModel
-		return strategy, stickyLimit, judgeModel
 	}
-
-	if settings.ComboStrategy != "" {
+	// A per-combo entry that sets only some fields must not shadow the global
+	// values for the rest: absent fields fall through, field by field.
+	if (!hasEntry || cs.Strategy == "") && settings.ComboStrategy != "" {
 		strategy = settings.ComboStrategy
 	}
-	if settings.ComboStickyRoundRobinLimit > 0 {
+	if (!hasEntry || cs.StickyLimit <= 0) && settings.ComboStickyRoundRobinLimit > 0 {
 		stickyLimit = settings.ComboStickyRoundRobinLimit
 	}
 
-	return strategy, stickyLimit, ""
+	return strategy, stickyLimit, judgeModel
 }
