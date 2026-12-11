@@ -17,19 +17,16 @@ import (
 // context window than the one the client was sending to. Sending the full
 // history to it fails upstream on length.
 //
-// stripHistoryForContext trims the conversation to fit by dropping the MIDDLE.
-// It preserves every system/instruction message (the head) and the trailing
-// user run carrying the media the switch happened for (the tail).
+// stripHistoryForContext trims the conversation to fit by dropping the OLDEST
+// turns. It preserves every system/instruction message and the trailing user
+// run carrying the media the switch happened for (the tail), and it returns the
+// body untouched when the whole conversation already fits.
 //
 // Port of upstream stripHistoryForContext (open-sse/services/capacityAdapter.js).
 
 // charsPerToken is a rough estimate; pulling in a tokenizer dependency for one
 // budget check is not worth it. Upstream uses the same constant.
 const charsPerToken = 4
-
-// headKeep is how many messages after the system ones are kept verbatim before
-// the middle starts being dropped.
-const headKeep = 6
 
 // historyBudgetFraction leaves room inside the window for the response.
 const historyBudgetFraction = 0.8
@@ -52,7 +49,7 @@ func stripHistoryForContext(body []byte, contextWindow int) []byte {
 		return body
 	}
 
-	tail := trailingUserItems(rest)
+	tail := historyTail(key, rest)
 	older := rest[:len(rest)-len(tail)]
 	if len(older) == 0 {
 		return body
@@ -65,25 +62,24 @@ func stripHistoryForContext(body []byte, contextWindow int) []byte {
 	}
 	budget := int(float64(window) * historyBudgetFraction * charsPerToken)
 
-	// Keep the first headKeep older turns verbatim; only trim further if even
-	// that exceeds the budget.
-	keep := min(headKeep, len(older))
-	head := older[:keep]
-	total := contentLen(systemMsgs) + contentLen(head) + contentLen(tail)
-
-	// Drop head turns from the end (closest to the middle) first.
-	for total > budget && len(head) > 0 {
-		total -= blockLen(itemContent(head[len(head)-1]))
-		head = head[:len(head)-1]
-	}
-
-	if len(head) == len(older) {
+	// The whole conversation fits: leave the body byte-for-byte alone. Trimming
+	// to a fixed head count here would drop recent turns for no reason.
+	total := contentLen(systemMsgs) + contentLen(older) + contentLen(tail)
+	if total <= budget {
 		return body
 	}
 
-	trimmed := make([]any, 0, len(systemMsgs)+len(head)+len(tail))
+	// Drop the OLDEST turns first: the newest history sits next to the current
+	// turn and is what the model needs to answer it.
+	cut := 0
+	for total > budget && cut < len(older) {
+		total -= blockLen(historyItemContent(older[cut]))
+		cut++
+	}
+
+	trimmed := make([]any, 0, len(systemMsgs)+len(older)-cut+len(tail))
 	trimmed = append(trimmed, systemMsgs...)
-	trimmed = append(trimmed, head...)
+	trimmed = append(trimmed, older[cut:]...)
 	trimmed = append(trimmed, tail...)
 	req[key] = trimmed
 
@@ -103,6 +99,36 @@ func historyArray(req map[string]any) (string, []any, bool) {
 		}
 	}
 	return "", nil, false
+}
+
+// historyTail returns the trailing run of the current turn. messages/contents
+// use the role walk; the Responses input[] lane also treats a model tool call as
+// a turn boundary, because those items carry no role.
+func historyTail(key string, rest []any) []any {
+	if key != "input" {
+		return trailingUserItems(rest)
+	}
+	i := len(rest) - 1
+	for i >= 0 {
+		if isResponsesModelItem(rest[i]) {
+			break
+		}
+		i--
+	}
+	return rest[i+1:]
+}
+
+// isResponsesModelItem reports whether a Responses input[] item was produced by
+// the model: a message with an assistant role, or a tool call.
+func isResponsesModelItem(item any) bool {
+	m, ok := item.(map[string]any)
+	if !ok {
+		return false
+	}
+	if isAssistantRole(stringOf(m, "role")) {
+		return true
+	}
+	return stringOf(m, "type") == "function_call"
 }
 
 // splitSystemMessages partitions a conversation into system/instruction
@@ -126,7 +152,7 @@ func splitSystemMessages(arr []any) (system, rest []any) {
 func contentLen(items []any) int {
 	total := 0
 	for _, it := range items {
-		total += blockLen(itemContent(it))
+		total += blockLen(historyItemContent(it))
 	}
 	return total
 }
@@ -167,6 +193,22 @@ func itemContent(item any) any {
 		return c
 	}
 	return m["parts"]
+}
+
+// historyItemContent is itemContent plus the Responses tool-item carriers: a
+// function call keeps its payload in arguments, its result in output.
+func historyItemContent(item any) any {
+	if content := itemContent(item); content != nil {
+		return content
+	}
+	m, ok := item.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if output, ok := m["output"]; ok {
+		return output
+	}
+	return m["arguments"]
 }
 
 // adapterTrimmedBody returns the request body for a combo entry, trimmed when

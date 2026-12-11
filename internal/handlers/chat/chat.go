@@ -891,6 +891,8 @@ func (h *ChatHandler) HandleModelsByKind(w http.ResponseWriter, r *http.Request)
 				match = cfg.TTSURL != ""
 			case "stt":
 				match = cfg.STTURL != ""
+			case "video":
+				match = cfg.VideoURL != ""
 			case "systemone":
 				match = cfg.SystemoneURL != ""
 			case "embedding":
@@ -940,7 +942,7 @@ func (h *ChatHandler) HandleModelsByKind(w http.ResponseWriter, r *http.Request)
 
 // HandleModelLookup handles GET /v1/models/* catch-all for both kind filtering and provider/model lookup.
 // Port of Next.js src/app/api/v1/models/[...model]/route.js (#3588).
-// - GET /v1/models/{kind} -> list filtered by capability (image, tts, stt, embedding, image-to-text, web)
+// - GET /v1/models/{kind} -> list filtered by capability (image, tts, stt, video, embedding, rerank, systemone, image-to-text, web)
 // - GET /v1/models/{provider}/{model} -> single model lookup (e.g. cc/claude-sonnet-5)
 func (h *ChatHandler) HandleModelLookup(w http.ResponseWriter, r *http.Request) {
 	// Extract suffix after /models
@@ -982,7 +984,10 @@ func (h *ChatHandler) HandleModelLookup(w http.ResponseWriter, r *http.Request) 
 		"image":         true,
 		"tts":           true,
 		"stt":           true,
+		"video":         true,
 		"embedding":     true,
+		"rerank":        true,
+		"systemone":     true,
 		"image-to-text": true,
 		"web":           true,
 	}
