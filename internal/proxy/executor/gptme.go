@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,6 +36,10 @@ var gptmeModelAliases = map[string]string{
 	"sol":   "gpt-6-sol",
 }
 
+// errGptmeModelLocked marks the subscription-locked model, so the handler can
+// answer the 403 the upstream client expects instead of a generic 400.
+var errGptmeModelLocked = errors.New("gptme: model is subscription-locked upstream")
+
 // resolveGptmeModel normalizes a requested id and refuses the locked model with
 // a clear message instead of silently swapping it.
 func resolveGptmeModel(raw string) (string, error) {
@@ -47,7 +52,7 @@ func resolveGptmeModel(raw string) (string, error) {
 		id = mapped
 	}
 	if id == gptmeLockedModel {
-		return "", fmt.Errorf("gptme: %s is subscription-locked upstream; choose %s or another free model", gptmeLockedModel, gptmeDefaultModel)
+		return "", fmt.Errorf("%w: %s; choose %s or another free model", errGptmeModelLocked, gptmeLockedModel, gptmeDefaultModel)
 	}
 	return id, nil
 }
@@ -116,6 +121,14 @@ func ForwardGptme(w http.ResponseWriter, req *Request) error {
 	}
 	model, err := resolveGptmeModel(parsed.Model)
 	if err != nil {
+		// A locked model is a refusal, not a malformed request: answer the
+		// same 403 model_locked the upstream client returns.
+		if errors.Is(err, errGptmeModelLocked) {
+			handlerutil.WriteJSON(w, http.StatusForbidden, map[string]any{
+				"error": map[string]string{"code": "model_locked", "message": err.Error()},
+			})
+			return err
+		}
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 		return err
 	}
@@ -148,6 +161,10 @@ func ForwardGptme(w http.ResponseWriter, req *Request) error {
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
 	httpReq.Header.Set("User-Agent", gptmeBrowserUA)
+	// The web client sends these; the endpoint reads them as same-origin
+	// browser context (xrouter's executor sends the same pair).
+	httpReq.Header.Set("Origin", "https://gpt.me")
+	httpReq.Header.Set("Referer", "https://gpt.me/chat")
 
 	client := req.Client
 	if client == nil {

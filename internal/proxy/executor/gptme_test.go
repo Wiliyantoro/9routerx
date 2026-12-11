@@ -2,8 +2,12 @@
 package executor
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	json "encoding/json/v2"
 
 	"9routerx/proxy/internal/translator"
 )
@@ -89,5 +93,25 @@ func TestGptmeDelta(t *testing.T) {
 		if got := gptmeDelta(in); got != want {
 			t.Errorf("gptmeDelta(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestForwardGptmeLockedModelAnswers403 pins the refusal shape: the locked
+// model is a 403 model_locked (what xrouter's executor returns), not a generic
+// 400, and it never reaches the network.
+func TestForwardGptmeLockedModelAnswers403(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := &Request{Body: []byte(`{"model":"gpt-6-sol","messages":[{"role":"user","content":"hi"}]}`)}
+	_ = ForwardGptme(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+	var parsed struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil || parsed.Error.Code != "model_locked" {
+		t.Fatalf("body = %s, want error.code model_locked (err %v)", rec.Body.String(), err)
 	}
 }

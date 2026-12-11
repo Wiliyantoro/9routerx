@@ -894,6 +894,12 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"kimi-k3":                {Vision: true, Reasoning: true, Tools: true},
 		"minimax-m2.7":           {Reasoning: true, Tools: true},
 	},
+	// gptme: the keyless gpt.me lane. The two served models share the window
+	// xrouter's registry declares (1050000).
+	"gptme": {
+		"gpt-6-luna":    {ContextWindow: 1050000},
+		"gpt-6-1-terra": {ContextWindow: 1050000},
+	},
 	// musat-web: the muse.ai web-session lane. Capabilities are the minimal
 	// honest set for the Muse chat model the UI serves; the wire is shaped for
 	// chat text, so vision and tool-calling stay off until the protocol is
