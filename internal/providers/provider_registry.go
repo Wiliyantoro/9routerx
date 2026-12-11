@@ -2926,6 +2926,9 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Alias:        "gptme",
 		Category:     CategoryFree,
 		AuthType:     "none",
+		// NoAuth is the flag every auth gate actually reads (catalog, validate
+		// endpoint, connection selection); AuthType alone is display text.
+		NoAuth:       true,
 		Color:        "#111827",
 		Icon:         "psychology",
 		ServiceKinds: []string{"llm"},
@@ -3342,6 +3345,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Name:          "OpenCode Free",
 		Alias:         "oc",
 		Category:      CategoryFree,
+		AuthType:      "none",
 		Color:         "#E87040",
 		Icon:          "terminal",
 		Priority:      40,
