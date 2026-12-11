@@ -60,3 +60,58 @@ func TestZcodeEnvelopeError_passesThroughRealResponses(t *testing.T) {
 		t.Error("429 body was dropped")
 	}
 }
+
+// The plan gateway has been observed to answer drained or gated accounts with
+// a silent empty success: HTTP 200, {"code":0,"msg":"","logid":…}, and no
+// completion body behind it, on the JSON lane and the event-stream lane alike.
+// That shape must reach the fallback layer as the retryable 502 it acts on,
+// not as a completion the empty-response probe later reports with a message
+// that reads like a model fault.
+func TestZcodeEnvelopeError_emptySuccessEnvelopeIsARetryableFault(t *testing.T) {
+	for _, body := range []string{
+		`{"code":0,"msg":"","logid":"20261211234524cb7fb09aeacc94e00f3e"}`,
+		`{"code":0,"logid":"x"}`,
+	} {
+		buffered, status, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+		if !isErr {
+			t.Errorf("body %s: empty success envelope not detected as an error", body)
+			continue
+		}
+		if status != http.StatusBadGateway {
+			t.Errorf("body %s: status = %d, want %d (retryable)", body, status, http.StatusBadGateway)
+		}
+		if !strings.Contains(string(buffered), "empty success envelope") {
+			t.Errorf("body %s: message does not name the condition: %s", body, buffered)
+		}
+	}
+}
+
+// An envelope that also carries an answer — whatever odd upstream emits one —
+// must keep flowing to the completion handlers untouched.
+func TestZcodeEnvelopeError_envelopeWithCompletionPassesThrough(t *testing.T) {
+	for _, body := range []string{
+		`{"code":0,"messages":[{"role":"assistant","content":"hi"}]}`,
+		`{"code":0,"content":[{"type":"text","text":"PONG"}]}`,
+	} {
+		buffered, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+		if isErr {
+			t.Errorf("body %s: envelope carrying an answer was reported as an error", body)
+		}
+		if string(buffered) != body {
+			t.Errorf("body %s: not preserved: %q", body, buffered)
+		}
+	}
+}
+
+// A success envelope without a `code` member at all is not the plan gateway's
+// business envelope; the shared empty-response checks stay responsible for it.
+func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
+	body := `{"msg":"","logid":"x"}`
+	buffered, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+	if isErr {
+		t.Error("a code-less body was classified as an envelope error")
+	}
+	if string(buffered) != body {
+		t.Errorf("body not preserved: %q", buffered)
+	}
+}

@@ -505,6 +505,16 @@ func zcodeIsConcurrencyEnvelope(body []byte) bool {
 // pipeline classifies: a drained grant or a rejected identity is a credential
 // fault (429/403 → rotate + cooldown), not a successful empty completion.
 //
+// Since 2026-11-27 the plan gateway also answers some accounts with a *silent
+// empty success*: HTTP 200, a JSON body like {"code":0,"msg":"","logid":…}, and no
+// completion body behind it — no `messages`, no `content`, on the streaming
+// lane just as much as the JSON one. That is not a completion anyone can read,
+// and leaving it to the shared empty-response probe reports it as a generic
+// "no content, tool call or reasoning" 502 that reads like a model fault and
+// hides the account-level condition. It is classified here instead, as the
+// retryable 502 the fallback layer already acts on, with the logid kept in the
+// message so the account can be traced in z.ai support requests.
+//
 // Returns the buffered body (so a non-error response can be replayed), the
 // status to report, and whether an error was found.
 func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
@@ -519,12 +529,31 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 	if err != nil {
 		return nil, resp.StatusCode, false
 	}
+	if status, ok := zcodeErrorStatus(body); ok {
+		return body, status, true
+	}
+	if zcodeIsEmptySuccessEnvelope(body) {
+		const message = "zcode upstream answered 200 with an empty success envelope (code=0): no messages or content followed the envelope — the plan gateway served no completion"
+		failure := proxy.UpstreamFailure(http.StatusBadGateway, message)
+		if ue, ok := failure.(*proxy.UpstreamError); ok {
+			return ue.Body, ue.StatusCode, true
+		}
+		return nil, http.StatusBadGateway, true
+	}
+	return body, resp.StatusCode, false
+}
+
+// zcodeErrorStatus maps a non-zero business code onto the HTTP status the rest
+// of the pipeline classifies. The codes are the ones the plan gateway has been
+// observed to emit; an unknown non-zero code is still a fault (403), so the
+// connection cools down instead of being handed an empty completion.
+func zcodeErrorStatus(body []byte) (int, bool) {
 	var env struct {
 		Code float64 `json:"code"`
 		Msg  string  `json:"msg"`
 	}
 	if json.Unmarshal(body, &env) != nil || env.Code == 0 {
-		return body, resp.StatusCode, false
+		return 0, false
 	}
 	status := http.StatusForbidden
 	switch env.Code {
@@ -541,5 +570,28 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 		// every other provider that 405 can mean a credential fault.
 		status = http.StatusForbidden
 	}
-	return body, status, true
+	return status, true
+}
+
+// zcodeIsEmptySuccessEnvelope reports whether a 200 body is the plan gateway's
+// success envelope with no completion behind it: an object that carries the
+// `code` member but neither of the two members a Claude Messages answer can
+// arrive under (`messages` for the wire shape, `content` for a folded or
+// single-block reply). A real completion never has to survive this probe — it
+// would already have to be both envelope-shaped and answer-less — and any body
+// this probe cannot parse (an SSE fold, a non-object) reads as absent, leaving
+// the judgement to the shared empty-response checks.
+func zcodeIsEmptySuccessEnvelope(body []byte) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return false
+	}
+	if _, hasCode := fields["code"]; !hasCode {
+		return false
+	}
+	if _, hasMessages := fields["messages"]; hasMessages {
+		return false
+	}
+	_, hasContent := fields["content"]
+	return !hasContent
 }
