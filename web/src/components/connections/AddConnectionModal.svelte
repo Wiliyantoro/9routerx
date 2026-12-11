@@ -540,20 +540,29 @@
     let success = 0
     let failed = 0
     for (const entry of plan) {
+      // Validation is advisory: it only decides the saved testStatus. A
+      // network error, or a provider whose validation is unsupported (400),
+      // must not stop the key from being saved — the single-add path saves
+      // with testStatus 'unknown' in exactly that case.
+      let testStatus: 'active' | 'unknown' = 'unknown'
       try {
-        // Validate each key so bulk-added connections get a real status too.
         const res = await api.validateProvider({
           provider: providerId,
           apiKey: entry.apiKey,
           ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
         })
+        if (res.supported && res.valid) testStatus = 'active'
+      } catch {
+        // Keep 'unknown'.
+      }
+      try {
         await api.createConnection({
           provider: providerId,
           authType: connectionAuthType,
           name: entry.name,
           apiKey: entry.apiKey,
           priority: 1,
-          testStatus: res.supported && res.valid ? 'active' : 'unknown',
+          testStatus,
           ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
         })
         success += 1

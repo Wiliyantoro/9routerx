@@ -732,7 +732,7 @@ func validateOpencode(ctx context.Context, cfg providers.ProviderConfig, psd map
 	headers := map[string]string{
 		"Authorization":     "Bearer public",
 		"x-opencode-client": "cli",
-		"User-Agent":        "opencode/latest/2.1.4/cli",
+		"User-Agent":        "opencode/latest/2.5.1/cli",
 		"Content-Type":      "application/json",
 	}
 	url := strings.TrimSpace(cfg.BaseURL)

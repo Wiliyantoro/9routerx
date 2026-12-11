@@ -489,6 +489,9 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		// (upstream #5097); pin the published window so clients compact instead
 		// of hard-failing mid-session.
 		"deepseek-v4.1-flash-free": {Vision: true, Reasoning: true, ThinkingFormat: "deepseek", ContextWindow: 330000, MaxOutput: 128000},
+		// From the newer Go port: the free lane truncates differently from
+		// the vendor API, so the window is pinned per model.
+		"muse-ember-1.1-free": {Tools: true, ContextWindow: 1048576, MaxOutput: 270000},
 	},
 	// The local CLI Server serves the same bare ids as the free lane, so it
 	// inherits those verified wire quirks instead of the generic *mimo*v2.6*
