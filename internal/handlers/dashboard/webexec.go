@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"9routerx/proxy/internal/handlerutil"
+	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/webexec"
 )
 
@@ -83,6 +84,12 @@ func (h *DashboardHandler) HandleToggleWebExec(w http.ResponseWriter, r *http.Re
 	if err := h.Repo.UpdateSettingsRaw(map[string]any{webexec.EnabledSettingsKey(provider): req.Enabled}); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	// The stored row alone does not gate traffic: musat-web's executor reads a
+	// runtime switch, so the toggle has to drive it live (the same coupling
+	// claudeWebEnabled gets in settings.go).
+	if provider == webexec.ProviderMusat {
+		executor.SetMusatWebEnabled(req.Enabled)
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil {
