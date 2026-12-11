@@ -538,6 +538,8 @@ func kindEndpoint(kind string) string {
 		return "/v1/audio/speech"
 	case "stt":
 		return "/v1/audio/transcriptions"
+	case "video":
+		return "/v1/videos/generations"
 	case "embedding":
 		return "/v1/embeddings"
 	case "rerank":

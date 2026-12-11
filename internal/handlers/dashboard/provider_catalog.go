@@ -54,13 +54,13 @@ func (h *DashboardHandler) HandleGetProviderCatalog(w http.ResponseWriter, r *ht
 	sections := make([]section, 0, len(providers.CategoryOrder))
 	for _, cat := range providers.CategoryOrder {
 		metas := byCategory[cat]
-		for i := range metas {
-			if metas[i].ID == "claude-web" {
-				metas[i].OptInDisabled = !claudeWebLive
-			}
-		}
 		catalog := make([]catalogProvider, len(metas))
 		for i, meta := range metas {
+			// meta is a copy: the cached slice is shared and read-only, so the
+			// per-response flag is written to the copy, never to byCategory.
+			if meta.ID == "claude-web" {
+				meta.OptInDisabled = !claudeWebLive
+			}
 			catalog[i] = catalogProvider{
 				ProviderMeta: meta,
 				ModelsList:   canListConnectionModels(meta.ID),
