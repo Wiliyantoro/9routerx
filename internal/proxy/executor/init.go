@@ -22,6 +22,7 @@ func RegisterAll() {
 	Register("agnes", func() Executor { return ForwardOpenAI })
 	Register("uncloseai", func() Executor { return ForwardOpenAI })
 	Register("gptme", func() Executor { return ForwardGptme })
+	Register("nous", func() Executor { return ForwardOpenAI })
 	Register("venice-free", func() Executor { return ForwardVeniceFree })
 	Register("friendliai", func() Executor { return ForwardOpenAI })
 	Register("databricks", func() Executor { return ForwardDatabricks })
