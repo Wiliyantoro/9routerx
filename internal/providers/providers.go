@@ -2052,9 +2052,12 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthOptional: true,
 	},
 	// GPT.me keyless free lane (xrouter A1). No auth: the public endpoint
-	// answers anonymously.
+	// answers anonymously. NoAuth is what the validate endpoint and the chat
+	// dispatcher read, so the metadata's "keyless" claim has to be repeated
+	// here or the dashboard still demands a key.
 	"gptme": {
 		BaseURL: "https://gpt.me/api/chat",
+		NoAuth:  true,
 	},
 	// Venice keyless webchat lane (xrouter T2a): the outerface endpoint wants
 	// an anonymously minted client-attestation token, which the executor adds.
