@@ -278,3 +278,35 @@ func TestModelTest410DoesNotRecordDeprecationOr24HourLock(t *testing.T) {
 		t.Errorf("expected 0 deprecation rows, got %d", len(deps))
 	}
 }
+
+// TestModelTestAcceptsTheCatalogLLMKind pins the reported regression: the
+// dashboard sends ModelItem.kind, whose fallback is "llm" (some rows say
+// "chat"), and the probe refused it with 400 "unsupported model kind: llm"
+// before any request was made. Both names must ride the same chat lane the
+// empty kind already used, and the verdict must come from a real upstream call.
+func TestModelTestAcceptsTheCatalogLLMKind(t *testing.T) {
+	for _, kind := range []string{"llm", "chat"} {
+		t.Run(kind, func(t *testing.T) {
+			env, up := newProviderEnv(t)
+
+			res := env.Post(t, "/api/models/test", map[string]string{"model": "ds/deepseek-chat", "kind": kind})
+			if res.Status != http.StatusOK {
+				t.Fatalf("status = %d, want 200 for kind %q: %s", res.Status, kind, truncate(res.Body))
+			}
+
+			var verdict struct {
+				OK    bool   `json:"ok"`
+				Error string `json:"error"`
+			}
+			res.Decode(t, &verdict)
+			if !verdict.OK {
+				t.Fatalf("kind %q probe failed: %s", kind, verdict.Error)
+			}
+
+			last := up.Last(t)
+			if !strings.HasSuffix(last.Path, "/chat/completions") {
+				t.Errorf("kind %q reached %q, want the chat completions lane", kind, last.Path)
+			}
+		})
+	}
+}
