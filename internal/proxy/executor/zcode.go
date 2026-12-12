@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,11 +66,22 @@ func zcodeIdentityError() error {
 }
 
 const (
-	zcodeAppVersion       = "3.16.3"
+	zcodeAppVersion       = "4.0.0.10870"
 	zcodeReleaseChannel   = "production"
 	zcodeSessionPrefix    = "session_"
 	zcodeDefaultMaxTokens = 8192
 )
+
+// zcodeAppVersion is the full four-segment build of the installed ZCode
+// desktop, not the three-segment marketing version (3.16.3). Since
+// 2026-11-27 the free-plan gateway silently degrades any request whose
+// `x-zcode-app-version` is stale or truncated: it answers HTTP 200 with the
+// empty success envelope and no completion, instead of the 3012 the identity
+// gate used to send. The full build serves. Verified live 2026-12-12 by a
+// probe matrix on one connection: 3.16.3 / 3.18.0 / 4.0.0 all degraded, the
+// four-segment build served on the first try, on the JSON lane and the
+// event-stream lane alike. The env override above stays the escape hatch for
+// the next rotation.
 
 func zcodeEnvOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
@@ -148,9 +160,12 @@ func zcodeSessionID(conversationKey, seed string) string {
 // inspects. Mirrors identity.js:buildLlmHeaders (g6n face).
 func zcodeLLMHeaders(sessionID, requestID, traceID, queryID string) map[string]string {
 	asset := zcodeIdentityValues()
+	// The compound user-agent carries the app version too; a stale version in
+	// either the header or the UA degrades the request to an empty envelope,
+	// so both spell the same four-segment build.
 	h := map[string]string{
 		"http-referer":         "https://zcode.z.ai",
-		"user-agent":           zcodeSDKUserAgent(),
+		"user-agent":           "ZCode/" + zcodeAppVer() + " ai-sdk/provider-utils/4.0.27 runtime/node.js/24",
 		"x-title":              "Z Code@electron",
 		"x-release-channel":    zcodeEnvOr("ZCODE_IDENTITY_RELEASE_CHANNEL", zcodeReleaseChannel),
 		"x-client-language":    zcodeEnvOr("ZCODE_IDENTITY_LANGUAGE", "en"),
@@ -534,8 +549,8 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 	}
 	if zcodeIsEmptySuccessEnvelope(body) {
 		const message = "zcode upstream answered 200 with an empty success envelope (code=0): no messages or content followed the envelope — the plan gateway served no completion"
-		failure := proxy.UpstreamFailure(http.StatusBadGateway, message)
-		if ue, ok := failure.(*proxy.UpstreamError); ok {
+		var ue *proxy.UpstreamError
+		if errors.As(proxy.UpstreamFailure(http.StatusBadGateway, message), &ue) {
 			return ue.Body, ue.StatusCode, true
 		}
 		return nil, http.StatusBadGateway, true

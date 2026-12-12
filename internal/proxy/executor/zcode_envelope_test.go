@@ -115,3 +115,15 @@ func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
 		t.Errorf("body not preserved: %q", buffered)
 	}
 }
+
+// The plan gateway silently degrades requests whose app version is stale or
+// truncated, so the version the executor sends must be a full four-segment
+// desktop build. A regression to the three-segment marketing version here
+// reads to the user as an empty completion, not an error.
+func TestZcodeAppVersionIsAFourSegmentDesktopBuild(t *testing.T) {
+	ver := zcodeAppVer()
+	segments := strings.Count(ver, ".") + 1
+	if segments != 4 {
+		t.Errorf("zcode app version %q has %d segments, want 4 (a truncated version is silently degraded to an empty completion since 2026-11-27)", ver, segments)
+	}
+}
