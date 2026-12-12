@@ -110,11 +110,12 @@ func (h *ChatHandler) handleAccountFallback(
 	// Budget breach downgrade: a refused decision marked by the middleware
 	// reroutes this turn to the cheapest healthy model on the provider, or
 	// answers the same generic 402 when nothing fits.
-	if newBody, handled := applyBudgetDowngrade(ctx, w, body, provider, model); handled {
+	if newBody, routedModel, handled := applyBudgetDowngrade(ctx, w, body, provider, model); handled {
 		if w.Header().Get("X-Budget-Downgraded") == "" {
 			return nil // the generic 402 was written; the contract holds
 		}
 		body = newBody
+		model = routedModel
 	}
 	if FallbackAttemptRecorderFrom(ctx) == nil {
 		// The configured attempt caps (exact > provider > global) minus what
