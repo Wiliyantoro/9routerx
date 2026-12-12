@@ -39,7 +39,7 @@ func cheapestModelFor(provider string, models []string, estimatedTokens int) (mo
 			continue
 		}
 		// Context guard reuse: the candidate's window must hold the prompt.
-		if window, fits := providerContextFits(m, estimatedTokens); !fits && window > 0 {
+		if window, fits := providerContextFits(provider, m, estimatedTokens); !fits && window > 0 {
 			continue
 		}
 		c := candidate{id: m}

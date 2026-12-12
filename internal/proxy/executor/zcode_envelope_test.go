@@ -121,6 +121,9 @@ func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
 // desktop build. A regression to the three-segment marketing version here
 // reads to the user as an empty completion, not an error.
 func TestZcodeAppVersionIsAFourSegmentDesktopBuild(t *testing.T) {
+	// zcodeAppVer() honors the ZCODE_IDENTITY_APP_VERSION override; pin the
+	// default so an inherited env value cannot break this assertion.
+	t.Setenv("ZCODE_IDENTITY_APP_VERSION", "")
 	ver := zcodeAppVer()
 	segments := strings.Count(ver, ".") + 1
 	if segments != 4 {

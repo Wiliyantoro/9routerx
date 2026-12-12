@@ -1369,6 +1369,39 @@ var providerTokenLimits = map[string]map[string][2]int{
 	},
 }
 
+// ProviderContextWindow returns the context window the given provider's
+// deployment of a model declares, resolving provider-qualified limits and
+// custom model rows before the provider-blind substring table. A guard that
+// can only see the basename would apply one gateway's figures to every lane
+// serving the same weights — exactly the glm-5.4 case where the plan lane
+// serves far more than the generic guess. Zero means nothing is known.
+func ProviderContextWindow(provider, model string) int {
+	if custom, ok := GetCustomModelCaps(provider, model); ok && custom.ContextWindow > 0 {
+		return custom.ContextWindow
+	}
+	if c, _ := lookupProviderTokenLimits(provider, model); c > 0 {
+		return c
+	}
+	if pCaps, ok := providerCapabilities[provider]; ok {
+		base := model
+		if _, after, found := strings.CutLast(model, "/"); found {
+			base = after
+		}
+		if c, found := pCaps[model]; found && c.ContextWindow > 0 {
+			return c.ContextWindow
+		} else if c, found := pCaps[base]; found && c.ContextWindow > 0 {
+			return c.ContextWindow
+		}
+	}
+	if c, _ := GetModelTokenLimits(provider + "/" + model); c > 0 {
+		return c
+	}
+	if c, _ := GetModelTokenLimits(model); c > 0 {
+		return c
+	}
+	return 0
+}
+
 // lookupProviderTokenLimits returns the limits a provider declares for a model,
 // or (0, 0) when it declares none.
 func lookupProviderTokenLimits(provider, model string) (contextWindow, maxOutput int) {

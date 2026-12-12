@@ -548,7 +548,10 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 		return body, status, true
 	}
 	if zcodeIsEmptySuccessEnvelope(body) {
-		const message = "zcode upstream answered 200 with an empty success envelope (code=0): no messages or content followed the envelope — the plan gateway served no completion"
+		message := "zcode upstream answered 200 with an empty success envelope (code=0): no messages or content followed the envelope — the plan gateway served no completion"
+		if logid := zcodeEnvelopeLogid(body); logid != "" {
+			message += " (upstream logid " + logid + ")"
+		}
 		var ue *proxy.UpstreamError
 		if errors.As(proxy.UpstreamFailure(http.StatusBadGateway, message), &ue) {
 			return ue.Body, ue.StatusCode, true
@@ -596,6 +599,22 @@ func zcodeErrorStatus(body []byte) (int, bool) {
 // would already have to be both envelope-shaped and answer-less — and any body
 // this probe cannot parse (an SSE fold, a non-object) reads as absent, leaving
 // the judgement to the shared empty-response checks.
+// zcodeEnvelopeLogid extracts the support identifier the plan gateway stamps
+// on its business envelopes, or "" when the body is not an object or carries
+// no logid. The classifier keeps it in the error message so a support ticket
+// can point at the exact upstream exchange.
+func zcodeEnvelopeLogid(body []byte) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return ""
+	}
+	var logid string
+	if json.Unmarshal(fields["logid"], &logid) != nil {
+		return ""
+	}
+	return logid
+}
+
 func zcodeIsEmptySuccessEnvelope(body []byte) bool {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(body, &fields) != nil {
