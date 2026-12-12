@@ -254,7 +254,7 @@ func (h *ChatHandler) handleAccountFallback(
 	// chain moves to the next provider instead of erroring mid-turn. "off"
 	// keeps the old path untouched.
 	if mode := currentContextGuardMode(); mode != "off" {
-		if newBody, action, reason := contextGuardDecision(mode, model, len(allConns), body); action == "skip" {
+		if newBody, action, reason := contextGuardDecision(mode, provider, model, len(allConns), body); action == "skip" {
 			log.Warn("fallback", "context guard skipped provider", "provider", provider, "model", model, "reason", reason)
 			observ.IncFallback(provider, model, observ.FallbackReasonContextGuard)
 			return fmt.Errorf("context guard: %s", reason)
