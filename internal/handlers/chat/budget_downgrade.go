@@ -66,16 +66,19 @@ func cheapestModelFor(provider string, models []string, estimatedTokens int) (mo
 
 // applyBudgetDowngrade handles a marked refusal. The reroute rewrites the
 // model in the body and flags the response header; the same generic 402 the
-// middleware writes is the answer when no candidate fits.
+// middleware writes is the answer when no candidate fits. The second return
+// carries the model the caller must keep routing with — the downgraded pick
+// when a reroute happened, the original otherwise — so the context guard and
+// observability judge the model that actually runs, not the one that arrived.
 //
 // The entry-point access gate judged the model the client named, and this
 // rewrite happens after it, so the cheapest model is checked against the same
 // per-key policy before it replaces the requested one. A denied candidate is
 // refused with the generic 402 rather than dispatched.
-func (h *ChatHandler) applyBudgetDowngrade(ctx context.Context, w http.ResponseWriter, body []byte, provider, model string) ([]byte, bool) {
+func (h *ChatHandler) applyBudgetDowngrade(ctx context.Context, w http.ResponseWriter, body []byte, provider, model string) ([]byte, string, bool) {
 	d, marked := budget.BudgetDowngradeFrom(ctx)
 	if !marked || !d.Refuse {
-		return body, false
+		return body, model, false
 	}
 	est := estimatePromptTokens(body)
 
@@ -88,19 +91,19 @@ func (h *ChatHandler) applyBudgetDowngrade(ctx context.Context, w http.ResponseW
 		// Nothing cheaper fits: the generic refusal stands, worded exactly
 		// like the middleware's reject path so the client contract holds.
 		rejectBudgetGeneric(w, d)
-		return body, true
+		return body, model, true
 	}
 	if err := h.checkModelAccess(requestKeyFromContext(ctx), provider+"/"+cheapest); err != nil {
 		rejectBudgetGeneric(w, d)
-		return body, true
+		return body, model, true
 	}
 	w.Header().Set("X-Budget-Downgraded", model+"->"+cheapest)
 	newBody, err := rewriteBodyModel(body, cheapest)
 	if err != nil {
 		rejectBudgetGeneric(w, d)
-		return body, true
+		return body, model, true
 	}
-	return newBody, true
+	return newBody, cheapest, true
 }
 
 // rewriteBodyModel swaps the model field of an OpenAI-shaped body.
