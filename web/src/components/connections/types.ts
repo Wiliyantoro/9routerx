@@ -114,19 +114,26 @@ export function getProviderGlyph(
   return { name, color: entry?.color ?? '#6B7280', initials }
 }
 
+// Group once per dashboard refresh. Preserve the API order within each
+// provider because the first error is the one shown on its card.
+export function groupProviderConnections(connections: ProviderConnection[]) {
+  const groups = new Map<string, ProviderConnection[]>()
+  for (const connection of connections) {
+    const id = connection.provider
+    const group = groups.get(id)
+    if (group) group.push(connection)
+    else groups.set(id, [connection])
+  }
+  return groups
+}
+
 export function getProviderStats(
-  connections: ProviderConnection[],
+  groups: ReadonlyMap<string, ProviderConnection[]>,
   providerId: string,
   authTypes?: string[]
 ): ProviderStats {
-  const list = connections.filter((c) => {
-    if (c.provider !== providerId) return false
-    if (authTypes && authTypes.length > 0) {
-      return authTypes.includes(c.authType)
-    }
-    return true
-  })
-
+  const rows = groups.get(providerId) ?? []
+  const list = authTypes?.length ? rows.filter((c) => authTypes.includes(c.authType)) : rows
   const total = list.length
   const isConnError = (c: ProviderConnection) =>
     c.testStatus === 'error' || c.testStatus === 'failed' || (c.testStatus !== 'active' && c.testStatus !== 'passed' && !!c.lastError)
@@ -216,6 +223,25 @@ export async function fetchProviderModelsData(
   } catch {
     return { customModels: [], disabledModelIds: [] }
   }
+}
+
+// Compare the full local list, including disabled models. An omission from a
+// scoped account's catalog is informational and never a reason to remove a row.
+export function compareLiveModels(
+  live: Awaited<ReturnType<typeof api.getConnectionModels>>['models'],
+  local: Array<{ id: string }>,
+) {
+  const missing = new Set(local.map(m => m.id))
+  const seen = new Set<string>()
+  const added: Array<{ id: string; name?: string }> = []
+  for (const model of live) {
+    const id = typeof model === 'string' ? model : model?.id || model?.model || model?.name
+    if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue
+    seen.add(id)
+    if (!missing.delete(id)) added.push({ id, name: typeof model === 'string' ? undefined : model.name })
+  }
+  added.sort((a, b) => a.id.localeCompare(b.id))
+  return { added, missing: [...missing].sort((a, b) => a.localeCompare(b)) }
 }
 
 export interface SuggestedModel {

@@ -97,6 +97,14 @@ func (h *ChatHandler) forwardRequest(
 	// goes through, so no lane can quietly bypass them.
 	release, allowed := h.resilienceAdmit(ctx, provider, cfg, apiKey)
 	if !allowed {
+		// Probes skip the breaker. A full queue says nothing about the
+		// provider, even if its production breaker happens to be open.
+		if handlerutil.IsProbeContext(ctx) {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return context.Canceled
+			}
+			return resilience.ErrSemaphoreCapacity
+		}
 		state := h.Resilience.BreakerStatus(providers.ResolveAlias(provider))
 		reason, detail, retryAfter := "semaphore", "account concurrency limit", int64(0)
 		if state.State == resilience.StateOpen || state.State == resilience.StateHalfOpen {
@@ -116,18 +124,41 @@ func (h *ChatHandler) forwardRequest(
 			Body:       []byte(fmt.Sprintf(`{"error":{"message":%q,"type":"server_error","reason":%q,"retry_after":%d}}`, message, reason, retryAfter)),
 		}
 	}
+	// With an alias or combo the client name in ctx differs from the model
+	// the upstream can name in its error. Reuse the decoded outbound body.
+	model, _ := bodyMap["model"].(string)
+	if model == "" {
+		model = translator.RequestedModelFromContext(ctx)
+	}
 	resp, err := internalproxy.ForwardOpenAI(ctx, httpClient, cfg, apiKey, body, isStream)
 	if err != nil {
-		// A transport failure never produced a status, which counts for the
-		// breaker exactly as a 503 does: the provider did not answer.
 		release()
+		// The generic lane wraps every non-200 answer as an upstreamError, so
+		// the status is in the error, not only in resp: reporting it as a
+		// transport failure (status 0) would charge the breaker for a 400, 401
+		// or 429 - and for one model's 5xx, opening it for every other model.
+		var ue *upstreamError
+		if errors.As(err, &ue) {
+			if !isModelScopedError(ue.StatusCode, extractErrorText(ue.Body), model, ue.Body) {
+				h.resilienceReport(ctx, provider, cfg, ue.StatusCode, apiKey)
+			}
+			return fmt.Errorf("forward to upstream: %w", err)
+		}
+		// A real transport failure never produced a status, which counts for
+		// the breaker exactly as a 503 does: the provider did not answer.
 		h.resilienceReport(ctx, provider, cfg, 0, apiKey)
 		return fmt.Errorf("forward to upstream: %w", err)
 	}
 	// The status is the provider's verdict, so report it before the error is
 	// translated — only provider-level failures may charge the breaker, and a
 	// 401 or 429 says something about the account rather than the provider.
-	h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+	// A non-2xx answer is reported after its body is read, because a 5xx that
+	// names the requested model belongs to that model, not to the provider
+	// (see isModelScopedError): charging the provider-wide breaker for it would
+	// answer every other model with 503. The 2xx success is reported here.
+	if resp.StatusCode == http.StatusOK {
+		h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+	}
 	release()
 
 	var bodyCloser io.Closer = resp.Body
@@ -141,6 +172,12 @@ func (h *ChatHandler) forwardRequest(
 		respBody, err := io.ReadAll(io.LimitReader(resp.Body, constants.UpstreamErrLimit))
 		if err != nil {
 			return fmt.Errorf("read upstream error body: %w", err)
+		}
+		// One model's failure must not stop the provider's other models: a
+		// 5xx that names the requested model is charged to the per-model
+		// layer (the fallback locks it) and not to the provider breaker.
+		if !isModelScopedError(resp.StatusCode, extractErrorText(respBody), model, respBody) {
+			h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
 		}
 		return &upstreamError{StatusCode: resp.StatusCode, Body: respBody, Header: resp.Header}
 	}

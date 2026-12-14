@@ -2,8 +2,14 @@
 package middleware
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"9routerx/proxy/internal/models"
 )
 
 // TestReserveQuotaToken_NConcurrentNeverOverAdmits pins the F-R1 fix: N
@@ -21,7 +27,7 @@ func TestReserveQuotaToken_NConcurrentNeverOverAdmits(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if reserveQuotaToken("key-concurrent", quota, used) {
+			if reserveQuotaToken("key-concurrent", quota, used, 1) {
 				mu.Lock()
 				admitted++
 				mu.Unlock()
@@ -40,7 +46,7 @@ func TestReserveQuotaToken_NConcurrentNeverOverAdmits(t *testing.T) {
 // TestReserveQuotaToken_ZeroQuotaAdmitsNothing pins that a zero quota admits
 // nothing at all.
 func TestReserveQuotaToken_ZeroQuotaAdmitsNothing(t *testing.T) {
-	if reserveQuotaToken("key-zero", 0, 0) {
+	if reserveQuotaToken("key-zero", 0, 0, 1) {
 		t.Fatal("zero quota admitted a request, want refusal")
 	}
 }
@@ -53,10 +59,104 @@ func TestReserveQuotaToken_ResetPerKey(t *testing.T) {
 	activeReservations.byKey = map[string]quotaReservation{}
 	activeReservations.mu.Unlock()
 
-	if !reserveQuotaToken("key-a", 5, 0) {
+	if !reserveQuotaToken("key-a", 5, 0, 1) {
 		t.Fatal("key-a first admission refused")
 	}
-	if !reserveQuotaToken("key-b", 5, 0) {
+	if !reserveQuotaToken("key-b", 5, 0, 1) {
 		t.Fatal("key-b first admission refused by key-a's reservation")
+	}
+}
+
+// resetQuotaReservations drops the process-wide reservation state so one test
+// cannot inherit another's holds.
+func resetQuotaReservations() {
+	activeReservations.mu.Lock()
+	activeReservations.byKey = map[string]quotaReservation{}
+	activeReservations.mu.Unlock()
+}
+
+// quotaOutstanding reports the tokens still reserved for keyID against a spend
+// of usedNow.
+func quotaOutstanding(keyID string, usedNow int) int {
+	activeReservations.mu.Lock()
+	defer activeReservations.mu.Unlock()
+	return activeReservations.outstandingLocked(keyID, usedNow)
+}
+
+// TestQuotaReservesPromptSize pins the reservation to the request's token cost:
+// a key near its lifetime quota must not admit arbitrarily many concurrent
+// large prompts because the reservation only ever holds one token.
+//
+// The first request is admitted even though its estimate exceeds the quota: the
+// quota is a spend ceiling, and the integration suite pins that a key under its
+// quota is served (the spend then overshoots by one request). What the
+// reservation adds is that the in-flight estimate is visible, so the next
+// concurrent admission is refused.
+func TestQuotaReservesPromptSize(t *testing.T) {
+	resetQuotaReservations()
+
+	if !reserveQuotaToken("k-prompt-size", 100, 0, 1000) {
+		t.Fatal("the first request was refused although the key had spent nothing")
+	}
+	if reserveQuotaToken("k-prompt-size", 100, 0, 1000) {
+		t.Fatal("a second concurrent ~1000-token request was admitted against a 100-token quota")
+	}
+	if got := quotaOutstanding("k-prompt-size", 0); got != 1000 {
+		t.Fatalf("outstanding = %d, want the request's 1000-token estimate", got)
+	}
+}
+
+// TestQuotaReservationReleasedWhenLaterGateRefuses pins that a reservation
+// taken by the quota check is given back when a later gate (here TPM) refuses
+// the request: a never-released hold shrinks the key's usable quota until an
+// operator resets it.
+func TestQuotaReservationReleasedWhenLaterGateRefuses(t *testing.T) {
+	InvalidateTokenUsageCache()
+	resetQuotaReservations()
+
+	rl := NewRateLimiter(time.Minute)
+	handler := RequireRateLimit(rl, nil, stubUsage{tokens: 0})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	body := `{"messages":[{"role":"user","content":"` + strings.Repeat("x", 400) + `"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	key := &models.APIKey{ID: "k-release-refuse", TokenQuota: new(1000000), RateLimitTPM: new(1)}
+	req = req.WithContext(withAPIKey(req, key))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429 from the TPM gate", rec.Code)
+	}
+	if left := quotaOutstanding(key.ID, 0); left != 0 {
+		t.Fatalf("%d tokens still reserved after the TPM gate refused the request", left)
+	}
+}
+
+// TestQuotaReservationReleasedWhenNoUsageRecorded pins the non-metered path:
+// a route that serves without writing a usage row (a read-only /v1 call) must
+// not leave its reservation behind.
+func TestQuotaReservationReleasedWhenNoUsageRecorded(t *testing.T) {
+	InvalidateTokenUsageCache()
+	resetQuotaReservations()
+
+	rl := NewRateLimiter(time.Minute)
+	handler := RequireRateLimit(rl, nil, stubUsage{tokens: 0})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	body := `{"messages":[{"role":"user","content":"` + strings.Repeat("x", 400) + `"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	key := &models.APIKey{ID: "k-release-nometer", TokenQuota: new(1000000)}
+	req = req.WithContext(withAPIKey(req, key))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if left := quotaOutstanding(key.ID, 0); left != 0 {
+		t.Fatalf("%d tokens still reserved after a request that recorded no usage", left)
 	}
 }

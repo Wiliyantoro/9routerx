@@ -2925,11 +2925,11 @@ var ProviderRegistry = map[string]ProviderMeta{
 		// "none": no user key. The endpoint answers anonymously; the roster
 		// rotates, so the pinned ids are a snapshot and a 404 means refresh from
 		// the live catalog. gpt-6-sol is subscription-locked upstream.
-		ID:           "gptme",
-		Name:         "GPT.me (Luna / Terra, keyless)",
-		Alias:        "gptme",
-		Category:     CategoryFree,
-		AuthType:     "none",
+		ID:       "gptme",
+		Name:     "GPT.me (Luna / Terra, keyless)",
+		Alias:    "gptme",
+		Category: CategoryFree,
+		AuthType: "none",
 		// NoAuth is the flag every auth gate actually reads (catalog, validate
 		// endpoint, connection selection); AuthType alone is display text.
 		NoAuth:       true,
@@ -4989,9 +4989,10 @@ var ProviderRegistry = map[string]ProviderMeta{
 		AuthType:     "cookie",
 		Color:        "#7B61FF",
 		Icon:         "graphic_eq",
-		AuthHint:     "Paste the hatch_sess and hatch_native_auth_device cookie values (or the full DevTools cookie line) from muse.ai. Unofficial grey-zone lane — may break anytime, violates the site ToS, use at your own risk.",
-		ServiceKinds: []string{"llm"},
+		AuthHint:     "Paste the hatch_sess cookie value (or the full DevTools cookie line with hatch_gw, hatch_vml and hatch_native_auth_device) from muse.ai; only hatch_sess is required. Unofficial grey-zone lane — may break anytime, violates the site ToS, use at your own risk.",
+		ServiceKinds: []string{"llm", "image", "video"},
 		Website:      "https://muse.ai",
+		Notice:       &Notice{Text: "Unofficial muse.ai web automation (grey zone, ToS-violating, opt-in only). Serves chat plus image and video generation through the browser executor: muse-image takes n and size, muse-video takes size, seconds and an optional input image."},
 	},
 	// Unofficial, opt-in only (CLAUDE_WEB_ENABLED=true or the dashboard
 	// toggle): violates Anthropic ToS, may break anytime. Deliberately kept
@@ -5238,17 +5239,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://github.com/ggml-org/llama.cpp",
 	},
 	"supertoken": {
-		ID:           "supertoken",
-		Name:         "SuperToken",
-		Alias:        "supertoken",
-		Category:     CategorySponsorship,
-		AuthType:     "apikey",
-		Color:        "#CA8A04",
-		Icon:         "workspace_premium",
-		ServiceKinds: []string{"llm"},
-		Website:      "https://std.ai.id",
-		AuthHint:     "Paste the API key from your std.ai.id dashboard.",
-		Notice:       &Notice{Text: "OpenAI-compatible gateway from SuperToken. Get a key at std.ai.id.", APIKeyURL: "https://std.ai.id"},
+		ID:                "supertoken",
+		Name:              "SuperToken",
+		Alias:             "supertoken",
+		Category:          CategorySponsorship,
+		AuthType:          "apikey",
+		Color:             "#CA8A04",
+		Icon:              "workspace_premium",
+		ServiceKinds:      []string{"llm"},
+		PassthroughModels: true,
+		Website:           "https://std.ai.id",
+		AuthHint:          "Paste the API key from your std.ai.id dashboard.",
+		Notice:            &Notice{Text: "OpenAI-compatible gateway from SuperToken. Get a key at std.ai.id.", APIKeyURL: "https://std.ai.id"},
 	},
 	"sponsor-slot-2": {
 		ID:       "sponsor-slot-2",

@@ -13,7 +13,7 @@
     type ProviderNode,
     type Settings
   } from './api/client'
-  import { parseProviderShareHash, type ProviderShareLink } from './lib/providerShare'
+  import { pendingShareLinks, type ProviderShareLink } from './lib/providerShare'
   import LoginView from './components/LoginView.svelte'
   import SkillsView from './components/SkillsView.svelte'
   import FreeTierView from './components/FreeTierView.svelte'
@@ -224,9 +224,9 @@
     // pending link must not outlive the tab it was opened in.
     const stashed = sessionStorage.getItem('9routerx_pending_add')
     if (stashed) sessionStorage.removeItem('9routerx_pending_add')
-    const parsed = parseProviderShareHash(stashed || window.location.hash)
-    if (Array.isArray(parsed)) pendingAddLinks = parsed
-    else if (parsed) pendingAddLinks = [parsed]
+    // A malformed link is ignored instead of thrown: an exception here would
+    // abort the mount before checkAuth, leaving the spinner up forever.
+    pendingAddLinks = pendingShareLinks(stashed || window.location.hash)
     // ?import=1 opens the paste surface directly. It is stashed for the same
     // reason the fragment is: navigate('login', true) drops the query string, so
     // an operator who arrives unauthenticated would otherwise land on the
@@ -333,7 +333,9 @@
     connections.filter((c) => c.isActive === 1 && !!c.lastError).length
   )
   let selectedMediaCatalogItem = $derived.by(() => {
-    if (!selectedMedia) return null
+    // On a direct reload the header reads this before the catalog is populated.
+    // The catalog is a plain array, so track the end of the initial load.
+    if (isLoading || !selectedMedia) return null
     return PROVIDER_CATALOG.find((p) => p.id === selectedMedia!.providerId) || null
   })
   let selectedProviderMeta = $derived.by(() => {

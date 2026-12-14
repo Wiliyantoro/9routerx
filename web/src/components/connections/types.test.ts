@@ -1,7 +1,11 @@
 // 9RouterX — source port and modifications by https://github.com/yanstd888/ — https://t.me/aiclub_id
 import { describe, expect, test } from 'bun:test'
-import { getIconPath, getProviderStats, providerAuthTypes } from './types'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { compareLiveModels, getIconPath, getProviderStats, groupProviderConnections, providerAuthTypes } from './types'
 import type { ProviderConnection } from '../../api/client'
+import { __setProviderCatalogForTest } from '../../lib/providers'
+import { parseProviderRegistry } from '../../lib/providers.registry-test'
 
 function conn(overrides: Partial<ProviderConnection> = {}): ProviderConnection {
   return {
@@ -17,6 +21,25 @@ function conn(overrides: Partial<ProviderConnection> = {}): ProviderConnection {
   } as ProviderConnection
 }
 
+describe('compareLiveModels', () => {
+  test('compares exact IDs in both directions, keeping one Add action per new model', () => {
+    const saved = [{ id: 'Keep' }, { id: 'local-only' }]
+    const live = [{ id: 'Keep' }, { id: 'org/New', name: 'New' }, { id: 'org/New' }, 'alpha', { model: 'beta' }]
+    const { added, missing } = compareLiveModels(live, saved)
+    expect(added.map(m => m.id)).toEqual(['alpha', 'beta', 'org/New'])
+    expect(added[2].name).toBe('New')
+    expect(missing).toEqual(['local-only'])
+    expect(compareLiveModels(live, [...saved, ...added])).toEqual({ added: [], missing: ['local-only'] })
+    expect(saved.map(m => m.id)).toEqual(['Keep', 'local-only'])
+  })
+
+  test('distinguishes an empty response from a matching catalog', () => {
+    const saved = [{ id: 'local-only' }]
+    expect(compareLiveModels([], saved)).toEqual({ added: [], missing: ['local-only'] })
+    expect(compareLiveModels(saved, saved)).toEqual({ added: [], missing: [] })
+  })
+})
+
 describe('providerAuthTypes', () => {
   test('counts a cookie connection rendered in the API key section', () => {
     // deepseek-web stores authType 'cookie' (its add modal derives it from the
@@ -27,7 +50,7 @@ describe('providerAuthTypes', () => {
     expect(types).toContain('cookie')
 
     const stats = getProviderStats(
-      [conn({ provider: 'deepseek-web', authType: 'cookie', isActive: 1, testStatus: 'active' })],
+      groupProviderConnections([conn({ provider: 'deepseek-web', authType: 'cookie', isActive: 1, testStatus: 'active' })]),
       'deepseek-web',
       types
     )
@@ -47,12 +70,45 @@ describe('providerAuthTypes', () => {
 
 
 describe('getProviderStats', () => {
+  test('scores 1,200 provider cards with one pass over connection ids', () => {
+    let reads = 0
+    const rows = Array.from({ length: 1200 }, (_, i) => ({
+      ...conn({ id: String(i) }),
+      get provider() {
+        reads++
+        return 'node-' + i
+      },
+    }))
+    const groups = groupProviderConnections(rows)
+    for (let i = 0; i < rows.length; i++) {
+      const stats = getProviderStats(groups, 'node-' + i)
+      expect(stats.connected).toBe(1)
+      expect(stats.connections[0].id).toBe(String(i))
+    }
+    expect(reads).toBeLessThanOrEqual(rows.length)
+  })
+
+  test('keeps provider ids separate and filters auth types in response order', () => {
+    const rows = [
+      conn({ provider: 'ag', id: 'alias' }),
+      conn({ id: 'key', authType: 'apikey' }),
+      conn({ id: 'first', testStatus: 'failed', lastError: 'timeout' }),
+      conn({ id: 'second', testStatus: 'error', lastError: 'retry' }),
+    ]
+    const groups = groupProviderConnections(rows)
+    const stats = getProviderStats(groups, 'antigravity', ['oauth'])
+    expect(stats.connections.map((c) => c.id)).toEqual(['first', 'second'])
+    expect(stats.latestError).toBe('timeout')
+    expect(getProviderStats(groups, 'antigravity').total).toBe(3)
+    expect(getProviderStats(groups, 'missing').allDisabled).toBe(false)
+  })
+
   test('counts active connection as connected even when soft lastError is present', () => {
     const list = [
       conn({ id: 'c1', testStatus: 'active', lastError: 'Model mimo-v2.5-free is not supported' }),
       conn({ id: 'c2', testStatus: 'active', lastError: null }),
     ]
-    const stats = getProviderStats(list, 'antigravity')
+    const stats = getProviderStats(groupProviderConnections(list), 'antigravity')
     expect(stats.connected).toBe(2)
     expect(stats.errorCount).toBe(0)
   })
@@ -63,7 +119,7 @@ describe('getProviderStats', () => {
       conn({ id: 'c2', testStatus: 'failed', lastError: 'Network timeout' }),
       conn({ id: 'c3', testStatus: 'active', lastError: null }),
     ]
-    const stats = getProviderStats(list, 'antigravity')
+    const stats = getProviderStats(groupProviderConnections(list), 'antigravity')
     expect(stats.connected).toBe(1)
     expect(stats.errorCount).toBe(2)
   })
@@ -73,7 +129,7 @@ describe('getProviderStats', () => {
       conn({ id: 'c1', isActive: 0, testStatus: 'active' }),
       conn({ id: 'c2', isActive: 0, testStatus: 'active' }),
     ]
-    const stats = getProviderStats(list, 'antigravity')
+    const stats = getProviderStats(groupProviderConnections(list), 'antigravity')
     expect(stats.allDisabled).toBe(true)
     expect(stats.connected).toBe(0)
     expect(stats.errorCount).toBe(0)
@@ -82,6 +138,8 @@ describe('getProviderStats', () => {
 
 describe('getIconPath', () => {
   test('resolves a catalog alias to the id its artwork is filed under', () => {
+    const registry = resolve(import.meta.dirname, '../../../../internal/providers/provider_registry.go')
+    __setProviderCatalogForTest(parseProviderRegistry(readFileSync(registry, 'utf8')))
     expect(getIconPath('ag')).toBe('/providers/antigravity.png')
     expect(getIconPath('antigravity')).toBe('/providers/antigravity.png')
   })

@@ -55,16 +55,28 @@ func (q *quotaReservations) outstandingLocked(keyID string, usedNow int) int {
 	return out
 }
 
-// reserveQuotaToken atomically claims one token against a key's lifetime quota.
-// It returns false when the key has no budget left, in which case the caller
-// writes the 403.
+// reserveQuotaToken atomically claims amount tokens against a key's lifetime
+// quota. It returns false when the key has no quota left to admit a request, in
+// which case the caller writes the 403.
+//
+// amount is the request's own token cost (the prompt estimate), not a constant:
+// holding one token per request would let N concurrent large prompts all pass
+// `used < quota` and overrun the quota N times. The admission itself stays the
+// documented one - a key that has not spent its quota is admitted even if this
+// single request may overshoot it (the integration suite pins that: "a budget
+// of one token: any real completion blows straight through it") - while the
+// reservation makes the in-flight requests visible to the next admission.
 //
 // Reconciliation is implicit: the admission's baseline is the spend it saw, so a
 // later call that observes a higher spend automatically drains the consumed
-// portion. No release hook, no cross-package call, no leak.
-func reserveQuotaToken(keyID string, quota, used int) bool {
+// portion. A request that is refused after this point, or that records no
+// usage, gives its share back through releaseQuotaTokens.
+func reserveQuotaToken(keyID string, quota, used, amount int) bool {
 	if quota <= 0 {
 		return false
+	}
+	if amount < 1 {
+		amount = 1
 	}
 	activeReservations.mu.Lock()
 	defer activeReservations.mu.Unlock()
@@ -82,8 +94,74 @@ func reserveQuotaToken(keyID string, quota, used int) bool {
 			prevCount = 0
 		}
 	}
-	activeReservations.byKey[keyID] = quotaReservation{count: prevCount + 1, baseline: used}
+	activeReservations.byKey[keyID] = quotaReservation{count: prevCount + amount, baseline: used}
 	return true
+}
+
+// releaseQuotaTokens gives back amount reserved tokens for keyID. It is called
+// for a request that was refused after the quota check, or that ended without
+// recording any usage (a read-only route), so the reservation does not linger
+// and shrink the key's usable quota until an operator resets it.
+func releaseQuotaTokens(keyID string, amount int) {
+	if keyID == "" || amount <= 0 {
+		return
+	}
+	activeReservations.mu.Lock()
+	defer activeReservations.mu.Unlock()
+	r, ok := activeReservations.byKey[keyID]
+	if !ok {
+		return
+	}
+	r.count -= amount
+	if r.count <= 0 {
+		delete(activeReservations.byKey, keyID)
+		return
+	}
+	activeReservations.byKey[keyID] = r
+}
+
+// quotaHold is one admitted request's share of a key's quota reservation. It is
+// settled once the turn's real usage is known, or released when the request
+// ends without producing any, so every admitted request ends exactly one way.
+type quotaHold struct {
+	mu       sync.Mutex
+	keyID    string
+	reserved int
+	done     bool
+}
+
+// settle reconciles the hold with the turn's recorded usage. Recorded spend
+// consumes the reservation through the baseline reconciliation, so only the
+// part the turn did not spend is handed back here.
+func (h *quotaHold) settle(actual int) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return
+	}
+	h.done = true
+	if actual < h.reserved {
+		releaseQuotaTokens(h.keyID, h.reserved-actual)
+	}
+}
+
+// releaseIfUnsettled hands the whole hold back when no usage was recorded for
+// the request: a refusal after the quota check, a route that writes no usage
+// row, or an upstream failure.
+func (h *quotaHold) releaseIfUnsettled() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return
+	}
+	h.done = true
+	releaseQuotaTokens(h.keyID, h.reserved)
 }
 
 // ClearQuotaReservation drops every held reservation for a key. Called on a
