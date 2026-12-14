@@ -562,7 +562,7 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 		return body, status, true
 	}
 	if zcodeIsEmptySuccessEnvelope(body) {
-		message := "zcode upstream answered 200 with an empty success envelope (code=0): no messages or content followed the envelope — the plan gateway served no completion"
+		message := "zcode upstream answered 200 with an " + zcodeEmptyEnvelopeMarker + " (code=0): no messages or content followed the envelope — the plan gateway served no completion"
 		if logid := zcodeEnvelopeLogid(body); logid != "" {
 			message += " (upstream logid " + logid + ")"
 		}
@@ -573,6 +573,28 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 		return nil, http.StatusBadGateway, true
 	}
 	return body, resp.StatusCode, false
+}
+
+// zcodeEmptyEnvelopeMarker is the stable phrase the empty-success
+// classification names the condition with. IsZcodeEmptyEnvelopeError keys the
+// chat failover loop's model-scoped cooldown on it, so the wording lives in
+// one place and a reworded message cannot silently drop the classification.
+const zcodeEmptyEnvelopeMarker = "empty success envelope"
+
+// IsZcodeEmptyEnvelopeError reports whether err is the plan gateway's silent
+// empty success — the retryable 502 zcodeEnvelopeError classifies. The chat
+// failover loop scopes the resulting cooldown to the attempted model instead
+// of parking the whole connection: an account cooldown here would take
+// unrelated models down with it, and a connection replaced in place while a
+// stream attempt is outstanding would inherit the old credential's lock
+// through the shared connection ID (the replacement path clears model locks;
+// a late account-scoped write would recreate one for every model).
+func IsZcodeEmptyEnvelopeError(err error) bool {
+	var ue *proxy.UpstreamError
+	if !errors.As(err, &ue) || ue.StatusCode != http.StatusBadGateway {
+		return false
+	}
+	return bytes.Contains(ue.Body, []byte(zcodeEmptyEnvelopeMarker))
 }
 
 // zcodeErrorStatus maps a non-zero business code onto the HTTP status the rest

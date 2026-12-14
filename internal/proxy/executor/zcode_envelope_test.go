@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"9routerx/proxy/internal/proxy"
 )
 
 func envelopeResponse(status int, body string) *http.Response {
@@ -144,6 +146,32 @@ func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
 	}
 	if string(buffered) != body {
 		t.Errorf("body not preserved: %q", buffered)
+	}
+}
+
+// IsZcodeEmptyEnvelopeError keys the chat failover loop's model-scoped
+// cooldown, so it must match exactly the failures zcodeEnvelopeError
+// classifies as the retryable 502 — and nothing else: the shared
+// empty-response probe's generic 502 and ordinary upstream faults stay
+// account-scoped.
+func TestIsZcodeEmptyEnvelopeError_scopesOnlyTheEmptyEnvelope(t *testing.T) {
+	envBody, envStatus, _ := zcodeEnvelopeError(envelopeResponse(http.StatusOK,
+		`{"code":0,"msg":"","logid":"20261211234524cb7fb09aeacc94e00f3e"}`))
+	envErr := &proxy.UpstreamError{StatusCode: envStatus, Body: envBody}
+	if !IsZcodeEmptyEnvelopeError(envErr) {
+		t.Error("the classified empty success envelope was not recognized")
+	}
+	// The generic "no completion" 502 the shared probe builds (no marker in
+	// the message) must stay account-scoped.
+	if IsZcodeEmptyEnvelopeError(proxy.UpstreamFailure(http.StatusBadGateway,
+		"upstream answered 200 without a completion: the first choice carries no content, tool call or reasoning")) {
+		t.Error("the generic empty-response 502 was scoped to the model")
+	}
+	if IsZcodeEmptyEnvelopeError(proxy.UpstreamFailure(http.StatusForbidden, "drained")) {
+		t.Error("a non-502 status was scoped to the model")
+	}
+	if IsZcodeEmptyEnvelopeError(nil) || IsZcodeEmptyEnvelopeError(io.EOF) {
+		t.Error("a nil error or a plain error was scoped to the model")
 	}
 }
 

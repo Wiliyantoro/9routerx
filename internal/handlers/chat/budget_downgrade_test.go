@@ -41,15 +41,26 @@ func TestApplyBudgetDowngradeReroutesToCheapest(t *testing.T) {
 	ctx := budget.WithBudgetDowngrade(context.Background(), budgetTestDecision())
 	body := []byte(`{"model":"deepseek-reasoner","messages":[{"role":"user","content":"hi"}]}`)
 
-	newBody, _, handled := h.applyBudgetDowngrade(ctx, rec, body, "deepseek", "deepseek-reasoner")
+	newBody, routedModel, handled := h.applyBudgetDowngrade(ctx, rec, body, "deepseek", "deepseek-reasoner")
 	if !handled {
 		t.Fatal("marked refusal not handled")
 	}
-	if got := rec.Header().Get("X-Budget-Downgraded"); !strings.HasPrefix(got, "deepseek-reasoner->") {
-		t.Errorf("X-Budget-Downgraded = %q, want deepseek-reasoner-><cheaper>", got)
+	header := rec.Header().Get("X-Budget-Downgraded")
+	if !strings.HasPrefix(header, "deepseek-reasoner->") {
+		t.Errorf("X-Budget-Downgraded = %q, want deepseek-reasoner-><cheaper>", header)
+	}
+	// The returned routing model must be the cheaper side of the header, and
+	// the rewritten body must carry it — a reroute that renames the header but
+	// not the routing model would send the client's spend to the refused model.
+	wantRouted := strings.TrimPrefix(header, "deepseek-reasoner->")
+	if routedModel != wantRouted {
+		t.Errorf("routed model = %q, want %q (the X-Budget-Downgraded target)", routedModel, wantRouted)
 	}
 	newStr := string(newBody)
-	if !strings.Contains(newStr, `"model":"`) || strings.Contains(newStr, `"model":"deepseek-reasoner"`) {
+	if routedModel == "" || !strings.Contains(newStr, `"model":"`+routedModel+`"`) {
+		t.Errorf("rerouted body does not carry the routing model %q: %s", routedModel, newStr)
+	}
+	if strings.Contains(newStr, `"model":"deepseek-reasoner"`) {
 		t.Errorf("rerouted body still names the expensive model: %s", newStr)
 	}
 }

@@ -439,7 +439,16 @@ func (h *ChatHandler) handleAccountFallback(
 			// selector can skip this account before spending a request
 			// (upstream applyErrorState). Only lock if error is account-scoped,
 			// not model-scoped (e.g. 401 auth issues), so unrelated models stay available.
-			if isModelScopedError(ue.StatusCode, errorText, model, ue.Body) {
+			//
+			// The zcode plan gateway's silent empty success is an account-level
+			// drain, but its verdict must stay model-scoped: an account cooldown
+			// here would take unrelated models down with it, and a connection
+			// replaced in place while a stream attempt is outstanding would
+			// inherit the old credential's lock through the shared connection ID
+			// (the replacement path clears model locks; a late account-scoped
+			// write would recreate one for every model).
+			zcodeEmptyEnvelope := provider == "zcode" && executor.IsZcodeEmptyEnvelopeError(ue)
+			if zcodeEmptyEnvelope || isModelScopedError(ue.StatusCode, errorText, model, ue.Body) {
 				if recErr := h.Repo.RecordConnectionScopedError(connObj.ID, model, "chat", ue.StatusCode, errorText, classification.NewBackoffLevel); recErr != nil {
 					log.Warn("fallback", "record connection error failed", "conn", connObj.ID, "error", recErr)
 				}
