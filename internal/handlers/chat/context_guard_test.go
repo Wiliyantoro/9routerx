@@ -4,6 +4,8 @@ package chat
 import (
 	"strings"
 	"testing"
+
+	"9routerx/proxy/internal/providers"
 )
 
 func resetContextGuard(t *testing.T) {
@@ -39,6 +41,33 @@ func TestContextGuardSkipOverWindow(t *testing.T) {
 		t.Error("a 300k-token prompt against a 128k window must be skipped")
 	}
 	_ = over
+}
+
+// TestProviderContextFitsHonorsCustomLimit pins the operator-saved custom
+// context window: the guard resolves it before the static model-name table,
+// so a custom 300k window admits a prompt the provider-blind 128k row for
+// gpt-4o would refuse. Without the custom row the same prompt is skipped.
+func TestProviderContextFitsHonorsCustomLimit(t *testing.T) {
+	providers.ClearCustomModelCaps()
+	t.Cleanup(providers.ClearCustomModelCaps)
+
+	const provider, model = "guardcustom", "gpt-4o"
+	// 250k tokens sits above 90% of the static 128k row, below 90% of 300k.
+	if window, fits := providerContextFits(provider, model, 250_000); fits || window != 128_000 {
+		t.Fatalf("baseline: window=%d fits=%v, want the static 128k row to refuse", window, fits)
+	}
+
+	providers.SetCustomModelCaps(provider, model, providers.Capabilities{ContextWindow: 300_000})
+	window, fits := providerContextFits(provider, model, 250_000)
+	if window != 300_000 {
+		t.Errorf("window = %d, want the custom 300k row to win over the static table", window)
+	}
+	if !fits {
+		t.Error("250k tokens must fit 90% of a custom 300k window")
+	}
+	if _, fits := providerContextFits(provider, model, 280_000); fits {
+		t.Error("280k tokens must not fit 90% of a 300k window")
+	}
 }
 
 // TestContextGuardOffIsPassthrough pins "off": even an absurd prompt passes
