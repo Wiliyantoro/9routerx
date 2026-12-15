@@ -396,8 +396,8 @@ func ForwardZcode(w http.ResponseWriter, req *Request) error {
 	// 1113 grant spent, 3012 identity gate) as a JSON envelope with HTTP 200.
 	// Handing that to the Claude translator turns a rotate-worthy fault into a
 	// generic "no completion" 502, so surface it as an upstream error first.
-	if envBody, code, ok := zcodeEnvelopeError(resp); ok {
-		return &proxy.UpstreamError{StatusCode: code, Body: envBody, Header: resp.Header}
+	if envBody, code, marker, ok := zcodeEnvelopeError(resp); ok {
+		return &proxy.UpstreamError{StatusCode: code, Body: envBody, Header: resp.Header, Marker: marker}
 	} else if envBody != nil {
 		resp.Body = zcodeReplayBody(resp.Body, envBody)
 	}
@@ -545,21 +545,22 @@ func (b *zcodeReplayedBody) Close() error { return b.original.Close() }
 // message so the account can be traced in z.ai support requests.
 //
 // Returns the buffered body (so a non-error response can be replayed), the
-// status to report, and whether an error was found.
-func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
+// status to report, the classification marker (empty unless the error was
+// synthesized by this classifier), and whether an error was found.
+func zcodeEnvelopeError(resp *http.Response) ([]byte, int, string, bool) {
 	if resp == nil {
-		return nil, 0, false
+		return nil, 0, "", false
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return body, resp.StatusCode, resp.StatusCode >= 400
+		return body, resp.StatusCode, "", resp.StatusCode >= 400
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, resp.StatusCode, false
+		return nil, resp.StatusCode, "", false
 	}
 	if status, ok := zcodeErrorStatus(body); ok {
-		return body, status, true
+		return body, status, "", true
 	}
 	if zcodeIsEmptySuccessEnvelope(body) {
 		message := "zcode upstream answered 200 with an " + zcodeEmptyEnvelopeMarker + " (code=0): no messages or content followed the envelope — the plan gateway served no completion"
@@ -568,17 +569,17 @@ func zcodeEnvelopeError(resp *http.Response) ([]byte, int, bool) {
 		}
 		var ue *proxy.UpstreamError
 		if errors.As(proxy.UpstreamFailure(http.StatusBadGateway, message), &ue) {
-			return ue.Body, ue.StatusCode, true
+			return ue.Body, ue.StatusCode, zcodeEmptyEnvelopeMarker, true
 		}
-		return nil, http.StatusBadGateway, true
+		return nil, http.StatusBadGateway, zcodeEmptyEnvelopeMarker, true
 	}
-	return body, resp.StatusCode, false
+	return body, resp.StatusCode, "", false
 }
 
-// zcodeEmptyEnvelopeMarker is the stable phrase the empty-success
-// classification names the condition with. IsZcodeEmptyEnvelopeError keys the
-// chat failover loop's model-scoped cooldown on it, so the wording lives in
-// one place and a reworded message cannot silently drop the classification.
+// zcodeEmptyEnvelopeMarker names the empty-success classification. It is both
+// the phrase the operator-facing message carries and the Marker stamped on the
+// synthesized UpstreamError, so IsZcodeEmptyEnvelopeError reads the metadata
+// instead of matching words a real upstream error body could also contain.
 const zcodeEmptyEnvelopeMarker = "empty success envelope"
 
 // IsZcodeEmptyEnvelopeError reports whether err is the plan gateway's silent
@@ -591,10 +592,7 @@ const zcodeEmptyEnvelopeMarker = "empty success envelope"
 // a late account-scoped write would recreate one for every model).
 func IsZcodeEmptyEnvelopeError(err error) bool {
 	var ue *proxy.UpstreamError
-	if !errors.As(err, &ue) || ue.StatusCode != http.StatusBadGateway {
-		return false
-	}
-	return bytes.Contains(ue.Body, []byte(zcodeEmptyEnvelopeMarker))
+	return errors.As(err, &ue) && ue.Marker == zcodeEmptyEnvelopeMarker
 }
 
 // zcodeErrorStatus maps a non-zero business code onto the HTTP status the rest

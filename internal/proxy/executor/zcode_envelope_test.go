@@ -30,7 +30,7 @@ func TestZcodeEnvelopeError_mapsDrainCodesToAccountScopedStatuses(t *testing.T) 
 		{"account concurrency 3008", `{"code":3008,"msg":"user concurrency limit exceeded"}`, http.StatusTooManyRequests},
 		{"identity gate 3012", `{"code":3012,"msg":"request has been blocked due to unusual activity."}`, http.StatusForbidden},
 	} {
-		_, status, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, tc.body))
+		_, status, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, tc.body))
 		if !isErr {
 			t.Errorf("%s: envelope not detected as an error", tc.name)
 			continue
@@ -45,7 +45,7 @@ func TestZcodeEnvelopeError_mapsDrainCodesToAccountScopedStatuses(t *testing.T) 
 // both pass through with their body intact.
 func TestZcodeEnvelopeError_passesThroughRealResponses(t *testing.T) {
 	body := `{"id":"msg_1","type":"message","content":[{"type":"text","text":"PONG"}]}`
-	buffered, status, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+	buffered, status, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
 	if isErr {
 		t.Fatalf("a real completion was reported as an error (status %d)", status)
 	}
@@ -53,7 +53,7 @@ func TestZcodeEnvelopeError_passesThroughRealResponses(t *testing.T) {
 		t.Errorf("body not preserved: %q", buffered)
 	}
 
-	buffered, _, isErr = zcodeEnvelopeError(envelopeResponse(http.StatusTooManyRequests,
+	buffered, _, _, isErr = zcodeEnvelopeError(envelopeResponse(http.StatusTooManyRequests,
 		`{"code":3009,"msg":"model concurrency limit exceeded"}`))
 	if !isErr {
 		t.Error("a 429 must stay an error for the caller")
@@ -105,7 +105,7 @@ func TestZcodeEnvelopeError_emptySuccessEnvelopeIsARetryableFault(t *testing.T) 
 		`{"code":0,"msg":"","logid":"20261211234524cb7fb09aeacc94e00f3e"}`,
 		`{"code":0,"logid":"x"}`,
 	} {
-		buffered, status, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+		buffered, status, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
 		if !isErr {
 			t.Errorf("body %s: empty success envelope not detected as an error", body)
 			continue
@@ -126,7 +126,7 @@ func TestZcodeEnvelopeError_envelopeWithCompletionPassesThrough(t *testing.T) {
 		`{"code":0,"messages":[{"role":"assistant","content":"hi"}]}`,
 		`{"code":0,"content":[{"type":"text","text":"PONG"}]}`,
 	} {
-		buffered, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+		buffered, _, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
 		if isErr {
 			t.Errorf("body %s: envelope carrying an answer was reported as an error", body)
 		}
@@ -140,7 +140,7 @@ func TestZcodeEnvelopeError_envelopeWithCompletionPassesThrough(t *testing.T) {
 // business envelope; the shared empty-response checks stay responsible for it.
 func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
 	body := `{"msg":"","logid":"x"}`
-	buffered, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
+	buffered, _, _, isErr := zcodeEnvelopeError(envelopeResponse(http.StatusOK, body))
 	if isErr {
 		t.Error("a code-less body was classified as an envelope error")
 	}
@@ -155,11 +155,18 @@ func TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope(t *testing.T) {
 // empty-response probe's generic 502 and ordinary upstream faults stay
 // account-scoped.
 func TestIsZcodeEmptyEnvelopeError_scopesOnlyTheEmptyEnvelope(t *testing.T) {
-	envBody, envStatus, _ := zcodeEnvelopeError(envelopeResponse(http.StatusOK,
+	envBody, envStatus, marker, _ := zcodeEnvelopeError(envelopeResponse(http.StatusOK,
 		`{"code":0,"msg":"","logid":"20261211234524cb7fb09aeacc94e00f3e"}`))
-	envErr := &proxy.UpstreamError{StatusCode: envStatus, Body: envBody}
+	envErr := &proxy.UpstreamError{StatusCode: envStatus, Body: envBody, Marker: marker}
 	if !IsZcodeEmptyEnvelopeError(envErr) {
 		t.Error("the classified empty success envelope was not recognized")
+	}
+	// An upstream 502 whose body merely contains the words is not the
+	// classified envelope: only the classifier's metadata marks it.
+	lookalike := &proxy.UpstreamError{StatusCode: http.StatusBadGateway,
+		Body: []byte(`{"error":{"message":"empty success envelope"}}`)}
+	if IsZcodeEmptyEnvelopeError(lookalike) {
+		t.Error("a raw upstream 502 carrying the words was scoped to the model")
 	}
 	// The generic "no completion" 502 the shared probe builds (no marker in
 	// the message) must stay account-scoped.

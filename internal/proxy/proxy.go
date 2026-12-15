@@ -34,6 +34,11 @@ type UpstreamError struct {
 	// valid and callers branch on the status, so a read failure must not erase
 	// it — See doRequestOnce.
 	ReadErr error
+	// Marker names a gateway-side classification when this error was
+	// synthesized by a classifier rather than received from upstream (empty
+	// otherwise). Callers must key on it instead of matching words in Body:
+	// an upstream error body can contain the same words.
+	Marker string
 }
 
 func (e *UpstreamError) Error() string {
