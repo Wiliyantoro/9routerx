@@ -848,6 +848,11 @@ type musatResolvedImage struct {
 
 var musatDataURLRe = regexp.MustCompile(`^data:(image/[^;]+);base64,(.+)$`)
 
+// musatImageClient fetches client-supplied image refs. The safe transport
+// refuses private, loopback and link-local targets, so a ref URL cannot turn
+// the gateway into a probe of its own network (metadata endpoints included).
+var musatImageClient = &http.Client{Transport: proxy.NewSafeTransport()}
+
 func musatResolveImageRef(ctx context.Context, ref string) (*musatResolvedImage, error) {
 	if m := musatDataURLRe.FindStringSubmatch(ref); m != nil {
 		return &musatResolvedImage{B64: m[2], Mime: m[1]}, nil
@@ -861,7 +866,7 @@ func musatResolveImageRef(ctx context.Context, ref string) (*musatResolvedImage,
 	}
 	req.Header.Set("User-Agent", musatUserAgent)
 	req.Header.Set("Accept", "image/*")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := musatImageClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

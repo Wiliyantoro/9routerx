@@ -19,7 +19,35 @@ import (
 	json "encoding/json/v2"
 
 	"github.com/chromedp/chromedp"
+
+	"9routerx/proxy/internal/proxy"
 )
+
+// TestMusatResolveImageRefRefusesPrivateTargets pins the SSRF guard on the
+// image fetcher: the ref URL is client-supplied, so a loopback target must be
+// refused unless the caller explicitly allows loopback (tests, local setups).
+func TestMusatResolveImageRefRefusesPrivateTargets(t *testing.T) {
+	// The executor TestMain opens private networking for unrelated tests;
+	// this one pins the guard's real default.
+	t.Setenv("ALLOW_PRIVATE_NETWORKING", "false")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("png"))
+	}))
+	defer srv.Close()
+
+	if _, err := musatResolveImageRef(context.Background(), srv.URL+"/i.png"); err == nil {
+		t.Fatal("loopback image ref must be refused by the SSRF guard")
+	}
+	img, err := musatResolveImageRef(proxy.WithAllowLoopback(context.Background()), srv.URL+"/i.png")
+	if err != nil {
+		t.Fatalf("loopback allowed: %v", err)
+	}
+	if img == nil || img.B64 == "" || img.Mime != "image/png" {
+		t.Fatalf("loopback allowed: got %+v", img)
+	}
+}
 
 // TestFlattenMessagesParity pins prompt.js: single user turn verbatim, richer
 // histories with role headers and the [Instruction] suffix, image refs
