@@ -14,8 +14,8 @@ authors:
 license: MIT
 repository-code: "https://github.com/yanstd888/9routerx"
 url: "https://yanstd888.github.io/9routerx/"
-version: 1.8.0
-date-released: "2026-12-07"
+version: 1.8.4
+date-released: "2026-12-14"
 keywords:
   - llm-gateway
   - llm-router

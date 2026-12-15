@@ -7,8 +7,11 @@ set -euo pipefail
 # Usage: ./scripts/bump-version.sh 1.8.9            (stable release)
 #        ./scripts/bump-version.sh 1.10.0-exp.1     (experimental release)
 #
-# Updates: VERSION, version.json, internal/updater/updater.go (fallback).
+# Updates: VERSION, version.json, internal/updater/updater.go (fallback),
+# CITATION.cff and web/package.json.
 # Dockerfile and Makefile read VERSION at build time, so they need no edit.
+# GitHub releases, GHCR/Docker images and the npm package all derive from
+# VERSION plus the v<version> tag, so one file moves every channel.
 
 if [ $# -ne 1 ]; then
   echo "Usage: $0 <new-version>  e.g. $0 1.8.9  |  $0 1.10.0-exp.1"
@@ -72,7 +75,26 @@ if grep -q 'var CurrentVersion = "' internal/updater/updater.go; then
   echo "  → internal/updater/updater.go"
 fi
 
-# 4. Dockerfile fallback (optional, now reads VERSION, but keep comment in sync)
+# 4. Citation metadata and the web workspace version. Neither is published
+#    (web/package.json is private), but a stale number there is a version a
+#    reader or a build banner reports wrongly, so they track VERSION too.
+if grep -q '^version: ' CITATION.cff; then
+  sed -i.bak "s/^version: .*/version: $NEW_VER/" CITATION.cff
+  rm -f CITATION.cff.bak
+  echo "  → CITATION.cff (version)"
+fi
+if [ "$IS_PRERELEASE" = false ] && grep -q '^date-released: ' CITATION.cff; then
+  sed -i.bak "s/^date-released: .*/date-released: \"$(date +%Y-%m-%d)\"/" CITATION.cff
+  rm -f CITATION.cff.bak
+  echo "  → CITATION.cff (date-released)"
+fi
+if grep -q '"version": ' web/package.json; then
+  sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$NEW_VER\"/" web/package.json
+  rm -f web/package.json.bak
+  echo "  → web/package.json"
+fi
+
+# 5. Dockerfile fallback (optional, now reads VERSION, but keep comment in sync)
 if grep -q 'ARG VERSION' Dockerfile; then
   echo "  → Dockerfile (reads VERSION at build, no hardcoded fallback needed)"
 fi
