@@ -36,7 +36,7 @@ type authcodeConfig struct {
 var authcodeProviders = map[string]*authcodeConfig{
 	"gemini-cli": {
 		providers:    []string{"gemini-cli"},
-		clientID:     "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j"+".apps.googleusercontent.com",
+		clientID:     "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j" + ".apps.googleusercontent.com",
 		clientEnv:    "GEMINI_CLI_OAUTH_CLIENT_ID",
 		secret:       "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",
 		secretEnv:    "GEMINI_CLI_OAUTH_CLIENT_SECRET",
