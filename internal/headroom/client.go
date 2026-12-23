@@ -50,7 +50,11 @@ func NewClient(baseURL string, apiKey string, httpClient *http.Client) *Headroom
 // It strictly validates structural integrity (message count, role order, tool call IDs, functions,
 // thinking blocks, images), guards against CCR and phantom savings, and safely fails open
 // on network/timeout errors while respecting downstream context cancellation (G03).
-func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string, timeoutMs int) ([]byte, bool, error) {
+//
+// intensity is the RTK intensity ("minimal"|"standard"|"aggressive"|"extreme"). It tunes the
+// phantom-savings shrink ratio and the guard's caution: "extreme" skips compression for any
+// request carrying tool results.
+func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string, timeoutMs int, intensity string) ([]byte, bool, error) {
 	// Downstream cancellation stops dispatch immediately (G03)
 	if ctx.Err() != nil {
 		return nil, false, ctx.Err()
@@ -73,7 +77,7 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 	// A body carrying an error result or a tool the compressor was never cleared
 	// for is not compressed at all. Checked here, before any network call, so the
 	// proxy never reads content the gateway decided is not its to shorten.
-	if unsafeForCompression(reqMap) {
+	if unsafeForCompression(reqMap, intensity) {
 		return body, false, nil
 	}
 
@@ -119,7 +123,7 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 	}
 	stats := &HeadroomStats{TokensSaved: savedTokens}
 
-	if IsHeadroomPhantomSavings(stats, diag) {
+	if IsHeadroomPhantomSavings(stats, diag, MinShrinkRatioForIntensity(intensity)) {
 		log.Warn("headroom", FormatHeadroomPhantomWarning(diag))
 	}
 

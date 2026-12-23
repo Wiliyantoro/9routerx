@@ -120,7 +120,7 @@ func TestCompress_ByteFloorCases(t *testing.T) {
 			}
 
 			client := NewClient(ts.URL, "", nil)
-			resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000)
+			resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -166,7 +166,7 @@ func TestCompress_RejectsBarelySmallerMessages(t *testing.T) {
 	body, _ := json.Marshal(bodyMap)
 
 	client := NewClient(ts.URL, "", nil)
-	_, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000)
+	_, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -299,7 +299,7 @@ func TestCompress_CommitsToolHeavyMessageSaving(t *testing.T) {
 
 	body := []byte(`{"model":"gpt-4o","tools":[{"type":"function","function":{"name":"x","parameters":{"pad":"` + tools + `"}}}],"messages":[{"role":"user","content":"` + msg + `"}]}`)
 	client := NewClient(ts.URL, "", nil)
-	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000)
+	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -333,11 +333,101 @@ func TestCompress_RefusesGrowingBodyEvenWhenMessagesShrink(t *testing.T) {
 	defer ts.Close()
 	body := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"` + msg + `"}],"nums":[` + strings.Join(nums, ",") + `]}`)
 	client := NewClient(ts.URL, "", nil)
-	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000)
+	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if compressed && len(resBody) >= len(body) {
 		t.Errorf("guard committed a growing body (%d → %d)", len(body), len(resBody))
+	}
+}
+
+// TestMinShrinkRatioForIntensity covers the intensity -> shrink-ratio map,
+// including the new "extreme" level that is more sensitive to phantom savings.
+func TestMinShrinkRatioForIntensity(t *testing.T) {
+	cases := []struct {
+		intensity string
+		want      float64
+	}{
+		{"", 0.05},
+		{"standard", 0.05},
+		{"minimal", 0.02},
+		{"aggressive", 0.10},
+		{"extreme", 0.20},
+		{"EXTREME", 0.20}, // case-insensitive
+		{"bogus", 0.05},   // unknown falls back to standard
+	}
+	for _, c := range cases {
+		got := MinShrinkRatioForIntensity(c.intensity)
+		if got != c.want {
+			t.Errorf("MinShrinkRatioForIntensity(%q) = %v, want %v", c.intensity, got, c.want)
+		}
+	}
+}
+
+// TestIsHeadroomPhantomSavings_ExtremeIntensity verifies that "extreme" raises
+// the shrink bar so modest savings are treated as phantom and skipped.
+func TestIsHeadroomPhantomSavings_ExtremeIntensity(t *testing.T) {
+	stats := &HeadroomStats{TokensSaved: 500}
+	// Body shrinks 10%, messages shrink 10%.
+	diag := &HeadroomDiagnostics{
+		Before: HeadroomSizes{BodyBytes: 100000, MessageBytes: 10000},
+		After:  HeadroomSizes{BodyBytes: 90000, MessageBytes: 9000},
+	}
+
+	// standard (5%): 10% >= 5% -> not phantom
+	if got := IsHeadroomPhantomSavings(stats, diag, MinShrinkRatioForIntensity("standard")); got {
+		t.Errorf("standard: expected false, got %v", got)
+	}
+	// aggressive (10%): 10% == 10% boundary counts as "not enough shrink" -> phantom
+	if got := IsHeadroomPhantomSavings(stats, diag, MinShrinkRatioForIntensity("aggressive")); !got {
+		t.Errorf("aggressive: expected true (phantom at boundary), got %v", got)
+	}
+	// extreme (20%): 10% < 20% -> phantom, skipped
+	if got := IsHeadroomPhantomSavings(stats, diag, MinShrinkRatioForIntensity("extreme")); !got {
+		t.Errorf("extreme: expected true (phantom), got %v", got)
+	}
+}
+
+// TestCompress_ExtremeSkipsToolResults verifies extreme intensity refuses to
+// compress any request carrying tool results — only pure text conversations
+// are compressed under extreme.
+func TestCompress_ExtremeSkipsToolResults(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		data, _ := json.Marshal(map[string]any{
+			"messages":     []any{map[string]any{"role": "user", "content": "compressed"}},
+			"tokens_saved": 100,
+		})
+		_, _ = w.Write(data)
+	}))
+	defer ts.Close()
+
+	// A tool-using request: under extreme, must NOT be compressed even though
+	// the proxy would shrink it.
+	body := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"x","parameters":{}}}],"tool_calls":[{"id":"c1","type":"function","function":{"name":"x","arguments":"{}"}}]}`)
+	client := NewClient(ts.URL, "", nil)
+	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "extreme")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if compressed {
+		t.Errorf("extreme: expected no compression for tool-carrying request, got compressed")
+	}
+	if string(resBody) != string(body) {
+		t.Errorf("extreme: expected original body back")
+	}
+
+	// A text-only request under extreme: may compress (proxy shrinks).
+	textBody := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"` + strings.Repeat("a", 5000) + `"}]}`)
+	resBody2, compressed2, err2 := client.Compress(context.Background(), textBody, "gpt-4o", 1000, "extreme")
+	if err2 != nil {
+		t.Fatalf("unexpected error: %v", err2)
+	}
+	if !compressed2 {
+		t.Errorf("extreme: expected compression for text-only request")
+	}
+	if len(resBody2) >= len(textBody) {
+		t.Errorf("extreme: committed a body that did not shrink (%d -> %d)", len(textBody), len(resBody2))
 	}
 }
