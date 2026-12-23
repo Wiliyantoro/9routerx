@@ -96,10 +96,10 @@ func hasAnyToolResult(req map[string]any) bool {
 		if !ok {
 			continue
 		}
-		if _, ok := m["tool_calls"]; ok {
+		if hasToolValue(m["tool_calls"]) {
 			return true
 		}
-		if _, ok := m["function_call"]; ok {
+		if hasToolValue(m["function_call"]) {
 			return true
 		}
 		if fmtRole(m["role"]) == "tool" {
@@ -117,6 +117,24 @@ func hasAnyToolResult(req map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// hasToolValue reports whether a tool field carries a non-empty value.
+// nil, an empty []any, and an empty map[string]any all read as absent — a key
+// whose value is nil or empty is not a real tool call.
+func hasToolValue(v any) bool {
+	switch t := v.(type) {
+	case []any:
+		return len(t) > 0
+	case map[string]any:
+		return len(t) > 0
+	case string:
+		return t != ""
+	case nil:
+		return false
+	default:
+		return v != nil
+	}
 }
 
 // hasErrorToolResult looks for a tool result the upstream marked as failed. An

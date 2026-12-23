@@ -4,6 +4,7 @@ package headroom
 import (
 	"context"
 	json "encoding/json/v2"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -393,19 +394,48 @@ func TestIsHeadroomPhantomSavings_ExtremeIntensity(t *testing.T) {
 // compress any request carrying tool results — only pure text conversations
 // are compressed under extreme.
 func TestCompress_ExtremeSkipsToolResults(t *testing.T) {
+	// Stub returns the same messages with shortened content, preserving
+	// roles and tool_calls so validateMessagesPreserved accepts it.
+	longContent := strings.Repeat("x", 2000)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		// Read the request to echo back the same roles.
+		bodyBytes, _ := io.ReadAll(r.Body)
+		var reqBody map[string]any
+		if err := json.Unmarshal(bodyBytes, &reqBody); err == nil {
+			if msgs, ok := reqBody["messages"].([]any); ok {
+				outMsgs := make([]any, 0, len(msgs))
+				for _, m := range msgs {
+					mm, _ := m.(map[string]any)
+					if mm == nil {
+						continue
+					}
+					outMsgs = append(outMsgs, map[string]any{
+						"role":       mm["role"],
+						"content":    "hi",
+						"tool_calls": mm["tool_calls"],
+					})
+				}
+				data, _ := json.Marshal(map[string]any{
+					"messages":     outMsgs,
+					"tokens_saved": 100,
+				})
+				_, _ = w.Write(data)
+				return
+			}
+		}
 		data, _ := json.Marshal(map[string]any{
-			"messages":     []any{map[string]any{"role": "user", "content": "compressed"}},
+			"messages":     []any{map[string]any{"role": "assistant", "content": "hi"}},
 			"tokens_saved": 100,
 		})
 		_, _ = w.Write(data)
 	}))
 	defer ts.Close()
 
-	// A tool-using request: under extreme, must NOT be compressed even though
-	// the proxy would shrink it.
-	body := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"x","parameters":{}}}],"tool_calls":[{"id":"c1","type":"function","function":{"name":"x","arguments":"{}"}}]}`)
+	// A tool-using request: assistant message with tool_calls. Under extreme,
+	// must NOT be compressed even though the proxy would shrink it. The guard
+	// runs before any network call, so the stub is never hit.
+	body := []byte(`{"model":"gpt-4o","messages":[{"role":"assistant","content":"` + longContent + `","tool_calls":[{"id":"c1","type":"function","function":{"name":"bash","arguments":"ls -la"}}]}]}`)
 	client := NewClient(ts.URL, "", nil)
 	resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "extreme")
 	if err != nil {
@@ -418,8 +448,21 @@ func TestCompress_ExtremeSkipsToolResults(t *testing.T) {
 		t.Errorf("extreme: expected original body back")
 	}
 
+	// Standard intensity on the same tool-carrying body: may compress through
+	// the normal messages path (stub returns a shorter body).
+	resBodyStd, compressedStd, errStd := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
+	if errStd != nil {
+		t.Fatalf("unexpected error: %v", errStd)
+	}
+	if !compressedStd {
+		t.Errorf("standard: expected compression for tool-carrying request")
+	}
+	if len(resBodyStd) >= len(body) {
+		t.Errorf("standard: committed a body that did not shrink (%d -> %d)", len(body), len(resBodyStd))
+	}
+
 	// A text-only request under extreme: may compress (proxy shrinks).
-	textBody := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"` + strings.Repeat("a", 5000) + `"}]}`)
+	textBody := []byte(`{"model":"gpt-4o","messages":[{"role":"assistant","content":"` + strings.Repeat("a", 5000) + `"}]}`)
 	resBody2, compressed2, err2 := client.Compress(context.Background(), textBody, "gpt-4o", 1000, "extreme")
 	if err2 != nil {
 		t.Fatalf("unexpected error: %v", err2)

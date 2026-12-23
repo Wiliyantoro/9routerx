@@ -16,7 +16,9 @@ level.
   into `headroom.Compress(...)`.
 
 Default intensity remains `standard`, so behaviour is unchanged unless an
-operator sets `RTK_INTENSITY=extreme`.
+operator sets the persisted `rtkIntensity` setting to `"extreme"` (the
+`RTK_INTENSITY` env var has no config binding — intensity is read from
+`SettingsData.RTKIntensity` at startup).
 
 ## Verification
 - `go build ./internal/... ./cmd/...`
