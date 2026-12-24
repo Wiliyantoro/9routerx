@@ -206,15 +206,27 @@ func importAPIKeys(repo *db.Repo, keys []KeyMeta, count *SectionCount) error {
 // its own master key. An existing row gets the payload replaced in place —
 // the dashboard's own overwrite path — keeping its rotation position.
 func importConnections(repo *db.Repo, conns []ConnectionMeta, count *SectionCount) error {
+	// Batch load ALL existing connections once so the per-connection path
+	// never hits the DB. A single GetProviderConnectionsByIDs call populates
+	// connMap, and all subsequent lookups are in-memory, making this O(1)
+	// per connection instead of O(N).
+	ids := make([]string, 0, len(conns))
+	for _, c := range conns {
+		if c.ID != "" {
+			ids = append(ids, c.ID)
+		}
+	}
+	connMap, err := repo.GetProviderConnectionsByIDs(ids)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: connections batch load: %w", err)
+	}
+
 	for _, c := range conns {
 		if c.ID == "" || c.Provider == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetProviderConnectionByID(c.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: connection %s: %w", c.ID, err)
-		}
+		existing := connMap[c.ID]
 		if existing == nil {
 			if err := repo.CreateProviderConnectionFull(c.ID, c.Provider, c.AuthType, c.Name, &c.Priority, c.Data); err != nil {
 				return fmt.Errorf("syncbundle.Import: connection %s: create: %w", c.ID, err)
@@ -287,15 +299,28 @@ func importCombos(repo *db.Repo, combos []models.Combo, count *SectionCount) err
 // importWebhooks leans on SaveWebhookTarget's native upsert.
 func importWebhooks(repo *db.Repo, targets []db.WebhookTarget, count *SectionCount) error {
 	ctx := context.Background()
+
+	// Batch load ALL existing webhook targets once so the per-target path
+	// never hits the DB. A single GetWebhookTargetsByIDs call populates
+	// targetMap, and all subsequent lookups are in-memory, making this O(1)
+	// per target instead of O(N).
+	ids := make([]string, 0, len(targets))
+	for _, t := range targets {
+		if t.ID != "" {
+			ids = append(ids, t.ID)
+		}
+	}
+	targetMap, err := repo.GetWebhookTargetsByIDs(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: webhook targets batch load: %w", err)
+	}
+
 	for _, t := range targets {
 		if t.ID == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetWebhookTarget(ctx, t.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: webhook target %s: %w", t.ID, err)
-		}
+		existing := targetMap[t.ID]
 		if err := repo.SaveWebhookTarget(ctx, t); err != nil {
 			return fmt.Errorf("syncbundle.Import: webhook target %s: %w", t.ID, err)
 		}

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // WebhookTarget is one multi-target webhook destination (FASE 10.4). Type is
@@ -99,4 +100,38 @@ func (r *Repo) GetWebhookTarget(ctx context.Context, id string) (*WebhookTarget,
 	}
 	t.Enabled = enabled != 0
 	return &t, nil
+}
+
+// GetWebhookTargetsByIDs batch-loads webhook targets by their IDs in a single
+// query, eliminating the per-item SELECT calls. Returns a map keyed by target ID.
+// Missing IDs are simply absent from the map — not an error.
+func (r *Repo) GetWebhookTargetsByIDs(ctx context.Context, ids []string) (map[string]*WebhookTarget, error) {
+	if len(ids) == 0 {
+		return map[string]*WebhookTarget{}, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	query := `SELECT id, type, url, enabled, filterEvents, createdAt FROM webhookTargets WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list webhook targets by ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]*WebhookTarget, len(ids))
+	for rows.Next() {
+		var t WebhookTarget
+		var enabled int
+		if err := rows.Scan(&t.ID, &t.Type, &t.URL, &enabled, &t.FilterEvents, &t.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan webhook target: %w", err)
+		}
+		t.Enabled = enabled != 0
+		out[t.ID] = &t
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate webhook targets: %w", err)
+	}
+	return out, nil
 }
