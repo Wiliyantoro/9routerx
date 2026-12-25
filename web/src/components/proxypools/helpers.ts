@@ -42,6 +42,34 @@ export function hasMeasuredLatency(pool: ProxyPool): boolean {
   return pool.testStatus === 'passed' || pool.testStatus === 'active'
 }
 
+/**
+ * A pool is bound when the dashboard reports a pin: a connection (single or
+ * multi-pool binding) or a provider strategy. `boundConnectionCount` counts
+ * pins, not connections, and `usedBy` carries who they are; either source is
+ * enough because the list query may omit one of them.
+ */
+export function isPoolBound(pool: ProxyPool): boolean {
+  if ((pool.boundConnectionCount ?? 0) > 0) return true
+  return (pool.usedBy?.connections?.length ?? 0) > 0 || (pool.usedBy?.providers?.length ?? 0) > 0
+}
+
+/**
+ * Splits the failed pools into the ones Delete Failed can remove and the ones
+ * the delete guard will refuse because a connection or provider strategy still
+ * pins them. Callers must not disable or attempt to delete bound pools: the
+ * attempt always ends in 409 and only mutates their active state for nothing.
+ */
+export function partitionFailedPools(pools: ProxyPool[]): { deletable: ProxyPool[]; bound: ProxyPool[] } {
+  const deletable: ProxyPool[] = []
+  const bound: ProxyPool[] = []
+  for (const pool of pools) {
+    if (!isFailedStatus(pool)) continue
+    if (isPoolBound(pool)) bound.push(pool)
+    else deletable.push(pool)
+  }
+  return { deletable, bound }
+}
+
 export function filterProxyPools(pools: ProxyPool[], filter: PoolStatusFilter): ProxyPool[] {
   if (filter === 'active') return pools.filter((p) => p.isActive === true)
   if (filter === 'passed') return pools.filter((p) => p.testStatus === 'passed')
