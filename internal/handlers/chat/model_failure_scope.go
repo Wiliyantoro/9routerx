@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/providers"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // A key-wide refusal may also echo the model the client tried to use.

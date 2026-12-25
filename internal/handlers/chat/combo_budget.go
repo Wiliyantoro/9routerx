@@ -10,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Combo spending budget (N3): a combo can carry its own spend ceiling —

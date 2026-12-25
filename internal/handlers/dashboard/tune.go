@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/tune"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/tune"
 )
 
 // tuneDays bounds the history the advisor replays: it reads prompt growth per

@@ -4,8 +4,8 @@ package a2a
 import (
 	"context"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/resilience"
 )
 
 // skillDef is one skill on the Agent Card.

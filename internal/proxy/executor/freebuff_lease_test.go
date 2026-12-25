@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // memLeaseStore is an in-memory LeaseStore for tests (two instances simulate

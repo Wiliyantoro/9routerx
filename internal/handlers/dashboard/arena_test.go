@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // arenaFixture boots a handler with one active API-key connection pointing at

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // TestProbeModelForHealth_DisabledPinIsNotAttempted pins P-2: a probe pinned to

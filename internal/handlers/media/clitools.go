@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/envcompat"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/envcompat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // cliStatus is the per-tool installed/version shape the dashboard expects

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // nameNamespace labels one of the three user-editable spaces a bare model

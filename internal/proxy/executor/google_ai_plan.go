@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // ForwardGoogleAiPlan serves the Google AI Ultra plan on the Gemini

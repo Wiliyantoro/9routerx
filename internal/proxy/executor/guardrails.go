@@ -6,8 +6,8 @@ import (
 	"errors"
 	"net/http"
 
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // guardrailBlockFailure converts a policy refusal into the failure the routing

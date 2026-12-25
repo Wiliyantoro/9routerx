@@ -4,7 +4,7 @@ package executor
 import (
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestFreeProvidersBatch1 pins the wire contract for the six high-capacity

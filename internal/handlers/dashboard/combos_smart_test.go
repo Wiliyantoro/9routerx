@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/combos/smart"
+	"github.com/yanstd888/9routerx/internal/combos/smart"
 )
 
 // seedSmartNode inserts a custom provider node, a connection for it and one

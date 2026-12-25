@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // cliAuthSalt mirrors upstream's CLI_TOKEN_SALT ("9r-cli-auth") in

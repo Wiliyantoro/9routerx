@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // withAPIKey attaches an authenticated key the way RequireApiKey does, so the

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // errorEnvelope is the OpenAI-style error body the access gate writes.

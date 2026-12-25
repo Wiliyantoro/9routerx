@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // TestE2E_Gemini38_FlashHigh_NonStream_ToolCall verifies end-to-end handling of

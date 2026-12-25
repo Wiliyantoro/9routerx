@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/sessionvault"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // newTestStore opens a temp SQLite database for the session vault, with the

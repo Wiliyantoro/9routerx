@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     VERSION=${VERSION:-$(cat VERSION 2>/dev/null || cat version.json | sed -n 's/.*"latestVersion": *"\([^"]*\)".*/\1/p')} && \
     echo "Building version $VERSION for ${TARGETOS:-linux}/${TARGETARCH:-amd64} on $BUILDPLATFORM" && \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
-    go build -trimpath -buildvcs=false -ldflags="-s -w -X '9routerx/proxy/internal/updater.CurrentVersion=${VERSION}'" -o 9routerx ./cmd/9routerx/
+    go build -trimpath -buildvcs=false -ldflags="-s -w -X 'github.com/yanstd888/9routerx/internal/updater.CurrentVersion=${VERSION}'" -o 9routerx ./cmd/9routerx/
 
 # Stage 3: Minimal runtime image for target platform
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab

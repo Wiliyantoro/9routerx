@@ -2,8 +2,8 @@
 package dashboard
 
 import (
-	"9routerx/proxy/internal/providers"
 	"bytes"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"net/http"
 	"net/http/httptest"
 	"strings"

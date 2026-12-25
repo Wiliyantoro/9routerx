@@ -4,9 +4,9 @@ package chat
 import (
 	"strings"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // An image sent turns ago still rides in the history of every later request,

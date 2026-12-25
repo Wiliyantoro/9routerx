@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Model access in the shape the Node dashboard writes (upstream

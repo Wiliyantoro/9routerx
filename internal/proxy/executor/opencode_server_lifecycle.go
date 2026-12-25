@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type opencodeServerMessageBody struct {

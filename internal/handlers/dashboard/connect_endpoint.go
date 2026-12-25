@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/clientconfig"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleConnectClient runs the clientconfig adapter logic server-side: the

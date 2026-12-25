@@ -4,7 +4,7 @@ package dashboard
 import (
 	"testing"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func TestIdentityOf_GitHub(t *testing.T) {

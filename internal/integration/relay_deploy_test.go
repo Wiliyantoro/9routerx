@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 // TestRelayDeployRoutesAcceptDashboardSession pins that the four relay-deploy

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // keypolicy_requests_test.go covers the per-interval request cap

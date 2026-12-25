@@ -4,7 +4,7 @@ import (
 	json "encoding/json/v2"
 	"strings"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func moonshotClaudeConversionBody(body []byte, model *ModelInfo) []byte {

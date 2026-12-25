@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // The window is the contract these analytics report against: every card, every

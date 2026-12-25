@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	internalproxy "9routerx/proxy/internal/proxy"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func TestComboResponseTimeoutPrecommit(t *testing.T) {

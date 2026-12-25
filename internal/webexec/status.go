@@ -4,7 +4,7 @@ package webexec
 import (
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The four web-session executors the pool tracks. Their ids match the

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The smart-combo routes are registered in two tables: dashboard.RegisterRoutes,

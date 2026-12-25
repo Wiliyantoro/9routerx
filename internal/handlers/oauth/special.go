@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
 
 	_ "modernc.org/sqlite"
 )

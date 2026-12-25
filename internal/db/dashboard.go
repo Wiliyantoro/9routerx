@@ -2,13 +2,13 @@
 package db
 
 import (
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
 	"context"
 	"database/sql"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
 	"slices"
 	"strings"
 	"sync"

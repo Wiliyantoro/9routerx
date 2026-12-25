@@ -9,12 +9,12 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // HandleSyncProviderModels handles POST /api/models/sync.

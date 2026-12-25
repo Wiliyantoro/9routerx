@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // The renewal writes the credential it produced back to the row.

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const (

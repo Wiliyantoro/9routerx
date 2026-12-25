@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // launchdLabel is the agent label and plist file name.

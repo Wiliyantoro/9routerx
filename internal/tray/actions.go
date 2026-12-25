@@ -4,7 +4,7 @@ package tray
 import (
 	"fmt"
 
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // Actions is the seam the GUI layer calls. Each method is one menu item, so the

@@ -10,8 +10,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // ForwardGeminiWeb routes a chat completion to gemini.google.com.

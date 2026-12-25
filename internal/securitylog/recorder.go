@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Default and boundary limits for security event retention.

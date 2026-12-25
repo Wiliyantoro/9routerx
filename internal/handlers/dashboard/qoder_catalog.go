@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // Qoder live model list — port of open-sse/services/qoderModels.js

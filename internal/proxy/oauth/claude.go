@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 const claudeTokenURL = "https://api.anthropic.com/v1/oauth/token"

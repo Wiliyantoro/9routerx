@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // A note on the total-size cap this file used to carry: MediaMaxTotalBytes was

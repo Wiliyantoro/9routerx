@@ -14,11 +14,11 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/app"
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers"
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/app"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // testAPIKey is the client key seeded into every Env. The engine routes are

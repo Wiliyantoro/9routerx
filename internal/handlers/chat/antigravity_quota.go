@@ -2,12 +2,12 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/translator"
 	"bytes"
 	"context"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/translator"
 	"io"
 	"math"
 	"net/http"

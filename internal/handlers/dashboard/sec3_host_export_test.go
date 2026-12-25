@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 // H-04: the login route rejects a Host header that is not a loopback/IP name,

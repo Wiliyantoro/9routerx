@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func budgetTestDecision() budget.Decision {

@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"9routerx/proxy/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
 )
 
 type freeMilkEntry struct {

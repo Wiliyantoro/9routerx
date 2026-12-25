@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 func TestHandleModels_Pricing(t *testing.T) {

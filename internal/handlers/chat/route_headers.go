@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"9routerx/proxy/internal/envcompat"
+	"github.com/yanstd888/9routerx/internal/envcompat"
 )
 
 var (

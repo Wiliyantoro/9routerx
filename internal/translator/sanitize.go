@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 func sanitizeToolArgs(toolName, argsJSON string) string {

@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/netguard"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/netguard"
 
 	"golang.org/x/sync/singleflight"
 )

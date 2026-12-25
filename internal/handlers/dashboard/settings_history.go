@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleGetSettingsHistory serves GET /api/settings/history?key=K: the newest

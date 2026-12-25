@@ -2,12 +2,12 @@
 package translator
 
 import (
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/thinking"
 	"bytes"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/thinking"
 	"path/filepath"
 	"strings"
 	"time"

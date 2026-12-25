@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // probeLockVerdictFixture seeds a locked deepseek connection and returns the

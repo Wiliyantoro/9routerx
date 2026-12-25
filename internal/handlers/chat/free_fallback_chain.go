@@ -2,12 +2,12 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/freeresilience"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
 	"context"
 	"errors"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"net/http"
 	"sort"
 	"strings"

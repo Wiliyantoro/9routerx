@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // A second call must reach the same upstream while the first model cools down.

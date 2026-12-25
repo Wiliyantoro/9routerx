@@ -4,7 +4,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // seedAPIKeyRow inserts the apiKeys row the joined plan read needs: that

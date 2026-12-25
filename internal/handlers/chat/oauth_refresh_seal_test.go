@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/vault"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // A refresh persists fresh provider tokens; with the vault enabled they must be

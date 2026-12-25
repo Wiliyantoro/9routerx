@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The backup directory can be writable by a local user with fewer privileges

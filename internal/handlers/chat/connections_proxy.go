@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"9routerx/proxy/internal/log"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/log"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // maxProxyClients caps rotating-proxy growth: each entry pins a Transport

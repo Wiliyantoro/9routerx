@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // comboColumnsLegacy is the shared column list for a database the additive

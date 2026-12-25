@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // TestRewrapConnectionDEKsSurvivesConcurrentSlotWrite pins the compare-and-

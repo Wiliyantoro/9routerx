@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // Gather reads the facts the state machine needs. One function so the tray

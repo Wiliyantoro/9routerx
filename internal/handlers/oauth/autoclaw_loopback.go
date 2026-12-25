@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // AutoClaw's OAuth client is registered with exactly one local redirect URI:

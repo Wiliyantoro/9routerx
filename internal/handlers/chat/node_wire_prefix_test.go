@@ -4,7 +4,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // A provider node publishes its models as "<prefix>/<id>", and the prefix only

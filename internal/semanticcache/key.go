@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // BuildCacheKey generates a deterministic, collision-resistant cache key

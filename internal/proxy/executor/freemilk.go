@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/providers/freemilk"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/oauth"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 var freeMilk = freeMilkService{apiBase: freemilk.APIBase, chatBase: freemilk.ChatBase}

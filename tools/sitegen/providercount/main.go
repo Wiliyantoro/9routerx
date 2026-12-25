@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/mcpserver"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/mcpserver"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // counts is the machine-readable provider-count claim. The five categories are

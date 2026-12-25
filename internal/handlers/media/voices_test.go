@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestHandleAudioVoices_EdgeTTS(t *testing.T) {

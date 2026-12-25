@@ -10,7 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type opencodeServerEvent struct {

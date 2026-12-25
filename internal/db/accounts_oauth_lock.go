@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // OAuth rejection cooldown (OmniRoute #14917).

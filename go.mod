@@ -1,4 +1,4 @@
-module 9routerx/proxy
+module github.com/yanstd888/9routerx
 
 go 1.27
 

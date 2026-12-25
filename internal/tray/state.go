@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // State is what the menu renders. Four values, not two: §C5 forbids showing

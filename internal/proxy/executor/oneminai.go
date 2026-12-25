@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 const oneminaiDefaultBaseURL = "https://api.1min.ai/api/chat-with-ai"

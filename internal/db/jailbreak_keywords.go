@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Keyword matching lets one preset cover a whole model family across providers

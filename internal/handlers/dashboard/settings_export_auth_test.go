@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 // The dashboard is behind a session cookie, but the backup download demanded the

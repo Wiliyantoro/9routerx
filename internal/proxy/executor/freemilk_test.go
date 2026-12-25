@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/providers/freemilk"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func TestFreeMilkExecutorGate(t *testing.T) {

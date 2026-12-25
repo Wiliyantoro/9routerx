@@ -4,7 +4,7 @@ package executor
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // toolNameRestoringWriter restores the caller's original tool names on every

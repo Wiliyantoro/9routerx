@@ -14,8 +14,8 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ZedModel is one entry of Zed's catalogue, in the shape the dashboard panel

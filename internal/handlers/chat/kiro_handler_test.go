@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 func buildEventStreamFrame(headers map[string]string, payload []byte) []byte {

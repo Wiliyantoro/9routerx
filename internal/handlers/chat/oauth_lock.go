@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // parkRejectedOAuthAccount cools a connection down after the provider rejected

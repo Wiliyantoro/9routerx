@@ -14,7 +14,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const replicateMaxBodyBytes = 2 << 20

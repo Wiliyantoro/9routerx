@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 type gheFixtureTransport func(*http.Request) (*http.Response, error)

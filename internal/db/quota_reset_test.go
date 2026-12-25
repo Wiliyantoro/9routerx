@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // TestQuotaResetMarksTheEndOfHistory proves a reset hands an exhausted key a

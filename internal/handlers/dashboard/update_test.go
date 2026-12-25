@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // fakeCheckOutcome builds the engine answer a test wants, without any network.

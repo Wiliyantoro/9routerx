@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Operator-minted dashboard access tokens (N5 RBAC). Each token carries one

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // countingFlusher counts flushes and delegates writing to an

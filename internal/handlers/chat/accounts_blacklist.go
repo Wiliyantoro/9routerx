@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // accountsBlacklistTTLMins is how long a connection that answered 401/403/402

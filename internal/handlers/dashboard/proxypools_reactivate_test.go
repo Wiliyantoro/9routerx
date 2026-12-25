@@ -3,7 +3,7 @@ package dashboard
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // A failed probe parks the pool and marks it auto-deactivated; a later passing

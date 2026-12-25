@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Call is one recorded request, read back as the replay needs it: when it

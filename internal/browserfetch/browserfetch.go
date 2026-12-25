@@ -21,10 +21,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/config"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/config"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 type source string

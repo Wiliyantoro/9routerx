@@ -9,8 +9,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // Grok Imagine's media lane, ported from upstream

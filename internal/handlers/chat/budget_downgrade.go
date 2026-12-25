@@ -11,10 +11,10 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/pricing"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Budget breach downgrade: when the operator's breach mode is "downgrade",

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/providers"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // newKeenableHandler builds a media handler whose outgoing calls all land on rt.

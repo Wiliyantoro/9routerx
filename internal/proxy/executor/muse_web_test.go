@@ -11,7 +11,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 func TestMuseWebExecutorDisabledByDefault(t *testing.T) {

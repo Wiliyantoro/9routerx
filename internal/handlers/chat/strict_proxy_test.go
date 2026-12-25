@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // setupProxyPools gives the handler a repo that can store proxy pools and

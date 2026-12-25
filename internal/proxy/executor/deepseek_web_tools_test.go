@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // The tool-call wire shape is exactly what the live site produced when asked to

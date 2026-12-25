@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/browsercookies"
+	"github.com/yanstd888/9routerx/internal/browsercookies"
 )
 
 // TestGeminiWebLiveImportedSession exercises a session that was read out of a

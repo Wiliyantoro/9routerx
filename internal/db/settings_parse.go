@@ -2,8 +2,8 @@
 package db
 
 import (
-	"9routerx/proxy/internal/handlerutil"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // parseSettings parses the settings row. The bool is false when the blob is

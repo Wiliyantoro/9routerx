@@ -6,4 +6,4 @@ package media
 // call fails with "stub your upstream" instead of a mystery 403 from the real
 // service. Without the env this import is inert; packages whose TestMain calls
 // testnet.Seal() stay sealed either way (Seal is idempotent).
-import _ "9routerx/proxy/internal/testnet"
+import _ "github.com/yanstd888/9routerx/internal/testnet"

@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/promptcache"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/promptcache"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // resilienceTestConfig is the minimal provider config the admit path reads.

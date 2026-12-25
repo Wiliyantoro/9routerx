@@ -16,7 +16,7 @@ import (
 	"sync"
 	"syscall"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // UpstreamError captures a non-200 upstream response.

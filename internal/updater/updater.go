@@ -28,16 +28,16 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/handoff"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/handoff"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/shutdown"
 	"net/url"
 )
 
 // CurrentVersion is the active 9routerx application version.
-// Can be overridden at build time via -ldflags "-X 9routerx/proxy/internal/updater.CurrentVersion=1.8.8"
+// Can be overridden at build time via -ldflags "-X github.com/yanstd888/9routerx/internal/updater.CurrentVersion=1.8.8"
 // Default fallback is read from version.json at init if not overridden.
 var CurrentVersion = "1.13.0"
 

@@ -4,8 +4,8 @@ package chat
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // HandleCatalogSyncStatus returns current models.dev sync status (GET /api/models/catalog-sync).

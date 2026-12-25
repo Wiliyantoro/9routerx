@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // vars (not consts) so tests can point them at a local server.

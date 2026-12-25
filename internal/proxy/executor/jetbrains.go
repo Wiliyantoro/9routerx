@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const (

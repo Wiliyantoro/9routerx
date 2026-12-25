@@ -2,11 +2,11 @@
 package translator
 
 import (
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/thinking"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/thinking"
 	"math"
 	"regexp"
 	"strconv"

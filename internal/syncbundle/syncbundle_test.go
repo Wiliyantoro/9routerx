@@ -11,8 +11,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // setupRepo opens a fresh temp-file database the way every db-backed test in

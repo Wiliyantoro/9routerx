@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
 	"github.com/go-chi/chi/v5"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestEngineKeyCannotManageDashboard(t *testing.T) {

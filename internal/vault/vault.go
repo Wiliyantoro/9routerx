@@ -35,7 +35,7 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // MasterKeyEnv names the base64 32-byte key-encryption key.

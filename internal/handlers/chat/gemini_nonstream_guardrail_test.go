@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/guardrails"
 )
 
 // The Gemini-native non-stream lane writes the answer itself, so it has to

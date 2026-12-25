@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // usageWindowCache memoizes the raw-history aggregate for a sub-day usage

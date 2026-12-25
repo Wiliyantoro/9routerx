@@ -2,9 +2,9 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/thinking"
 	"context"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/thinking"
 )
 
 // ApplyCodexFastMode enforces the 5-level precedence hierarchy for Codex Fast Mode,

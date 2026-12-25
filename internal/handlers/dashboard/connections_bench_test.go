@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // BenchmarkProviderLists1200 measures the full dashboard responses, including

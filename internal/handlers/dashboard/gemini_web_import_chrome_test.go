@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/browsercookies"
+	"github.com/yanstd888/9routerx/internal/browsercookies"
 )
 
 // stubBrowserCookiesRead stands in for the reading of a browser's cookies.

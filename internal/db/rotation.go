@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // rotationTimestampFormat is a fixed-width RFC3339 with nanoseconds. The

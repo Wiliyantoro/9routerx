@@ -2,16 +2,16 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/resilience"
 	"encoding/json"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/resilience"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestComboFallbackChain_Success(t *testing.T) {

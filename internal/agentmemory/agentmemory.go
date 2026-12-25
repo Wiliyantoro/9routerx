@@ -20,7 +20,7 @@ import (
 	"time"
 	"unicode"
 
-	"9routerx/proxy/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
 )
 
 // Memory is one distilled record: the topics a stored session carried, never

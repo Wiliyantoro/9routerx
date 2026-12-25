@@ -16,7 +16,7 @@ import (
 	"time"
 	"weak"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // ProxyPool represents a pool of proxy URLs for routing requests.

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ModelInfo holds the resolved provider and model identifiers.

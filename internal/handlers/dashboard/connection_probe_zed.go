@@ -17,7 +17,7 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // probeZed walks the Zed auth chain and reports what it found.

@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // FetchTimeout bounds one update-check fetch by default. The check runs

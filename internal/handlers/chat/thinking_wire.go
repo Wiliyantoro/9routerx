@@ -4,10 +4,10 @@ package chat
 import (
 	"context"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/translator"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/translator"
 	"strings"
 )
 

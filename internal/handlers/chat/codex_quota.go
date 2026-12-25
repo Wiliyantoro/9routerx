@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/codexquota"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 var (

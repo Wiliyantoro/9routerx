@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 // g05FixturePayload is the migration rehearsal corpus: every access state the

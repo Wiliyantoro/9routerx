@@ -4,15 +4,15 @@ package dashboard
 import (
 	"io"
 
-	"9routerx/proxy/internal/db"
 	"bytes"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/codexquota"
 )
 
 // insertResetCreditConn seeds a provider connection the reset-credit handlers

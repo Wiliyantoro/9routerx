@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestE2E_Opencode_MuseSpark_Mock_NonStream_ToolCall verifies deterministic mock E2E for

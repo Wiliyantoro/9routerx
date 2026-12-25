@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func TestHandleModels_DataModelsIdentical(t *testing.T) {

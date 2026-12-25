@@ -4,7 +4,7 @@ package executor
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ForwardYuanbaoWeb serves the Tencent Yuanbao web lane: an OpenAI-format

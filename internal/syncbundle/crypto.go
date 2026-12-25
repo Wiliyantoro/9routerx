@@ -24,7 +24,7 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // encryptedPrefix marks a bundle blob as AES-256-GCM ciphertext. ":" is safe

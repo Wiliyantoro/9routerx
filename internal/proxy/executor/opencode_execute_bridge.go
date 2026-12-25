@@ -2,10 +2,10 @@
 package executor
 
 import (
-	"9routerx/proxy/internal/constants"
 	stdjson "encoding/json"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/constants"
 	"net/http"
 	"strings"
 )

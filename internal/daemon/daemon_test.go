@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // isolate points DATA_DIR at a temp directory so the tests never read or write

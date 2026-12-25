@@ -5,10 +5,10 @@ import (
 	json "encoding/json/v2"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/observ"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/observ"
 )
 
 // guardrailAudit persists one guardrail decision per firing.

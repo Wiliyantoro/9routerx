@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
 
 	"github.com/urfave/cli/v2"
 )

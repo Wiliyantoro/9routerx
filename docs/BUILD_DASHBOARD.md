@@ -67,7 +67,7 @@ For a direct build, complete the frontend step first and then run:
 
 ```bash
 test -f web/dist/index.html
-go build -ldflags="-s -w -X '9routerx/proxy/internal/updater.CurrentVersion=$(cat VERSION)'" -o 9routerx ./cmd/9routerx
+go build -ldflags="-s -w -X 'github.com/yanstd888/9routerx/internal/updater.CurrentVersion=$(cat VERSION)'" -o 9routerx ./cmd/9routerx
 ```
 
 RTK may wrap the Go command in a developer environment, but it is optional and must not obscure failures from `go build`.

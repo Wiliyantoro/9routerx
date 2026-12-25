@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // newCountingUpstream returns an STT-shaped fake that records how many times an

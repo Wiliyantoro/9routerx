@@ -2,8 +2,8 @@
 package thinking
 
 import (
-	"9routerx/proxy/internal/providers"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"strings"
 )
 

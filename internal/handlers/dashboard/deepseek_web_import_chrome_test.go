@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/browsercookies"
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/browsercookies"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // The DeepSeek import answers with BOTH halves of the credential: the

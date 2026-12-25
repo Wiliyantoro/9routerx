@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func stubCommandCodeAPI(t *testing.T, handler http.HandlerFunc) *httptest.Server {

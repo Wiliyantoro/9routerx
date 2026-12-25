@@ -12,8 +12,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxyprobe"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxyprobe"
 )
 
 // Proxy pool harvest (N14): paste a batch of candidate proxies, and the pool

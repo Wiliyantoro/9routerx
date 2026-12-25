@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"9routerx/proxy/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
 )
 
 // StreamingSemanticCacheEnabled reports whether a cache HIT on a STREAM request

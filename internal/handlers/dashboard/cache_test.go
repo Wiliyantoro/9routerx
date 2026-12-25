@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/translator"
 	"github.com/go-chi/chi/v5"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestHandleGetCache(t *testing.T) {

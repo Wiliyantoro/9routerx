@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // A Node backup carries a key's restriction as access{restricted,allow}. The

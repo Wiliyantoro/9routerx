@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // The update path is bounded in layers, not by one wall-clock number. A phone

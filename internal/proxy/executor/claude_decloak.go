@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Claude OAuth tool-cloak response decloaking (mirrors decloakToolNames /

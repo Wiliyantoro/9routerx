@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // newTestVault builds an enabled vault from a repeated-byte key. Two different

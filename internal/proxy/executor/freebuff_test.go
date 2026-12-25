@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func TestFreebuff_EnsureMarker(t *testing.T) {

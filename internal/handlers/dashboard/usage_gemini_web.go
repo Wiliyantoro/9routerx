@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // gemini-web quota.

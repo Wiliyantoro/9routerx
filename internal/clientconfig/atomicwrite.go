@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // hooks collects the I/O seams a test needs to fail mid-operation.

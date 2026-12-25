@@ -20,10 +20,10 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/proc"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/proc"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // menuActions collects the operations the menu can trigger. Both renderers —

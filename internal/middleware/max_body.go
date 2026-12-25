@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // DefaultMaxBodySize caps request bodies for the JSON APIs (chat, embeddings,

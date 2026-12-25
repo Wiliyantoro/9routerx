@@ -2,13 +2,13 @@
 package dashboard
 
 import (
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
 	"io"
 	"net"
 	"net/http"

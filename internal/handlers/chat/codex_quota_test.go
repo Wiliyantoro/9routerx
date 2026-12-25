@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/codexquota"
 )
 
 func TestNoteCodexQuotaError_CachesUsageLimitReached(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 func discoverWindowsLegacy(p daemon.ProcessInfo) ([]LegacyEntry, []string) {

@@ -9,11 +9,11 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/pricing"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ModelInfoObject represents a model entry in the /v1/models response. The

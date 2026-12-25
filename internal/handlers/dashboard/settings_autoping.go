@@ -4,7 +4,7 @@ package dashboard
 import (
 	"fmt"
 
-	"9routerx/proxy/internal/schedule"
+	"github.com/yanstd888/9routerx/internal/schedule"
 )
 
 // mergeAutoPingSchedules replaces each auto-ping payload in `updates` with the

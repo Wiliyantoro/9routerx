@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // deepSeekToolTurnToClient serves a request that declared tools.

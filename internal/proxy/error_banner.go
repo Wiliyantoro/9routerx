@@ -9,7 +9,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // An upstream fault can arrive as HTTP 200 whose ONLY content is a status

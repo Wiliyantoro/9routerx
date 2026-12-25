@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // deprecationScope is the kv scope the gateway files model deprecations under.

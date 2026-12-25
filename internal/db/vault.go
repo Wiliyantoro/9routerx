@@ -22,9 +22,9 @@ import (
 	"fmt"
 	"slices"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // The three sealed column pairs on providerConnections.

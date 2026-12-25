@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"9routerx/proxy/internal/testnet"
+	"github.com/yanstd888/9routerx/internal/testnet"
 )
 
 func TestMain(m *testing.M) {

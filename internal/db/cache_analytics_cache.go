@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // The cache analytics read usageHistory with per-row JSON extraction on every

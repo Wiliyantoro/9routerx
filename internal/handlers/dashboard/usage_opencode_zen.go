@@ -16,7 +16,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // openCodeZenUsageURL is the provider default (registry). openCodeZenUsageURLFor

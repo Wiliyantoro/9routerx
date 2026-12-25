@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ForwardWindsurf routes completions through Codeium's gRPC-web chat endpoint

@@ -24,7 +24,7 @@ import (
 
 	"github.com/getlantern/systray"
 
-	"9routerx/proxy/internal/tray"
+	"github.com/yanstd888/9routerx/internal/tray"
 )
 
 //go:embed tray.ico

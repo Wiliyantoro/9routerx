@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
 )
 
 func testStore(t *testing.T) (*Store, string) {

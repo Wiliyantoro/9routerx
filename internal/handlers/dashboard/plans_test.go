@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // planRequest is this file's own write shape: it must not depend on the

@@ -2,8 +2,8 @@
 package resilience
 
 import (
-	"9routerx/proxy/internal/fairshare"
 	"context"
+	"github.com/yanstd888/9routerx/internal/fairshare"
 	"sync"
 	"time"
 )

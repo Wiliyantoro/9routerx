@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"9routerx/proxy/internal/testnet"
+	"github.com/yanstd888/9routerx/internal/testnet"
 )
 
 // ALLOW_PRIVATE_NETWORKING lets the handler tests reach their own httptest

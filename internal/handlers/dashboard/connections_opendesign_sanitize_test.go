@@ -3,7 +3,7 @@ package dashboard
 import (
 	"testing"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // The OpenDesign control-plane key never leaves the server in a provider API

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // A re-login mints a new plan JWT and bumps token_version, which kills the

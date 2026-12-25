@@ -5,10 +5,10 @@ import (
 	json "encoding/json/v2"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 func (h *DashboardHandler) writeDevinConnectionModels(w http.ResponseWriter, r *http.Request, conn *models.ProviderConnection) {

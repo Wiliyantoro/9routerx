@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // A capacity-adapter model is only reached because the request's original model

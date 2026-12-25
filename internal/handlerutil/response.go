@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // deterministicJSON makes Go maps serialize with their keys in sorted order, so

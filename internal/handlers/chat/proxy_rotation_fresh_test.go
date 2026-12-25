@@ -3,7 +3,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // Provider rotation prefers pools with no member that failed a live request in

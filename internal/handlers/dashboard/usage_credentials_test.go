@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // errRefreshRefused stands in for a refresh token the provider will not honour.
