@@ -254,7 +254,7 @@ jobs:
             // Catalog numbers come from tools/sitegen/counts.json, which the
             // provider-count generator refreshes from the live registry.
             const catalog = require("./tools/sitegen/counts.json");
-            const p = { name: "9routerx", version: v, description: "9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover. Routes across " + catalog.total + " providers, " + catalog.oauth + " OAuth and " + catalog.freeModels + " free models (" + catalog.keyless + " keyless).", bin: { "9routerx": "bin/launcher.js" }, files: ["bin"], optionalDependencies: { [plat("win32", "x64")]: v, [plat("linux", "x64")]: v, [plat("linux", "arm64")]: v, [plat("darwin", "x64")]: v, [plat("darwin", "arm64")]: v }, license: "MIT", repository: { type: "git", url: "git+https://github.com/yanstd888/9routerx.git" }, author: "Muhammad Dian (yanstd888)", keywords: ["9routerx","9router","ai-router","llm-gateway","ai-gateway","ai-proxy","token-saver","prompt-compression","claude-code","claude-code-proxy","cursor-proxy","cline","opencode","codex","openai-compatible","anthropic-compatible","free-ai-api","keyless-llm","mcp-server","a2a","semantic-cache","litellm-alternative","openrouter-alternative"], engines: { node: ">=18" }, publishConfig: { access: "public" } };
+            const p = { name: "9routerx", version: v, description: "9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover. Routes across " + catalog.total + " providers, " + catalog.oauth + " OAuth and " + catalog.freeModels + " free models (" + catalog.keyless + " keyless).", bin: { "9routerx": "bin/launcher.js" }, files: ["bin", "README.md"], optionalDependencies: { [plat("win32", "x64")]: v, [plat("linux", "x64")]: v, [plat("linux", "arm64")]: v, [plat("darwin", "x64")]: v, [plat("darwin", "arm64")]: v }, license: "MIT", homepage: "https://9routerx.yanstd.dev", repository: { type: "git", url: "git+https://github.com/yanstd888/9routerx.git" }, author: "Muhammad Dian (yanstd888)", keywords: ["9routerx","9router","ai-router","llm-gateway","ai-gateway","ai-proxy","token-saver","prompt-compression","claude-code","claude-code-proxy","cursor-proxy","cline","opencode","codex","openai-compatible","anthropic-compatible","free-ai-api","keyless-llm","mcp-server","a2a","semantic-cache","litellm-alternative","openrouter-alternative"], engines: { node: ">=18" }, publishConfig: { access: "public" } };
             require("fs").writeFileSync("pkg/9routerx/package.json", JSON.stringify(p, null, 2) + "\n");
           '
           # The launcher embeds the scope resolved above (@NPM_SCOPE@) so it
@@ -301,10 +301,32 @@ jobs:
           EOF
           sed -i "s/@NPM_SCOPE@/@${SCOPE}/" pkg/9routerx/bin/launcher.js
           node --check pkg/9routerx/bin/launcher.js
+          # npmjs.com renders the README that ships in the tarball. The root
+          # README uses relative images and repo-only links, so the wrapper
+          # copies the npm-ready file (absolute URLs only) instead.
+          README_SRC="packaging/npm/README.md"
+          if [ ! -f "${README_SRC}" ]; then
+            echo "::error::${README_SRC} is missing; refusing to publish 9routerx with no README"
+            exit 1
+          fi
+          cp "${README_SRC}" pkg/9routerx/README.md
+          node -e '
+            const p = require("./pkg/9routerx/package.json");
+            if (p.homepage !== "https://9routerx.yanstd.dev") {
+              console.error("assembled package.json homepage is " + JSON.stringify(p.homepage));
+              process.exit(1);
+            }
+            if (!p.repository || p.repository.url !== "git+https://github.com/yanstd888/9routerx.git") {
+              console.error("assembled package.json repository drifted: " + JSON.stringify(p.repository));
+              process.exit(1);
+            }
+          '
           echo "--- launcher.js ---"
           cat pkg/9routerx/bin/launcher.js
           echo "--- package.json ---"
           cat pkg/9routerx/package.json
+          echo "--- README.md (first lines) ---"
+          head -n 20 pkg/9routerx/README.md
 
       - name: Publish main wrapper package (idempotent)
         if: steps.creds.outputs.has_creds == 'true'
