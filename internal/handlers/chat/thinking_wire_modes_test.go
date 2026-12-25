@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"9routerx/proxy/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/thinking"
 )
 
 // TestInjectProviderThinkingDialectKeys dispositions the operator-override keys

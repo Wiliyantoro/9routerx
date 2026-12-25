@@ -15,7 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The target is operator input and the only thing standing between it and the

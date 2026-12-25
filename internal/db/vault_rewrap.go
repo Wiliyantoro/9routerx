@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // errSealedSlotMoved reports that the sealed pair changed between the read and

@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Tool-loop watchdog (N2): an agent stuck producing the same tool call with

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // The free-tier gate accounts its quota per x-opencode-project as well as per

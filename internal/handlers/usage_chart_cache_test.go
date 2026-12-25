@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // todaySeedTime stays inside the daily window and on the same UTC date as the

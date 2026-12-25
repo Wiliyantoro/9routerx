@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // transientRetryPolicy is the Go form of upstream's DEFAULT_RETRY_CONFIG

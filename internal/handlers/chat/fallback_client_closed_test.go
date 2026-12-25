@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestHandleAccountFallback_ClientCancelReports499 pins the status a client

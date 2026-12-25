@@ -22,9 +22,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/envcompat"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/envcompat"
 )
 
 const (

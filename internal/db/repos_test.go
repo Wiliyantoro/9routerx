@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 func setupTestDB(t testing.TB) (*sql.DB, func()) {

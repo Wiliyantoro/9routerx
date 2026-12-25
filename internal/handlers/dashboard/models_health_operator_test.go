@@ -9,9 +9,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	"9routerx/proxy/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
 )
 
 // The disabled-models write must tell the model-health loop what the operator

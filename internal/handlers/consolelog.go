@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/tracing"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/tracing"
 )
 
 // consolePingInterval matches the Next dashboard's 25s keepalive so proxies

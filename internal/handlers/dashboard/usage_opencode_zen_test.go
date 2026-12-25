@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func withOpenCodeZenUsageServer(t *testing.T, status int, body string) *string {

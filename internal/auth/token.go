@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // TokenInfo holds OAuth token data from a provider connection.

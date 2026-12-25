@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // Context-aware rotation guard: a fallback candidate whose context window

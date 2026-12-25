@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // The upstream Node implementation downloads cloudflared into

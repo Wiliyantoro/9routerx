@@ -11,9 +11,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleGetAutoBackup handles GET /api/settings/auto-backup.

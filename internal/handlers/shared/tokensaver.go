@@ -4,8 +4,8 @@ package shared
 import (
 	"sync"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/tokensaver"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
 )
 
 // TokenSaverConfig holds runtime-configurable token saver flags and levels.

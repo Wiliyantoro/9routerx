@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // DefaultTimeoutMs is the default timeout in milliseconds for compression requests,

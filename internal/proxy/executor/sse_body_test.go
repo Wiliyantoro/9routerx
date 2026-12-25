@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // jsonResponse now folds an event stream into one chat.completion, so the

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // "Did this request use the proxy?" has to be answerable from one usage line,

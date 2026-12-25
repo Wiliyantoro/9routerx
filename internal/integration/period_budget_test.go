@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // TestPeriodBudgetRefusesExhaustedKey drives the real router: a key with a

@@ -19,7 +19,7 @@ import (
 
 	fhttp "github.com/bogdanfinn/fhttp"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // geminiWebFakeUpstream is a gemini.google.com stand-in for one turn.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func TestHandleModelLookup_Kind(t *testing.T) {

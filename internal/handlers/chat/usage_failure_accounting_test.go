@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 func TestLogFailure_DifferentiatesCanceledFromError(t *testing.T) {

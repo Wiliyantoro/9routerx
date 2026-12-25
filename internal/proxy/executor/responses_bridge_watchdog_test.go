@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // stalledUpstream streams the answer and its finish_reason — the two chunks a

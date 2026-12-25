@@ -2,8 +2,8 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // repairToolCallIDsInMap ensures every role: "tool" message has a valid tool_call_id (PR #4090).

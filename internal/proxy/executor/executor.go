@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // LeaseStore is the cross-process session coordination backend,

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type notrackMessage struct {

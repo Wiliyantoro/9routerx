@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // TestVaultListHydratesTheCredential pins the list query's hydration.

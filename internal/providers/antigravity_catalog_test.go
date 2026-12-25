@@ -3,7 +3,7 @@ package providers_test
 import (
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestAntigravityCatalogIncludesGemini4Families keeps the combo model picker in

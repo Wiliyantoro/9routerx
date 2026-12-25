@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // recordedWriter records whether the handler committed a response head, so a

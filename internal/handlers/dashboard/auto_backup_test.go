@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestAutoBackupDashboardEndpoints(t *testing.T) {

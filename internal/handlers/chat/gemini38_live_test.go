@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // TestLiveE2E_Antigravity_Gemini38FlashMedium_RealChat hits the real upstream

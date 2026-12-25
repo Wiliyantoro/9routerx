@@ -2,9 +2,9 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/resilience"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/resilience"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // exhaustedBody renders an upstream 429 the way providers actually send it.

@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"9routerx/proxy/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/keikey"
 )
 
 // The N5 dashboard access token: hashed with the engine-key primitives,

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // TestCompress_ByteFloorCases tests the integrating function HeadroomClient.Compress

@@ -13,8 +13,8 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/aws"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/aws"
 )
 
 // bedrockConnectTimeout bounds dialling a Bedrock runtime host. It is not a whole-request

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Onboarding (N13): the first-run state the tour reads and the dismissal the

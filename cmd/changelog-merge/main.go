@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/changelogfrag"
+	"github.com/yanstd888/9routerx/internal/changelogfrag"
 )
 
 func main() {

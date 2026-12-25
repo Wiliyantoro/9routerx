@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // TrustedDashboardHost reports whether the request's Host header names a host

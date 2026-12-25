@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 func TestConsoleLogsLevelGetPut(t *testing.T) {

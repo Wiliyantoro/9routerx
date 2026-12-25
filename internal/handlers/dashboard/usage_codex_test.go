@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/codexquota"
 )
 
 func TestFetchCodexUsage_RendersBothWindows(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // PromptCacheProviderStats holds per-provider cache metrics.

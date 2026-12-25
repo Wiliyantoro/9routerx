@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestForwardRequest_SingleTokenFieldOnWire asserts that an outbound

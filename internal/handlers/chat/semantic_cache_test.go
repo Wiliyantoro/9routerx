@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestChatHandler_SemanticCacheHit(t *testing.T) {

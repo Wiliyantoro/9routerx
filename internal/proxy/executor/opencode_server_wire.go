@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/netguard"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/netguard"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // OpenCode CLI Server message parts. The server accepts bare text parts and

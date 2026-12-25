@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestFetchAntigravityProjectID_outcomes pins the classification that drives the

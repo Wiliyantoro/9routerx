@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"9routerx/proxy/internal/tokensaver"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
 )
 
 //go:embed src/*.md

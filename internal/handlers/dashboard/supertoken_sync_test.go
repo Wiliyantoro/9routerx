@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/providers"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func TestSuperTokenSyncAddsOnlyNewModels(t *testing.T) {

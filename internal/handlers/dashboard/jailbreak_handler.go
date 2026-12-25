@@ -11,12 +11,12 @@ import (
 	"time"
 	"unicode"
 
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Jailbreak management: agent prompt presets library, plus per-model preset binding.

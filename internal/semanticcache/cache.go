@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // Cache coordinates prompt/response caching with thread-safety and TTL support.

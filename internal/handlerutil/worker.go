@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"runtime/debug"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // RecoverWorker is deferred inside a worker goroutine: it turns a panic into a

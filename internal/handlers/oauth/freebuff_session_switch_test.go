@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func seedFreebuffConnection(t *testing.T, database *sql.DB, id, data string) {

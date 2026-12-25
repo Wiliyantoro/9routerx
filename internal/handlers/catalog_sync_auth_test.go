@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestSetupServerRouter_CatalogSyncIsAdminOnly pins that the catalog-sync

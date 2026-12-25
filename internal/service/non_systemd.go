@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // openRCServicePath is the service script location on OpenRC hosts. It is a

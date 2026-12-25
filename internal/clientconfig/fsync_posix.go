@@ -7,7 +7,7 @@ import (
 	"errors"
 	"syscall"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // fsyncDir flushes the directory entry the rename just changed, so a power

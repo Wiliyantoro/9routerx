@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/constants"
 	"errors"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // maxScanLineSize bounds one SSE line (a tool call or an inline image can be

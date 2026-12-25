@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // defaultInbandErrorStatus is reported when a provider-injected error event

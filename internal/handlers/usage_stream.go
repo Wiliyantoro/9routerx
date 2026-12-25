@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 const usagePingInterval = 25 * time.Second

@@ -4,17 +4,17 @@ package dashboard
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/freeresilience"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/modelhealth"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/proxyprobe"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/webexec"
 	"github.com/go-chi/chi/v5"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/proxyprobe"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/webexec"
 )
 
 // Default probe URLs for proxy pool health checks.

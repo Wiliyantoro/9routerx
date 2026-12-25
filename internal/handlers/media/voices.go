@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Voice listing for the media-providers dashboard. Mirrors the Next.js

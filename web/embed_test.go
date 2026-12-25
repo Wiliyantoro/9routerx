@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/web"
+	"github.com/yanstd888/9routerx/web"
 )
 
 func TestHandler_PWAAssets(t *testing.T) {

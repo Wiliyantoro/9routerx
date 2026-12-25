@@ -11,8 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/browsercookies"
-	"9routerx/proxy/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/browsercookies"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
 )
 
 // TestProviderWebLoginUnknownProvider answers 404 by name: a provider

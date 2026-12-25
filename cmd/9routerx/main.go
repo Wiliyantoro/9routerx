@@ -16,15 +16,15 @@ import (
 	"github.com/urfave/cli/v2"
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/app"
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/dashboard"
-	"9routerx/proxy/internal/handoff"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/app"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/dashboard"
+	"github.com/yanstd888/9routerx/internal/handoff"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // binaryName lets the same executable answer to `opencode-go`, so a renamed

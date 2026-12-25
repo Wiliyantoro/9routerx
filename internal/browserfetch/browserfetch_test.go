@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 func writeFixture(t *testing.T, name string) string {

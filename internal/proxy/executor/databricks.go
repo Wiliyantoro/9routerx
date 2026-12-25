@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // databricksPlaceholderHost is the pinned registry placeholder workspace. It

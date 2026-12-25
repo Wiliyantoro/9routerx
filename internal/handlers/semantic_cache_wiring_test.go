@@ -10,9 +10,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // SetupRoutes must hand back the chat handler that owns the engine's semantic

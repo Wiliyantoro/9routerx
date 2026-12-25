@@ -24,7 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const qoderRSAPublicKeyPEM = `-----BEGIN PUBLIC KEY-----

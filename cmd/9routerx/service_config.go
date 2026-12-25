@@ -9,7 +9,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // Service argv keeps the effective port/data location across supervisor logins.

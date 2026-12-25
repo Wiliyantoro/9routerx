@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 type codebuddySite struct {

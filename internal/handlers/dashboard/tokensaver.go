@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/tokensaver"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
 )
 
 // TestRTKRequest represents the request body for POST /api/tokensaver/rtk/test.

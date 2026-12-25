@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // dispatcherFixture is the shared harness: a repo with the webhookTargets

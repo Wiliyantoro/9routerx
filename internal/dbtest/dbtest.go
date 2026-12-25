@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // SchemaStatements returns all CREATE TABLE statements used by 9routerx tests.

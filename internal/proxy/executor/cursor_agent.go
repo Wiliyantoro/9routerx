@@ -24,10 +24,10 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/cursorsession"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // AgentService field numbers (upstream executor.js + cursorProtobuf.js).

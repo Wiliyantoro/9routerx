@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // bodyOf returns a JSON payload of exactly n bytes by padding the prompt field.

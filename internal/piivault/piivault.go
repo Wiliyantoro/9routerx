@@ -28,7 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/guardrails"
 )
 
 const (

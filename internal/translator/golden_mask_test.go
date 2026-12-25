@@ -25,7 +25,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/guardrails"
 )
 
 var updateGolden = flag.Bool("update-golden", false,

@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/thinking"
 )
 
 // wireHandler returns a ChatHandler with no repo: providerThinkingMode is ""

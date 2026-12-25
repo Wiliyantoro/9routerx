@@ -4,10 +4,10 @@ package dashboard
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // HandleGetProviderCatalog serves the provider registry the dashboard renders

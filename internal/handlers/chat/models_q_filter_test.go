@@ -4,7 +4,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestHandleModelsQFilter pins F11: a ?q= substring query narrows the catalog

@@ -2,7 +2,6 @@
 package mitm
 
 import (
-	"9routerx/proxy/internal/log"
 	"bufio"
 	"context"
 	"crypto"
@@ -10,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
 	"io"
 	"net"
 	"net/http"
@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/mitm/handlers"
+	"github.com/yanstd888/9routerx/internal/mitm/handlers"
 )
 
 // toolDomains maps SNI hostname → handler function.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // M-01 / AZ-02: a write-scope dashboard token writes only allowlisted operator

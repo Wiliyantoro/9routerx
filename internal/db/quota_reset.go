@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Resetting a key's token budget (#365).

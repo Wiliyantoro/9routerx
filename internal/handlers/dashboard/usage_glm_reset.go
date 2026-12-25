@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
 	"github.com/google/uuid"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 var (

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/guardrails"
 )
 
 // Outbound guardrail policy resolution is per-request work: Resolve walks the

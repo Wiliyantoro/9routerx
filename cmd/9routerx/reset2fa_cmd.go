@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
 
 	"github.com/urfave/cli/v2"
 	"golang.org/x/crypto/bcrypt"

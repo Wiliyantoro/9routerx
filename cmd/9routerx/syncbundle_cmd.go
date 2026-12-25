@@ -14,10 +14,10 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/syncbundle"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/syncbundle"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // syncBundleCommands returns the bundle subcommands for main's command list.

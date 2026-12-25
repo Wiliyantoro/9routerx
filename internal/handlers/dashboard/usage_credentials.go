@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // Credential refresh for GET /api/usage/{connectionId}, ported from upstream

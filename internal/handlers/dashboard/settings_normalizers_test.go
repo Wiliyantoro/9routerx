@@ -4,8 +4,8 @@ package dashboard
 import (
 	"testing"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // The section normalizers must leave a valid section in the payload so

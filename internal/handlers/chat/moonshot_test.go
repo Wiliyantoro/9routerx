@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 const moonshotUsageFixture = `"usage":{"prompt_tokens":20,"completion_tokens":5,"total_tokens":25,"cached_tokens":7}`

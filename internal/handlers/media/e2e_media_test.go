@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestE2E_EdgeTTS_LiveEndpoint(t *testing.T) {

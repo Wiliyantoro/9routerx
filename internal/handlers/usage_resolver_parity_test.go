@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // TestUsageResolversAgreeOnFallback pins R3: the Overview's resolver and the

@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/ghecopilot"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/ghecopilot"
 )
 
 // githubDeviceFlow parameterizes the same GitHub device grant without changing

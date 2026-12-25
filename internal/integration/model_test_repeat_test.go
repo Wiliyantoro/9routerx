@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 func TestModelTestWithoutEligibleConnectionIsSkipped(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	applog "9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxyprobe"
+	applog "github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxyprobe"
 )
 
 // Workers and per-probe timeout match the harvester's batch probe: eight

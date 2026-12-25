@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // sakooLiveKey returns the live key or skips the test. Every test in this file

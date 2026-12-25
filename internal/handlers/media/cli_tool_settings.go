@@ -11,9 +11,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/clientconfig"
-	chathandlers "9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
+	chathandlers "github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Handler for the nine CLI-client config adapters.

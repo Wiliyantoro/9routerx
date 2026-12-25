@@ -25,6 +25,6 @@ fi
 
 VERSION="$(cat VERSION)"
 echo "==> building 9routerx ${VERSION}"
-go build -ldflags="-s -w -X 9routerx/proxy/internal/updater.CurrentVersion=${VERSION}" \
+go build -ldflags="-s -w -X github.com/yanstd888/9routerx/internal/updater.CurrentVersion=${VERSION}" \
   -o ./9routerx ./cmd/9routerx/
 echo "==> ./9routerx"

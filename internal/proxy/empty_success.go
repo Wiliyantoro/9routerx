@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // A 200 response is not proof of an answer. Upstreams return 200 with an

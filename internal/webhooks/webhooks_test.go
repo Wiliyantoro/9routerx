@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/telegram"
+	"github.com/yanstd888/9routerx/internal/telegram"
 )
 
 // pointAtTestServer disables the SSRF guard for the loopback httptest origins

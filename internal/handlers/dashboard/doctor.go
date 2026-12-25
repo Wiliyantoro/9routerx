@@ -9,9 +9,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Doctor (N13): one endpoint that answers "is this install healthy" with

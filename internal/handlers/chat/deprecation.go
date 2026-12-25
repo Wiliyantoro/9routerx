@@ -2,12 +2,12 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/handlerutil"
 	"context"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // deprecationRecordTTL bounds how long a deprecation is cached in memory after

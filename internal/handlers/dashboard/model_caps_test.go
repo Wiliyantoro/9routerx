@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // fetchCaps calls GET /api/models/caps?provider=<provider> and returns the

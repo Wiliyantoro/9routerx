@@ -4,7 +4,7 @@ package chat
 import (
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Egress describes the path a request actually left the host by, in a form a log

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ForwardOpenAI sends an OpenAI-format request to the provider endpoint.

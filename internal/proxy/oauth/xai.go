@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // xaiClientID is the public OAuth client ID for xAI.

@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestExtractContent(t *testing.T) {

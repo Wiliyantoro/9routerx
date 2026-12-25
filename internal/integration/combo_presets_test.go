@@ -9,8 +9,8 @@ import (
 
 	"github.com/samber/lo"
 
-	"9routerx/proxy/internal/combopresets"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/combopresets"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // presetItem is one GET /api/combos/presets item.

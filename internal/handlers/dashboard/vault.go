@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // HandleGetVaultStatus handles GET /api/vault/status.

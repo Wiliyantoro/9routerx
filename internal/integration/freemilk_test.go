@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/providers/freemilk"
-	_ "9routerx/proxy/internal/testnet"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
+	_ "github.com/yanstd888/9routerx/internal/testnet"
 )
 
 func TestFreeMilkGate(t *testing.T) {

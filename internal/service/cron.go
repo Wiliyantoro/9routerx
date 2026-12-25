@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // cronMarker tags the @reboot line this package owns, so install stays

@@ -4,7 +4,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // A client-pinned connection must not serve a request when the dashboard has

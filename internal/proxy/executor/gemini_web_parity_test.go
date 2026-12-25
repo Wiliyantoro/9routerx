@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // The parity work against azrinaldi/gemini-stealth-bridge closed five gaps:

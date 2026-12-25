@@ -6,7 +6,7 @@ import (
 	"sort"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestRouteComboModelsParity pins the shared dispatcher used by both the chat

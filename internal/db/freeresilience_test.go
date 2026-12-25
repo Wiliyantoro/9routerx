@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
 )
 
 func TestFreeTierRecovery_RecordBumpsActiveRow(t *testing.T) {

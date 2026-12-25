@@ -4,7 +4,7 @@ package middleware
 import (
 	"net/http"
 
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // ProductIdentity stamps the API identity headers on every response

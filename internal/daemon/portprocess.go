@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 type ProcessInfo struct {

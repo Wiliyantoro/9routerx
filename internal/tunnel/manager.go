@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // workerBaseURL is the service that maps a shortId onto its tunnel URL, which

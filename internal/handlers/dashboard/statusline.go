@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // statuslineRow is one per-provider or per-model line a statusline consumer

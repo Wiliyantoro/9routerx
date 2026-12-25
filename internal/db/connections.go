@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // providerConnectionColumns is the single column list every connection read

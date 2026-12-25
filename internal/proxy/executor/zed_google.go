@@ -16,8 +16,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // zedGeminiStream translates a Zed google stream into OpenAI chat SSE.

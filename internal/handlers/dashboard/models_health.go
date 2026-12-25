@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
 )
 
 // HandleGetModelHealth handles GET /api/models/health.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
 )
 
 // TestHandleGetProvidersHealth covers the B.3 endpoint: the roster lists the

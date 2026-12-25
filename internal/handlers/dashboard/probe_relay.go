@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // probeRelayTarget is the upstream a relay pool fronts: the origin to dial and

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Stealth mode: the difference between a browser-login provider that survives

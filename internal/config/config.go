@@ -15,8 +15,8 @@ import (
 
 	"github.com/spf13/viper"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // DefaultPort is the port the gateway binds when PORT is unset. It lives here

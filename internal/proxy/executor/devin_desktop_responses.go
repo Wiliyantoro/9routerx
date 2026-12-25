@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 type devinDesktopResponsesBridge struct {

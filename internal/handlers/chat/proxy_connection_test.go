@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestGetClientForConnection_ProxyPool(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // A device-flow login is a credential write like any other: on a vault-enabled

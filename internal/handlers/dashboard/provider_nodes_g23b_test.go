@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // The G23b spec (docs/superpowers/specs/2026-10-19-mmf-selfhosted-spec.md §7)

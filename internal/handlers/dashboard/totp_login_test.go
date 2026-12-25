@@ -13,7 +13,7 @@ import (
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 func totpLoginRequest(t *testing.T, h *DashboardHandler, path, password, code string) *httptest.ResponseRecorder {

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Provider node ids are not opaque to the operator: they are the storage key

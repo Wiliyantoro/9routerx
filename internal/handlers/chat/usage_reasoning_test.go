@@ -6,8 +6,8 @@ import (
 	json "encoding/json/v2"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // TestUsageHistoryStoresReasoningTokens covers the stored token JSON: the

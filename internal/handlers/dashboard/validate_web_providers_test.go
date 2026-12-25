@@ -8,7 +8,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // deepSeekProbeBody builds the users/current envelope the probe reads. The web

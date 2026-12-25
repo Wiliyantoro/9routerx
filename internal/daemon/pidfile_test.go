@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // pidLine renders a claim the way writePID does.

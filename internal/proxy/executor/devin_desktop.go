@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // ForwardDevinDesktop executes the native Connect-protobuf Desktop protocol.

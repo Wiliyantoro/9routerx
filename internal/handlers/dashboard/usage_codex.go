@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/codexquota"
 )
 
 // Codex usage fetcher — port of open-sse/services/usage/codex.js

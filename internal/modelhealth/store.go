@@ -5,7 +5,7 @@ import (
 	json "encoding/json/v2"
 	"strings"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // RepoStore adapts the dashboard repository to the loop's Store interface.

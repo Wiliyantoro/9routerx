@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // tunnelDir is where cloudflared's PID file and the quick-tunnel state live.

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Generic web-login runner (weblogin_run.go): one flow per configured

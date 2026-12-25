@@ -16,7 +16,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // canonicalJSON marshals deterministically so parsed values can be compared

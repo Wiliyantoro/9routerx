@@ -13,10 +13,10 @@ import (
 
 	"github.com/samber/lo"
 
-	"9routerx/proxy/internal/combos/smart"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/combos/smart"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Smart select combo: the pattern rules that keep a combo's membership in step

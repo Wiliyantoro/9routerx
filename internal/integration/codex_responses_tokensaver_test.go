@@ -10,9 +10,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/app"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers"
+	"github.com/yanstd888/9routerx/internal/app"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers"
 )
 
 // A /v1/responses client on a Responses-speaking upstream with a token saver

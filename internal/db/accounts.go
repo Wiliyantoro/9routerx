@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 const modelLockPrefix = "modelLock_"

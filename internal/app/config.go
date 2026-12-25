@@ -4,7 +4,7 @@ package app
 import (
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // ConfigModule loads config.Config, provides *viper.Viper, and provides CLI/environment parameters.

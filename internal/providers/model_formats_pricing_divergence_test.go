@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Price and lane are two different questions that share a vocabulary, and

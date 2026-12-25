@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestE2E_Streaming_MetricsAndUsage verifies end-to-end SSE streaming request flow:

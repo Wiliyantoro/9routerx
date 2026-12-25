@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // TestTokenUsageSinceQueryPlan pins the plan of the single-key lifetime spend

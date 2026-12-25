@@ -4,7 +4,7 @@ package chat
 import (
 	"sync/atomic"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 	"math"
 )
 

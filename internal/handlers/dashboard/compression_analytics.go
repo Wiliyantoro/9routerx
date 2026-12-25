@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleGetCompressionAnalytics handles GET /api/analytics/compression.

@@ -1,7 +1,7 @@
 // 9RouterX — ported & modified by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package executor
 
-import "9routerx/proxy/internal/proxy"
+import "github.com/yanstd888/9routerx/internal/proxy"
 
 // opencodeSessionHint resolves the upstream session a free-lane request
 // travels with.
