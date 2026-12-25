@@ -7,6 +7,8 @@ import {
   getStatusVariant,
   hasMeasuredLatency,
   isFailedStatus,
+  isPoolBound,
+  partitionFailedPools,
   poolStatusCounts,
   sortProxyPools
 } from './helpers'
@@ -75,6 +77,27 @@ describe('isFailedStatus', () => {
     expect(isFailedStatus(pool({ testStatus: 'active' }))).toBe(false)
     expect(isFailedStatus(pool({ testStatus: 'unknown' }))).toBe(false)
     expect(isFailedStatus(pool())).toBe(false)
+  })
+})
+
+describe('isPoolBound / partitionFailedPools', () => {
+  test('a pool is bound by a connection count, a connection, or a provider strategy', () => {
+    expect(isPoolBound(pool({ boundConnectionCount: 1 }))).toBe(true)
+    expect(isPoolBound(pool({ usedBy: { connections: [{ id: 'c1' }] } }))).toBe(true)
+    expect(isPoolBound(pool({ usedBy: { providers: ['opencode'] } }))).toBe(true)
+    expect(isPoolBound(pool({ boundConnectionCount: 0, usedBy: { connections: [], providers: [] } }))).toBe(false)
+    expect(isPoolBound(pool())).toBe(false)
+  })
+
+  test('only failed pools are partitioned, and bound failed pools are kept out of the delete target', () => {
+    const deletable = pool({ id: 'free', testStatus: 'failed' })
+    const bound = pool({ id: 'pinned', testStatus: 'failed', boundConnectionCount: 1 })
+    const healthy = pool({ id: 'ok', testStatus: 'passed', boundConnectionCount: 1 })
+    const upstreamError = pool({ id: 'error', testStatus: 'error', usedBy: { providers: ['openai'] } })
+
+    const result = partitionFailedPools([deletable, bound, healthy, upstreamError])
+    expect(result.deletable.map((p) => p.id)).toEqual(['free'])
+    expect(result.bound.map((p) => p.id)).toEqual(['pinned', 'error'])
   })
 })
 
