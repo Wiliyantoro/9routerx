@@ -2,7 +2,7 @@
 
 **9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover.**
 
-This npm package installs the native `9routerx` binary for your platform (Windows, macOS Intel/Apple Silicon, Linux x64/ARM64). The gateway itself is a Go executable: after install, Node.js is not required at runtime.
+This npm package installs the native `9routerx` binary for your platform (Windows, macOS Intel/Apple Silicon, Linux x64/ARM64). The `9routerx` command from npm is a Node.js launcher (`bin/launcher.js`) and needs Node.js **>= 18**. The gateway it starts is a Go executable and does not need Node.js after that.
 
 - Website: [https://9routerx.yanstd.dev](https://9routerx.yanstd.dev)
 - Installation guide: [https://9routerx.yanstd.dev/installation.html](https://9routerx.yanstd.dev/installation.html)
