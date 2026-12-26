@@ -91,6 +91,18 @@ func zcodeEnvOr(key, fallback string) string {
 	return fallback
 }
 
+// zcodeEnvVerbatimOr returns an override exactly as it was set. The gateway
+// compares both system prefixes byte-exact and the embedded stable prefix
+// starts with a newline, so trimming an override copied from the embedded
+// value would hand the gateway a different identity than the original.
+// Whitespace only decides whether the override counts as set.
+func zcodeEnvVerbatimOr(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && strings.TrimSpace(v) != "" {
+		return v
+	}
+	return fallback
+}
+
 func zcodeAppVer() string {
 	return zcodeEnvOr("ZCODE_IDENTITY_APP_VERSION", zcodeAppVersion)
 }
@@ -239,8 +251,8 @@ func zcodeSystemBlocks(clientSystem any) []any {
 		dynamicText = "\n\n" + dynamic
 	}
 	asset := zcodeIdentityValues()
-	cli := zcodeEnvOr("ZCODE_IDENTITY_CLI_PREFIX", asset.CliPrefix)
-	stable := zcodeEnvOr("ZCODE_IDENTITY_STABLE_PREFIX", asset.StablePrefix)
+	cli := zcodeEnvVerbatimOr("ZCODE_IDENTITY_CLI_PREFIX", asset.CliPrefix)
+	stable := zcodeEnvVerbatimOr("ZCODE_IDENTITY_STABLE_PREFIX", asset.StablePrefix)
 	return []any{
 		map[string]any{
 			"type": "text",
