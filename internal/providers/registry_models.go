@@ -1,7 +1,10 @@
 // 9RouterX — all source code port and modification by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package providers
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
 
 // CodexAutoPingModel is the model used to auto-ping the Codex 5h reset window.
 const CodexAutoPingModel = "gpt-5.6-terra"
@@ -1046,4 +1049,32 @@ func GetProviderModels(aliasOrID string) []string {
 		}
 	}
 	return nil
+}
+
+// providerModelSet caches a provider's model id set for O(1) membership
+// checks. The ProviderModels slices are assigned once at package init and
+// never mutated afterwards, so a cached set stays valid for the process
+// lifetime; the cache is lazily built on first use per provider.
+var providerModelSetCache sync.Map // aliasOrID -> map[string]struct{}
+
+// ContainsProviderModel reports whether the provider (or alias) lists the
+// model id. Hot fallback-chain paths scan the model list per candidate
+// provider; the cached set turns the scan into one map lookup.
+func ContainsProviderModel(aliasOrID, model string) bool {
+	if model == "" {
+		return false
+	}
+	if v, ok := providerModelSetCache.Load(aliasOrID); ok {
+		set, _ := v.(map[string]struct{})
+		_, found := set[model]
+		return found
+	}
+	models := GetProviderModels(aliasOrID)
+	set := make(map[string]struct{}, len(models))
+	for _, m := range models {
+		set[m] = struct{}{}
+	}
+	providerModelSetCache.Store(aliasOrID, set)
+	_, found := set[model]
+	return found
 }

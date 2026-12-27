@@ -69,12 +69,7 @@ func providerServesModel(provider, model string) bool {
 	if providers.IsFreeModel(provider, providers.FreeModelCandidate{ID: model}) {
 		return true
 	}
-	for _, listed := range providers.GetProviderModels(provider) {
-		if listed == model {
-			return true
-		}
-	}
-	return false
+	return providers.ContainsProviderModel(provider, model)
 }
 
 // freeFallbackCandidates lists the healthy free providers other than the
