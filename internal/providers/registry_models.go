@@ -2,6 +2,7 @@
 package providers
 
 import (
+	"slices"
 	"strings"
 	"sync"
 )
@@ -728,19 +729,19 @@ var ProviderModelKinds = map[string]map[string]string{
 		"embedding-001":    "embedding",
 		"gemini-2.0-flash": "stt",
 		"gemini-2.5-flash-native-audio-preview-09-17": "stt",
-		"gemini-2.5-flash":               "stt",
-		"gemini-2.5-flash-image":         "image",
-		"gemini-2.5-flash-lite":          "stt",
-		"gemini-2.5-flash-preview-tts":   "tts",
-		"gemini-2.5-pro":                 "stt",
-		"gemini-2.5-pro-preview-tts":     "tts",
-		"gemini-3-pro-image-preview":     "image",
-		"gemini-3.1-flash-image-preview": "image",
-		"gemini-3.1-flash-tts-preview":   "tts",
-		"gemini-embedding-001":           "embedding",
-		"gemini-embedding-2-preview":     "embedding",
-		"text-embedding-004":             "embedding",
-		"text-embedding-005":             "embedding",
+		"gemini-2.5-flash":                            "stt",
+		"gemini-2.5-flash-image":                      "image",
+		"gemini-2.5-flash-lite":                       "stt",
+		"gemini-2.5-flash-preview-tts":                "tts",
+		"gemini-2.5-pro":                              "stt",
+		"gemini-2.5-pro-preview-tts":                  "tts",
+		"gemini-3-pro-image-preview":                  "image",
+		"gemini-3.1-flash-image-preview":              "image",
+		"gemini-3.1-flash-tts-preview":                "tts",
+		"gemini-embedding-001":                        "embedding",
+		"gemini-embedding-2-preview":                  "embedding",
+		"text-embedding-004":                          "embedding",
+		"text-embedding-005":                          "embedding",
 	},
 	"gh": {
 		"text-embedding-3-small": "embedding",
@@ -1052,9 +1053,11 @@ func GetProviderModels(aliasOrID string) []string {
 }
 
 // providerModelSet caches a provider's model id set for O(1) membership
-// checks. The ProviderModels slices are assigned once at package init and
-// never mutated afterwards, so a cached set stays valid for the process
-// lifetime; the cache is lazily built on first use per provider.
+// checks. Static ProviderModels slices are assigned once at package init and
+// never mutated afterwards, so their cached set stays valid for the process
+// lifetime; the cache is lazily built on first use per provider. Providers
+// whose catalogue can change at runtime (the CommandCode Goat feed) bypass
+// the cache.
 var providerModelSetCache sync.Map // aliasOrID -> map[string]struct{}
 
 // ContainsProviderModel reports whether the provider (or alias) lists the
@@ -1063,6 +1066,11 @@ var providerModelSetCache sync.Map // aliasOrID -> map[string]struct{}
 func ContainsProviderModel(aliasOrID, model string) bool {
 	if model == "" {
 		return false
+	}
+	if isCommandCodeGoatProvider(aliasOrID) {
+		// The feed snapshot can be replaced at any time; a cached set would
+		// keep serving the previous catalogue.
+		return slices.Contains(GetProviderModels(aliasOrID), model)
 	}
 	if v, ok := providerModelSetCache.Load(aliasOrID); ok {
 		set, _ := v.(map[string]struct{})
