@@ -13,8 +13,6 @@ package syncbundle
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -325,21 +323,6 @@ func importWebhooks(repo *db.Repo, targets []db.WebhookTarget, count *SectionCou
 		}
 	}
 	return nil
-}
-
-// apiKeyExists probes the apiKeys table by id. There is no exported
-// by-id getter (the read paths key on the key value or its hash), and the
-// probe is one indexed point query.
-func apiKeyExists(repo *db.Repo, id string) (bool, error) {
-	var one int
-	err := repo.RawDB().QueryRowContext(context.Background(), `SELECT 1 FROM apiKeys WHERE id = ? LIMIT 1`, id).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 // setConnectionInactive applies a bundle's disabled flag. One guarded UPDATE
