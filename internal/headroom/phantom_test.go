@@ -269,11 +269,11 @@ func TestHeadroomPhantomWarning_Text(t *testing.T) {
 		After:  HeadroomSizes{BodyBytes: 99500, MessageBytes: 990},
 	}
 	warning := FormatHeadroomPhantomWarning(diag)
-	if !strings.Contains(warning, "reported token delta, but messages and outbound JSON shrank <5%") {
+	if !strings.Contains(warning, "reported token delta, but messages and outbound JSON shrank less than expected") {
 		t.Errorf("expected updated warning text in %q", warning)
 	}
-	if strings.Contains(warning, "reported token delta, but outbound JSON shrank <5%;") {
-		t.Errorf("warning still contains obsolete text: %q", warning)
+	if strings.Contains(warning, "shrank <5%") {
+		t.Errorf("warning still contains obsolete threshold text: %q", warning)
 	}
 }
 

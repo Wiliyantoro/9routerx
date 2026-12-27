@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -834,4 +835,51 @@ func TestCompress_AcceptsRealSaving(t *testing.T) {
 	if string(got) == body {
 		t.Fatalf("body was not replaced")
 	}
+}
+
+// TestCompress_GateRatioIntensity pins the intensity-dependent commit gate:
+// a shrink between 5% and 20% (here ~10%) is committed at standard (ratio 0.05)
+// but rejected at extreme (ratio 0.20). Tool-free body so the extreme tool
+// guard does not shortcut the test.
+func TestCompress_GateRatioIntensity(t *testing.T) {
+	longContent := strings.Repeat("a", 2000)
+	shortContent := strings.Repeat("b", 1800)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+			"messages": [{"role": "user", "content": "` + shortContent + `"}],
+			"tokens_saved": 100
+		}`))
+	}))
+	defer ts.Close()
+
+	client := NewClient(ts.URL, "", nil)
+	body := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"` + longContent + `"}]}`)
+
+	t.Run("standardCommits", func(t *testing.T) {
+		resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "standard")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !compressed {
+			t.Fatalf("standard: expected ~10%% shrink to commit, got compressed=false")
+		}
+		if len(resBody) >= len(body) {
+			t.Errorf("standard: committed a body that did not shrink (%d -> %d)", len(body), len(resBody))
+		}
+	})
+
+	t.Run("extremeRejects", func(t *testing.T) {
+		resBody, compressed, err := client.Compress(context.Background(), body, "gpt-4o", 1000, "extreme")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if compressed {
+			t.Fatalf("extreme: expected ~10%% shrink to be rejected, got compressed=true")
+		}
+		if string(resBody) != string(body) {
+			t.Errorf("extreme: expected original body back, got different body")
+		}
+	})
 }

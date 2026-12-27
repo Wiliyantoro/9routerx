@@ -30,7 +30,9 @@ const (
 
 	// HeadroomPhantomWarningText is the upstream warning message emitted when phantom savings is detected.
 	// Updated from "reported token delta, but outbound JSON shrank <5%" in decolua/9router#4855.
-	HeadroomPhantomWarningText = "reported token delta, but messages and outbound JSON shrank <5%"
+	// The threshold is intensity-dependent, so the wording stays neutral: the applied
+	// ratio is formatted by FormatHeadroomPhantomWarning into the log line.
+	HeadroomPhantomWarningText = "reported token delta, but messages and outbound JSON shrank less than expected"
 )
 
 // IntensityMinShrinkRatio maps an RTK intensity to the phantom-savings shrink
