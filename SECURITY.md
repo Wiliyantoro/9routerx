@@ -67,9 +67,16 @@ the latest stable release.
   and GitHub Releases for `yanstd888/9routerx` — report any other URL in a
   running binary as suspicious.
 - Provider credentials and OAuth tokens are stored **plaintext in SQLite by
-  design**; mitigation is file-level only (DB file chmod 0600 re-asserted on
-  every open, WAL/-shm sidecars retightened). Anyone with local disk or root
-  access can read every stored key; there is no encryption at rest.
+  default** (no `ROUTER_MASTER_KEY` set); mitigation is file-level only (DB
+  file chmod 0600 re-asserted on every open, WAL/-shm sidecars retightened,
+  `internal/db/client.go:57,91`). Anyone with local disk or root access can
+  read every stored key.
+- Setting `ROUTER_MASTER_KEY` enables the optional vault that seals the
+  credential slots (`internal/db/vault.go`): the sealed column pairs on
+  `providerConnections` (`apiKey`, `clientSecret`, `accessToken`,
+  `authToken`, `refreshToken`). An attacker with disk/root access can still
+  read everything that remains unsealed, or every credential when no key is
+  set.
 
 Full hardening guidance: [`README.md`](README.md#security-and-privacy)
 (auth and remote access) and [`ARCHITECTURE.md`](ARCHITECTURE.md) (proxy
