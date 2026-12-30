@@ -922,7 +922,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
           </span>
         </div>
         <p class="text-sm text-text-muted">
-          t('git/grep/ls/tree/logs → 60-90% fewer input tokens (55 OmniRoute filters)')
+          {t('git/grep/ls/tree/logs → 60-90% fewer input tokens (55 OmniRoute filters)')}
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
