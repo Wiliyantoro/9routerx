@@ -124,7 +124,7 @@
       loadError = null
     } catch (err) {
       console.error('Error fetching proxy pools:', err)
-      loadError = err instanceof Error ? err.message : 'Failed to load proxy pools'
+      loadError = err instanceof Error ? err.message : t('Failed to load proxy pools')
     } finally {
       loading = false
     }
@@ -327,11 +327,11 @@
                 : `Cannot delete: the pool is still in use (${data.boundConnectionCount || 0} binding(s)).`
             )
           } else {
-            notifications.error(data.error || data?.error?.message || 'Failed to delete proxy pool')
+            notifications.error(data.error || data?.error?.message || t('Failed to delete proxy pool'))
           }
         } catch (err) {
           console.error('Error deleting proxy pool:', err)
-          notifications.error('Failed to delete proxy pool')
+          notifications.error(t('Failed to delete proxy pool'))
         }
       },
     }
@@ -827,7 +827,7 @@
     label={t('No Proxy')}
     bind:value={formData.noProxy}
     placeholder={t('localhost,127.0.0.1,.internal')}
-    hint="Comma-separated hosts/domains to bypass proxy"
+    hint={t('Comma-separated hosts/domains to bypass proxy')}
   />
 
   <div
@@ -1272,7 +1272,7 @@ http://host:port
           label={t('Project Name')}
           bind:value={vercelForm.projectName}
           placeholder={t('my-relay')}
-          hint="Unique name for your Vercel project. Leave empty for auto-generated name."
+          hint={t('Unique name for your Vercel project. Leave empty for auto-generated name.')}
         />
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button
@@ -1317,7 +1317,7 @@ http://host:port
           label={t('Account ID')}
           bind:value={cloudflareForm.accountId}
           placeholder={t('your-cloudflare-account-id')}
-          hint="Found on the right side of the Cloudflare dashboard overview page."
+          hint={t('Found on the right side of the Cloudflare dashboard overview page.')}
         />
         <div>
           <Input
@@ -1338,7 +1338,7 @@ http://host:port
           label={t('Worker Name')}
           bind:value={cloudflareForm.projectName}
           placeholder={t('my-relay')}
-          hint="Unique name for your Cloudflare Worker. Leave empty for auto-generated name."
+          hint={t('Unique name for your Cloudflare Worker. Leave empty for auto-generated name.')}
         />
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button
@@ -1393,13 +1393,13 @@ http://host:port
           label={t('Organization Domain')}
           bind:value={denoForm.orgDomain}
           placeholder={t('your-org.deno.net')}
-          hint="Organization's default domain. Your relay URL will be in the format: https://my-relay.your-org.deno.net"
+          hint={t("Organization's default domain. Your relay URL will be in the format: https://my-relay.your-org.deno.net")}
         />
         <Input
           label={t('App Name')}
           bind:value={denoForm.projectName}
           placeholder={t('deno-relay')}
-          hint="Unique app name. Leave empty for auto-generated name."
+          hint={t('Unique app name. Leave empty for auto-generated name.')}
         />
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button
@@ -1455,7 +1455,7 @@ http://host:port
           label={t('Site Name')}
           bind:value={netlifyForm.projectName}
           placeholder={t('netlify-relay')}
-          hint="Unique site name (lowercase letters, numbers, hyphens). Your relay URL will be https://site-name.netlify.app/.netlify/functions/relay"
+          hint={t('Unique site name (lowercase letters, numbers, hyphens). Your relay URL will be https://site-name.netlify.app/.netlify/functions/relay')}
         />
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button
@@ -1562,7 +1562,7 @@ http://host:port
 
     <Modal
       isOpen={boundFailedPools.length > 0}
-      title="Failed proxies still in use"
+      title={t('Failed proxies still in use')}
       size="lg"
       onClose={() => (boundFailedPools = [])}
     >

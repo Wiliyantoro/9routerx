@@ -46,7 +46,7 @@
   let validateState = $state<Record<string, 'checking' | 'valid' | 'invalid' | null>>({})
   let validateError = $state<Record<string, string>>({})
   // Per-card selection and collapse state. A multi-provider link is a list the
-  // operator triages, so "which of these do I actually want" and "show me the
+  // operator triages, so t("which of these do I actually want") and "show me the
   // details of this one" are per-card, not modal-wide.
   let cardChecked = $state<Record<string, boolean>>({})
   let cardExpanded = $state<Record<string, boolean>>({})
@@ -310,7 +310,7 @@
     // and adding it anyway would make the checkbox decorative.
     const selected = links.filter((l) => cardChecked[l.prov] !== false)
     if (selected.length === 0) {
-      error = 'Select at least one provider to add.'
+      error = t('Select at least one provider to add.')
       return
     }
     busy = true
@@ -364,7 +364,7 @@
     <div class="flex flex-col gap-4">
       <p class="text-sm text-text-muted">
         {links.length === 1
-          ? 'Review what this link will add, then confirm. Nothing is written until you press Add.'
+          ? t('Review what this link will add, then confirm. Nothing is written until you press Add.')
           : `This link adds ${links.length} providers. Review each one, then confirm.`}
       </p>
 
@@ -375,8 +375,8 @@
         {@const checked = cardChecked[link.prov] !== false}
         <div class="rounded-lg border border-border-subtle bg-surface-2/40 {checked ? '' : 'opacity-60'}">
           <!-- Header row: the checkbox selects this provider, the rest of the row
-               expands it. Two separate hit targets, because "don't add this one"
-               and "let me look at this one" are different intents. -->
+               expands it. Two separate hit targets, because t("don't add this one")
+               and t("let me look at this one") are different intents. -->
           <div class="flex items-center gap-2 p-3">
             <input
               type="checkbox"

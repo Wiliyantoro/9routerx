@@ -9,6 +9,7 @@
     comboStrategyOptions,
     comboWriteStrategy,
     DEFAULT_COMBO_STRATEGY,
+    INHERIT_STRATEGY,
     getComboModels,
     parseCapacityAdapterSettings,
     updateComboStrategy,
@@ -528,7 +529,7 @@
     isAutoFreeBusy = true
     try {
       const res = await api.autoFreeCombo()
-      notifications.success(`Auto Free Tier combo rebuilt (${res.models?.length ?? 0} models)`)
+      notifications.success(`${t('Auto Free Tier combo rebuilt')} (${res.models?.length ?? 0} ${t('models')})`)
       onRefresh()
     } catch (e) {
       notifications.error(formatApiError(e))
@@ -545,9 +546,9 @@
     try {
       const res = await api.autoFamilyCombos()
       if (res.count > 0) {
-        notifications.success(`Built ${res.count} family combo${res.count === 1 ? '' : 's'}: ${res.created.join(', ')}`)
+        notifications.success(`${t('Built')} ${res.count} ${res.count === 1 ? t('family combo') : t('family combos')}: ${res.created.join(', ')}`)
       } else {
-        notifications.info('No model family has enough connected members yet')
+        notifications.info(t('No model family has enough connected members yet'))
       }
       onRefresh()
     } catch (e) {
@@ -675,7 +676,7 @@
       notifications.info(
         res?.count
           ? `Auto Intelligence: ${res.count} model(s) ready in "${res.name}".`
-          : 'Auto Intelligence: the combo is up to date.'
+          : t('Auto Intelligence: the combo is up to date.')
       )
       onRefresh()
     } catch (e) {
@@ -759,7 +760,9 @@
               >
                 <option value="" disabled>{t('Set strategy…')}</option>
                 {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
-                  <option value={strategy.value}>{strategy.label}</option>
+                  <option value={strategy.value}>{strategy.value === INHERIT_STRATEGY
+                    ? t('Inherit global') + ' — ' + t(strategy.label.slice('Inherit global — '.length))
+                    : t(strategy.label)}</option>
                 {/each}
               </select>
             </div>

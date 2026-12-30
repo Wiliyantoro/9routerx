@@ -569,7 +569,7 @@
           ? 'border-brand-500/50 bg-brand-500/10'
           : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">{t('Active')}</span>
+        <span class="block text-[11px] text-text-muted">{t(t('Active'))}</span>
         <span class="mt-0.5 flex items-center gap-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
           <span class="text-sm font-semibold font-mono text-text-main">{activeCount}</span>
@@ -755,7 +755,7 @@
         {fullWidth}
         minWidth="13rem"
       >
-        <MenuItem label="Edit key &amp; policy" icon="tune" onSelect={() => (policyKey = k)} />
+        <MenuItem label={t('Edit key & policy')} icon="tune" onSelect={() => (policyKey = k)} />
         <MenuItem
           label={t('Regenerate secret')}
           icon="autorenew"
@@ -879,7 +879,7 @@
             onclick={() => handleCopy(k)}
             class="shrink-0 p-1 rounded-md text-text-muted hover:text-brand-500 hover:bg-surface-2 transition-colors cursor-pointer"
             aria-label={`Copy key ${keyLabel(k)}`}
-            title="Copy key"
+            title={t('Copy key')}
           >
             {#if copiedId === k.id}
               <Check class="w-3.5 h-3.5 text-success" />
@@ -945,7 +945,7 @@
           : 'text-text-muted'}"
       >
         <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-        {active ? 'Active' : 'Paused'}
+        {active ? 'Active' : t('Paused')}
       </span>
     {/snippet}
     {#if visibleKeys.length === 0}
@@ -1104,7 +1104,7 @@
               <td data-label={t('Token')} class="py-3 px-3">
                 {@render secretCell(k, tokenChipWidth)}
               </td>
-              <td data-label="Policy &amp; created" class="py-3 px-3 hidden lg:table-cell">
+              <td data-label={t('Policy & created')} class="py-3 px-3 hidden lg:table-cell">
                 {@render policyCell(k)}
               </td>
               <td data-label={t('Usage')} class="py-3 px-3">

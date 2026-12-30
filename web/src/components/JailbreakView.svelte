@@ -206,7 +206,7 @@
   async function importFromGithub() {
     const urls = importUrls
     if (urls.length === 0) {
-      importStatus = 'Enter a repository or URL first, e.g. togg53192-cmd/jailbreaks'
+      importStatus = t('Enter a repository or URL first, e.g. togg53192-cmd/jailbreaks')
       return
     }
     importing = true
@@ -295,7 +295,7 @@
   async function runTestMatch() {
     const id = testMatchId.trim()
     if (!id) {
-      testMatchError = 'Enter a model, provider, or combo id.'
+      testMatchError = t('Enter a model, provider, or combo id.')
       return
     }
     testMatchLoading = true
@@ -850,7 +850,7 @@
   async function bindModel() {
     const id = bindModelId.trim()
     if (!id) {
-      bindError = 'Enter a model, provider, or combo id.'
+      bindError = t('Enter a model, provider, or combo id.')
       return
     }
     bindError = ''
@@ -1439,7 +1439,7 @@
               onclick={togglePreview}
               class="text-[11px] text-text-muted hover:text-brand-500 hover:underline"
             >
-              {previewOpen ? 'Hide' : 'Show payload'}
+              {previewOpen ? t('Hide') : t('Show payload')}
             </button>
           </div>
           {#if previewOpen}
@@ -1602,13 +1602,13 @@
       </label>
       <KeywordRules
         label={t('Keywords (include)')}
-        hint="Every model id matching one of these rules resolves to this preset — across providers and combo legs."
+        hint={t('Every model id matching one of these rules resolves to this preset — across providers and combo legs.')}
         rules={presetForm.keywords}
         onchange={(next) => (presetForm.keywords = next)}
       />
       <KeywordRules
         label={t('Excludes (deny)')}
-        hint="Models matching one of these rules never get this preset, even when a keyword above matches."
+        hint={t('Models matching one of these rules never get this preset, even when a keyword above matches.')}
         rules={presetForm.excludes}
         onchange={(next) => (presetForm.excludes = next)}
       />
@@ -1785,7 +1785,7 @@
         <p class="text-xs text-text-subtle">
           {bindingEditId
             ? 'The id is what the client sends, so it cannot change here. Unbind and re-add to bind a different id.'
-            : 'Type one model, provider, or combo id exactly as the client sends it, then pick the preset it resolves to.'}
+            : t('Type one model, provider, or combo id exactly as the client sends it, then pick the preset it resolves to.')}
         </p>
         <label class="block space-y-1.5">
           <span class="text-xs text-text-muted">{t('Model / provider / combo id')}</span>

@@ -1,5 +1,6 @@
 // 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id
 import { api, type ProviderConnection } from '../../api/client'
+import { t } from '../../lib/i18n.svelte'
 
 /**
  * Credential rotation for the Edit Connection modal (issue #154).
@@ -51,9 +52,9 @@ export async function probeReplacementKey(
       ...(conn.providerSpecificData ? { providerSpecificData: conn.providerSpecificData } : {})
     })
     const check = credentialCheckState(res)
-    return { check, error: check === 'invalid' ? (res.error ?? 'The provider rejected this key.') : null }
+    return { check, error: check === 'invalid' ? (res.error ?? t('The provider rejected this key.')) : null }
   } catch (err) {
-    return { check: 'invalid', error: err instanceof Error ? err.message : 'Could not check the new key.' }
+    return { check: 'invalid', error: err instanceof Error ? err.message : t('Could not check the new key.') }
   }
 }
 

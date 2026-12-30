@@ -12,7 +12,7 @@
      * Capabilities at least one visible row actually has. A chip whose
      * capability no row carries is hidden: on a compatible node whose
      * imported models declare no flags, "Vision" would filter everything
-     * out and read as a bug rather than as "none of these have it".
+     * out and read as a bug rather than as t("none of these have it").
      */
     availableCaps?: { thinking: boolean; vision: boolean; search: boolean; free: boolean; jailbreak: boolean }
   }
@@ -51,14 +51,14 @@
       key: 'search',
       label: 'Web search',
       on: filter.caps.search,
-      title: 'Models with live web search',
+      title: t('Models with live web search'),
       toggle: () => onChange({ ...filter, caps: { ...filter.caps, search: !filter.caps.search } }),
     },
     {
       key: 'free',
       label: 'Free tier',
       on: filter.caps.free,
-      title: 'Models on the provider free tier',
+      title: t('Models on the provider free tier'),
       toggle: () => onChange({ ...filter, caps: { ...filter.caps, free: !filter.caps.free } }),
     },
     {
@@ -75,14 +75,14 @@
       key: 'available',
       label: 'Available',
       on: filter.status.available,
-      title: 'Enabled and usable — not disabled, not failed, not deprecated',
+      title: t('Enabled and usable — not disabled, not failed, not deprecated'),
       toggle: () => onChange({ ...filter, status: { ...filter.status, available: !filter.status.available } }),
     },
     {
       key: 'unavailable',
       label: 'Unavailable',
       on: filter.status.unavailable,
-      title: 'Listed but not usable: disabled, failed its last probe, or deprecated',
+      title: t('Listed but not usable: disabled, failed its last probe, or deprecated'),
       toggle: () => onChange({ ...filter, status: { ...filter.status, unavailable: !filter.status.unavailable } }),
     },
     {
@@ -96,7 +96,7 @@
       key: 'error',
       label: 'Error',
       on: filter.status.error,
-      title: 'Last probe failed, or the account is in cooldown',
+      title: t('Last probe failed, or the account is in cooldown'),
       toggle: () => onChange({ ...filter, status: { ...filter.status, error: !filter.status.error } }),
     },
     {

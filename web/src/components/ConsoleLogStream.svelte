@@ -88,7 +88,7 @@
       await navigator.clipboard.writeText(toPlainText(visible))
       notifications.success(`Copied ${visible.length} log ${visible.length === 1 ? 'line' : 'lines'}`)
     } catch {
-      notifications.error('Clipboard is unavailable in this browser')
+      notifications.error(t('Clipboard is unavailable in this browser'))
     }
   }
 

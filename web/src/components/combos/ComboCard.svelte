@@ -194,7 +194,7 @@
                 }}
                 class="text-[11px] font-medium text-brand-500 hover:underline cursor-pointer"
               >
-                {expandedModels ? 'Show less' : `+${modelsList.length - 3} more`}
+                {expandedModels ? t('Show less') : `+${modelsList.length - 3} ${t('more')}`}
               </button>
             {/if}
             {#if testData?.summary}
@@ -271,7 +271,9 @@
           class="w-full bg-surface-2 border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:border-brand-500 cursor-pointer font-body"
         >
           {#each strategyOptions as strategy (strategy.value)}
-            <option value={strategy.value}>{strategy.label}</option>
+            <option value={strategy.value}>{strategy.value === INHERIT_STRATEGY
+              ? t('Inherit global') + ' — ' + t(strategy.label.slice('Inherit global — '.length))
+              : t(strategy.label)}</option>
           {/each}
         </select>
         <!-- Respect stored order: skip the rotation and walk the list as it

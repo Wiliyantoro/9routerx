@@ -350,7 +350,7 @@
 
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <!-- Credential vault -->
-    <Card title={t('Credential Vault')} subtitle="Envelope encryption for provider secrets" padding="md" elev>
+    <Card title={t('Credential Vault')} subtitle={t('Envelope encryption for provider secrets')} padding="md" elev>
       {#snippet icon()}
         <Lock size={16} />
       {/snippet}
@@ -376,7 +376,7 @@
               type="password"
               placeholder={t('base64 32-byte key')}
               bind:value={rotateKey}
-              hint="Re-wraps every data key without re-encrypting a secret. Keep ROUTER_MASTER_KEY_PREVIOUS on the old key so this can be undone."
+              hint={t('Re-wraps every data key without re-encrypting a secret. Keep ROUTER_MASTER_KEY_PREVIOUS on the old key so this can be undone.')}
             />
             <Button
               variant="primary"
@@ -392,7 +392,7 @@
     </Card>
 
     <!-- Guardrail enforcement -->
-    <Card title={t('Guardrails')} subtitle="Offline detection, no external service" padding="md" elev>
+    <Card title={t('Guardrails')} subtitle={t('Offline detection, no external service')} padding="md" elev>
       {#snippet icon()}
         <ShieldCheck size={16} />
       {/snippet}

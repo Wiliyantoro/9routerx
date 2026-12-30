@@ -78,7 +78,7 @@
   // the gateway can publish.
   let limitsError = $derived(
     limits.contextWindow > 0 && limits.maxOutput > limits.contextWindow
-      ? 'Max output cannot exceed the context window.'
+      ? t('Max output cannot exceed the context window.')
       : '',
   )
 

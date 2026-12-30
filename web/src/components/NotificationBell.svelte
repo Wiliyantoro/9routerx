@@ -124,7 +124,7 @@
       isOpen = !isOpen
       if (isOpen) loadNotifications()
     }}
-    aria-label="Notifications ({unread} unread)"
+    aria-label={t('Notifications') + ' (' + unread + ' ' + t('unread') + ')'}
     data-tip="Notifications ({unread} unread)"
     class="x9-tip x9-tip-br relative flex items-center justify-center size-8 rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:border-brand-500/40 hover:text-text-main cursor-pointer"
   >

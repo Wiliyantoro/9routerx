@@ -123,7 +123,7 @@
       isDisconnected = true
     } catch (err: any) {
       updateStatus = 'error'
-      updateMsg = err?.message || 'Could not stop the server. Restart it manually.'
+      updateMsg = err?.message || t('Could not stop the server. Restart it manually.')
     }
   }
 
@@ -135,7 +135,7 @@
     shutdownPending = false
     isUpdating = true
     updateStatus = 'updating'
-    updateMsg = 'Downloading and applying binary update...'
+    updateMsg = t('Downloading and applying binary update...')
     try {
       const res = await api.triggerUpdate()
       updateStatus = 'success'
@@ -145,7 +145,7 @@
       }, 3500)
     } catch (err: any) {
       updateStatus = 'error'
-      updateMsg = err?.message || 'Auto update failed. Please run update command manually.'
+      updateMsg = err?.message || t('Auto update failed. Please run update command manually.')
       isUpdating = false
     }
   }

@@ -137,7 +137,7 @@
   )
   let credentialPlaceholder = $derived(
     isDeepSeekWeb
-      ? 'the userToken from chat.deepseek.com localStorage'
+      ? t('the userToken from chat.deepseek.com localStorage')
       : isCookie
         ? providerId === 'grok-web'
           ? 'sso=xxxxx... or just the raw value'
@@ -200,12 +200,12 @@
 
   async function handleGenericWebLogin() {
     genericLogin = 'running'
-    genericLoginNote = 'A browser window is opening — sign in to ' + (providerId) + ' there. It closes by itself.'
+    genericLoginNote = t('A browser window is opening — sign in to ') + (providerId) + t(' there. It closes by itself.')
     try {
       const res = await api.providerWebBrowserLogin(providerId)
       const note = fillBrowserCredential(res.cookie || (Object.values(res.tokens)[0] ?? ''))
       genericLogin = 'done'
-      genericLoginNote = note || 'Signed in. The credential is filled in below. Save the connection.'
+      genericLoginNote = note || t('Signed in. The credential is filled in below. Save the connection.')
     } catch (e) {
       genericLogin = 'failed'
       genericLoginNote = e instanceof Error ? e.message : String(e)
@@ -213,7 +213,7 @@
   }
 
   async function handleGenericProfileReset() {
-    if (!confirm('Reset the browser profile for ' + providerId + '? The stored session is wiped.')) return
+    if (!confirm(t('Reset the browser profile for ') + providerId + t('? The stored session is wiped.'))) return
     try {
       await api.providerResetProfile(providerId)
       notifications.success('Profile reset.')
@@ -226,12 +226,12 @@
 
   async function handleGenericChromeImport() {
     genericLogin = 'running'
-    genericLoginNote = 'Reading the signed-in browser profile…'
+    genericLoginNote = t('Reading the signed-in browser profile…')
     try {
       const res = await api.providerWebImportChrome(providerId)
       const note = fillBrowserCredential(res.cookie || (Object.values(res.tokens)[0] ?? ''))
       genericLogin = 'done'
-      genericLoginNote = note || res.warning || 'The credential is filled in below. Save the connection.'
+      genericLoginNote = note || res.warning || t('The credential is filled in below. Save the connection.')
     } catch (e) {
       genericLogin = 'failed'
       genericLoginNote = e instanceof Error ? e.message : String(e)
@@ -356,7 +356,7 @@
       })
       if (!res.supported) {
         validation = null
-        validationNote = 'Auto-check is not available for this provider — the key is saved as-is.'
+        validationNote = t('Auto-check is not available for this provider — the key is saved as-is.')
         return false
       }
       validation = res.valid ? 'success' : 'failed'
@@ -387,12 +387,12 @@
    */
   async function handleBrowserLogin() {
     browserLogin = 'running'
-    browserLoginNote = 'A browser window is opening — sign in to Google there. It closes by itself.'
+    browserLoginNote = t('A browser window is opening — sign in to Google there. It closes by itself.')
     try {
       const res = await api.geminiWebBrowserLogin()
       const note = fillBrowserCredential(res.cookie)
       browserLogin = 'done'
-      browserLoginNote = note || 'Signed in. Both cookie fields are filled in below. Save the connection.'
+      browserLoginNote = note || t('Signed in. Both cookie fields are filled in below. Save the connection.')
       validation = null
       validationNote = ''
     } catch (err) {
@@ -417,13 +417,13 @@
    */
   async function handleDeepSeekBrowserLogin() {
     browserLogin = 'running'
-    browserLoginNote = 'A browser window is opening — sign in to DeepSeek there. It closes by itself.'
+    browserLoginNote = t('A browser window is opening — sign in to DeepSeek there. It closes by itself.')
     try {
       const res = await api.deepSeekWebBrowserLogin()
       formApiKey = res.userToken
       formDeepSeekCookie = res.cookie
       browserLogin = 'done'
-      browserLoginNote = 'Signed in. The credential is filled in below — save the connection.'
+      browserLoginNote = t('Signed in. The credential is filled in below — save the connection.')
       validation = null
       validationNote = ''
     } catch (err) {
@@ -453,7 +453,7 @@
       formApiKey = res.userToken
       formDeepSeekCookie = res.cookie
       chromeImport = 'done'
-      chromeImportNote = res.warning || 'The credential is filled in below — save the connection.'
+      chromeImportNote = res.warning || t('The credential is filled in below — save the connection.')
       validation = null
       validationNote = ''
     } catch (err) {
@@ -476,7 +476,7 @@
       const res = await api.geminiWebImportChrome()
       const note = fillBrowserCredential(res.cookie)
       chromeImport = 'done'
-      chromeImportNote = note || res.warning || 'Both cookie fields are filled in below. Save the connection.'
+      chromeImportNote = note || res.warning || t('Both cookie fields are filled in below. Save the connection.')
       validation = null
       validationNote = ''
     } catch (err) {
@@ -884,7 +884,7 @@
                     onclick={handleBrowserLogin}
                     disabled={browserLogin === 'running'}
                   >
-                    {browserLogin === 'running' ? 'Waiting for the sign-in...' : 'Open a throwaway browser'}
+                    {browserLogin === 'running' ? t('Waiting for the sign-in...') : 'Open a throwaway browser'}
                   </Button>
                 </div>
                 {#if browserLoginNote}
@@ -904,7 +904,7 @@
                     onclick={handleChromeImport}
                     disabled={chromeImport === 'running'}
                   >
-                    {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
+                    {chromeImport === 'running' ? 'Reading the browser...' : t('Read it from an open browser')}
                   </Button>
                 </div>
                 {#if chromeImportNote}
@@ -936,7 +936,7 @@
                     onclick={handleDeepSeekBrowserLogin}
                     disabled={browserLogin === 'running'}
                   >
-                    {browserLogin === 'running' ? 'Waiting for the sign-in...' : 'Open a throwaway browser'}
+                    {browserLogin === 'running' ? t('Waiting for the sign-in...') : 'Open a throwaway browser'}
                   </Button>
                 </div>
                 {#if browserLoginNote}
@@ -956,7 +956,7 @@
                     onclick={handleDeepSeekChromeImport}
                     disabled={chromeImport === 'running'}
                   >
-                    {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
+                    {chromeImport === 'running' ? 'Reading the browser...' : t('Read it from an open browser')}
                   </Button>
                 </div>
                 {#if chromeImportNote}

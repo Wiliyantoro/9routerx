@@ -135,7 +135,7 @@
         exportKeys = res?.connections || []
       })
       .catch(() => {
-        exportError = 'Could not read the stored keys. Copy them from Export Keys instead.'
+        exportError = t('Could not read the stored keys. Copy them from Export Keys instead.')
       })
   })
 
@@ -326,7 +326,7 @@
       <div class="flex flex-col gap-1.5">
         <span class="text-sm font-medium text-text-main">{t('What the link carries')}</span>
         <div class="flex flex-wrap gap-2">
-          {#each [{ v: 'single', l: 'This provider' }, { v: 'bulk', l: 'This provider + all keys' }, { v: 'set', l: 'Several providers' }] as opt (opt.v)}
+          {#each [{ v: 'single', l: 'This provider' }, { v: 'bulk', l: t('This provider + all keys') }, { v: 'set', l: 'Several providers' }] as opt (opt.v)}
             <button
               type="button"
               onclick={() => (scope = opt.v as Scope)}
@@ -562,7 +562,7 @@
           <div class="flex flex-col items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-2/40 p-3">
             {#await qrDataURL(schemeToken) then dataURL}
               {#if dataURL}
-                <img src={dataURL} alt="QR code for this share link" width={168} height={168} class="rounded" />
+                <img src={dataURL} alt={t("QR code for this share link")} width={168} height={168} class="rounded" />
               {/if}
             {:catch}
               <p class="text-xs text-text-muted">{t('QR unavailable — copy the token instead.')}</p>

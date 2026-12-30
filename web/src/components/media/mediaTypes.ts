@@ -1,5 +1,6 @@
 // 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id
 import type { ProviderConnection } from '../../api/client'
+import { t } from '../../lib/i18n.svelte'
 
 export type MediaKind = 'embedding' | 'image' | 'tts' | 'stt' | 'video' | 'systemone' | 'webSearch' | 'webFetch'
 
@@ -23,7 +24,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     kind: 'image',
     title: 'Text to Image Models & Providers',
     singular: 'Text to Image',
-    description: 'Diffusion and generative image creation models and image generation endpoints.',
+    description: t('Diffusion and generative image creation models and image generation endpoints.'),
     emptyMessage: 'No text-to-image providers found.',
   },
   tts: {
@@ -58,7 +59,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     kind: 'webSearch',
     title: 'Web Search Providers',
     singular: 'Web Search',
-    description: 'Web search APIs and live search endpoints.',
+    description: t('Web search APIs and live search endpoints.'),
     emptyMessage: 'No web search providers found.',
   },
   webFetch: {

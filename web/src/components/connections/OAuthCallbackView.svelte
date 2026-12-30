@@ -28,7 +28,7 @@
       if (ls) writeCallback(ls, { state: parsed.state, raw: '', error: parsed.error, errorDesc: parsed.errorDesc })
     } else if (parsed.raw) {
       status = 'ok'
-      message = 'Login successful! Sending to the dashboard…'
+      message = t('Login successful! Sending to the dashboard…')
       raw = parsed.raw
       const payload = { state: parsed.state, raw: parsed.raw }
       if (ls) writeCallback(ls, payload)
@@ -63,7 +63,7 @@
       }, 1000)
     } else {
       status = 'error'
-      message = 'No code in this URL. Repeat the login from the dashboard.'
+      message = t('No code in this URL. Repeat the login from the dashboard.')
     }
   })
 

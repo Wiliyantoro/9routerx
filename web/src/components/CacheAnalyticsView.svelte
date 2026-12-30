@@ -65,7 +65,7 @@
       stats = await api.getCacheStats(period)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      notifications.error(msg, 'Failed to load cache stats')
+      notifications.error(msg, t('Failed to load cache stats'))
     } finally {
       loading = false
     }
@@ -87,7 +87,7 @@
       totalEntries = res.pagination?.total || 0
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      notifications.error(msg, 'Failed to load cache entries')
+      notifications.error(msg, t('Failed to load cache entries'))
     } finally {
       entriesLoading = false
     }
@@ -136,7 +136,7 @@
       if (entriesWanted()) await loadEntries()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      notifications.error(msg, 'Failed to invalidate model')
+      notifications.error(msg, t('Failed to invalidate model'))
     }
   }
 

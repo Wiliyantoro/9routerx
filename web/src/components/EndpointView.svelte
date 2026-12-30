@@ -520,7 +520,7 @@
   // the operator to "wait" would waste their time.
   let tunnelConnectingLabel = $derived.by(() => {
     if (tunnelEverReachable) return 'Tunnel reconnecting...'
-    if (tunnelConnectionState === 'connecting' && tunnelRunning) return 'Tunnel connected but not answering — check the origin port'
+    if (tunnelConnectionState === 'connecting' && tunnelRunning) return t('Tunnel connected but not answering — check the origin port')
     return 'Tunnel checking...'
   })
 
@@ -662,8 +662,8 @@
   let isLoginUnsafe = $derived(!requireLogin || !hasPassword)
   let unsafeReason = $derived(
     !requireLogin
-      ? 'Enable "Require login" and set a custom password before activating the tunnel.'
-      : 'Change the default dashboard password before activating the tunnel.'
+      ? t('Enable "Require login" and set a custom password before activating the tunnel.')
+      : t('Change the default dashboard password before activating the tunnel.')
   )
 
   // Pick how this machine authenticates to the tailnet. The key is kept when
@@ -1061,7 +1061,7 @@
        already had. -->
   <Menu label={t('Local actions')} hideLabel iconOnly align="right" minWidth="12rem">
     <MenuItem
-      label={showLocalUrl ? 'Hide URL' : 'Show URL'}
+      label={showLocalUrl ? t('Hide URL') : t('Show URL')}
       icon={showLocalUrl ? 'visibility_off' : 'visibility'}
       checkbox
       pressed={showLocalUrl}
@@ -1081,7 +1081,7 @@
   <Menu label={t('Tunnel actions')} hideLabel iconOnly align="right" minWidth="12rem">
     {#if tunnelEnabled && tunnelUrl}
       <MenuItem
-        label={showTunnelUrl ? 'Hide URL' : 'Show URL'}
+        label={showTunnelUrl ? t('Hide URL') : t('Show URL')}
         icon={showTunnelUrl ? 'visibility_off' : 'visibility'}
         checkbox
         pressed={showTunnelUrl}
@@ -1119,7 +1119,7 @@
   <Menu label={t('Tailscale actions')} hideLabel iconOnly align="right" minWidth="12rem">
     {#if tailscaleEnabled && tailscaleUrl}
       <MenuItem
-        label={showTailscaleUrl ? 'Hide URL' : 'Show URL'}
+        label={showTailscaleUrl ? t('Hide URL') : t('Show URL')}
         icon={showTailscaleUrl ? 'visibility_off' : 'visibility'}
         checkbox
         pressed={showTailscaleUrl}
@@ -1274,8 +1274,8 @@
             <AlertTriangle class="w-4 h-4 shrink-0 text-amber-500" />
             <p class="flex-1 leading-relaxed">
               {!requireLogin
-                ? 'Require login is disabled — anyone can access your dashboard via tunnel.'
-                : 'Dashboard uses the default password — change it in Profile settings.'}
+                ? t('Require login is disabled — anyone can access your dashboard via tunnel.')
+                : t('Dashboard uses the default password — change it in Profile settings.')}
             </p>
             <a
               href="/dashboard/profile"
@@ -1974,7 +1974,7 @@
                 />
                 <p class="text-[11px] text-text-subtle leading-relaxed">
                   {tunnelMode === 'auto'
-                    ? 'The subdomain that will point at this gateway. Its DNS record is created for you on the zone below.'
+                    ? t('The subdomain that will point at this gateway. Its DNS record is created for you on the zone below.')
                     : 'The hostname you routed to this tunnel in Cloudflare Zero Trust. It must be listed as a Public Hostname on the tunnel, and its DNS must resolve through Cloudflare.'}
                 </p>
               </div>
@@ -1997,8 +1997,8 @@
                     type="button"
                     onclick={() => (showTunnelToken = !showTunnelToken)}
                     class="p-2 hover:bg-surface-2 rounded-lg text-text-muted hover:text-brand-500 transition-colors shrink-0 cursor-pointer border border-border"
-                    title={showTunnelToken ? 'Hide token' : 'Show token'}
-                    aria-label={showTunnelToken ? 'Hide tunnel token' : 'Show tunnel token'}
+                    title={showTunnelToken ? t('Hide token') : t('Show token')}
+                    aria-label={showTunnelToken ? t('Hide tunnel token') : t('Show tunnel token')}
                   >
                     {#if showTunnelToken}
                       <EyeOff class="w-4 h-4" />
@@ -2027,8 +2027,8 @@
                     type="button"
                     onclick={() => (showCfApiToken = !showCfApiToken)}
                     class="p-2 hover:bg-surface-2 rounded-lg text-text-muted hover:text-brand-500 transition-colors shrink-0 cursor-pointer border border-border"
-                    title={showCfApiToken ? 'Hide token' : 'Show token'}
-                    aria-label={showCfApiToken ? 'Hide Cloudflare API token' : 'Show Cloudflare API token'}
+                    title={showCfApiToken ? t('Hide token') : t('Show token')}
+                    aria-label={showCfApiToken ? t('Hide Cloudflare API token') : t('Show Cloudflare API token')}
                   >
                     {#if showCfApiToken}
                       <EyeOff class="w-4 h-4" />
@@ -2187,8 +2187,8 @@
                   type="button"
                   onclick={() => (showTailscaleKey = !showTailscaleKey)}
                   class="p-2 hover:bg-surface-2 rounded-lg text-text-muted hover:text-indigo-400 transition-colors shrink-0 cursor-pointer border border-border"
-                  title={showTailscaleKey ? 'Hide key' : 'Show key'}
-                  aria-label={showTailscaleKey ? 'Hide Tailscale auth key' : 'Show Tailscale auth key'}
+                  title={showTailscaleKey ? t('Hide key') : t('Show key')}
+                  aria-label={showTailscaleKey ? t('Hide Tailscale auth key') : t('Show Tailscale auth key')}
                 >
                   {#if showTailscaleKey}
                     <EyeOff class="w-4 h-4" />

@@ -147,7 +147,7 @@
         // login attempt never issues a session, so set the new password from
         // the local host (or set INITIAL_PASSWORD) before retrying.
         mustChange = true
-        errorMessage = err instanceof Error ? err.message : 'Default password must be changed before remote access.'
+        errorMessage = err instanceof Error ? err.message : t('Default password must be changed before remote access.')
       } else {
         errorMessage = err instanceof Error ? err.message : 'Invalid password'
         if (typeof failure?.retryAfter === 'number') retryAfter = failure.retryAfter

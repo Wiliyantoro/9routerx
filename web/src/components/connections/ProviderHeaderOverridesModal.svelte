@@ -62,7 +62,7 @@
     if (!key) return ''
     const nameError = headerNameError(key)
     if (nameError) return nameError
-    if (blockedSet.has(key.toLowerCase())) return 'The gateway owns this header.'
+    if (blockedSet.has(key.toLowerCase())) return t('The gateway owns this header.')
     return headerValueError(row.value)
   }
 

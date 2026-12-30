@@ -72,7 +72,7 @@
     detailError = ''
     const id = item.id
     if (!id) {
-      detailError = 'This row has no id, so its full payload cannot be loaded.'
+      detailError = t('This row has no id, so its full payload cannot be loaded.')
       return
     }
     detailLoading = true

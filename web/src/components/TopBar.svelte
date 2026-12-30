@@ -129,7 +129,7 @@
     },
     'token-saver': {
       title: 'Token Saver',
-      description: 'Compress prompts and outputs to save tokens',
+      description: t('Compress prompts and outputs to save tokens'),
       icon: 'savings',
     },
     'cli-tools': {
@@ -164,7 +164,7 @@
     },
     'media-web': {
       title: 'Web Fetch & Search',
-      description: 'Configure web search and scrape tools',
+      description: t('Configure web search and scrape tools'),
       icon: 'travel_explore',
     },
     'proxy-pools': {
@@ -174,7 +174,7 @@
     },
     skills: {
       title: 'Agent Skills',
-      description: 'Copy a link and paste to your AI to use 9RouterX — no install needed',
+      description: t('Copy a link and paste to your AI to use 9RouterX — no install needed'),
       icon: 'extension',
     },
     'console-log': {
@@ -199,7 +199,7 @@
     },
     security: {
       title: 'Security',
-      description: 'Encrypt provider credentials at rest and scan prompts before dispatch',
+      description: t('Encrypt provider credentials at rest and scan prompts before dispatch'),
       icon: 'shield_lock',
     },
     'security-log': {
@@ -347,7 +347,7 @@
       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
       <MenuItem
-        label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        label={isDark ? t('Switch to light mode') : t('Switch to dark mode')}
         icon={isDark ? 'light_mode' : 'dark_mode'}
         onSelect={toggleTheme}
       />

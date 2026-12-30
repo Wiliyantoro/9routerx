@@ -141,15 +141,15 @@
       case 'active':
         return 'Freebuff binds this account to one model per session, and a session lasts an hour even when idle. Switching ends the current session and starts a new one on the model you pick.'
       case 'queued':
-        return 'Freebuff put this account in the waiting room for the selected model. Refresh to check again.'
+        return t('Freebuff put this account in the waiting room for the selected model. Refresh to check again.')
       case 'unauthorized':
         return 'Freebuff rejected this account’s token. Re-connect the account, or pick another one from the connections list.'
       case 'banned':
-        return 'Freebuff banned this account. Add a different account — re-authenticating this one will not help.'
+        return t('Freebuff banned this account. Add a different account — re-authenticating this one will not help.')
       case 'country_blocked':
-        return 'Freebuff does not serve this region for this account.'
+        return t('Freebuff does not serve this region for this account.')
       default:
-        return 'Freebuff starts a session on the first request and binds it to that model for an hour. Pick the model now to start one deliberately.'
+        return t('Freebuff starts a session on the first request and binds it to that model for an hour. Pick the model now to start one deliberately.')
     }
   })
 
@@ -313,7 +313,7 @@
 
     {#if switchError}
       <p class="mt-1.5 text-red-600 dark:text-red-400">
-        Failed: {switchError}{isActive ? ' — the current session is still active.' : ''}
+        Failed: {switchError}{isActive ? t(' — the current session is still active.') : ''}
       </p>
     {/if}
     {#if refundNotice}

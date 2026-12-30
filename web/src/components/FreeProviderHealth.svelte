@@ -82,7 +82,7 @@
   }
 
   function rateLabel(row: FreeProviderHealthRow): string {
-    if (row.successRatePct < 0) return 'no data'
+    if (row.successRatePct < 0) return t('no data')
     return `${Math.round(row.successRatePct)}%`
   }
 

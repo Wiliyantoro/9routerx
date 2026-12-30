@@ -243,7 +243,7 @@
               onclick={() => onHideQuota?.(quota)}
               class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
               title={t('Hide this quota row')}
-              aria-label="Hide quota {quota.name}"
+              aria-label={t('Hide quota') + ' ' + quota.name}
             >
               <span class="material-symbols-outlined text-[15px]">visibility_off</span>
             </button>

@@ -150,7 +150,7 @@
         'Open Cursor Settings > Models.',
         `Under OpenAI API Key: enter your 9RouterX API Key.`,
         `Click Override OpenAI Base URL and enter: ${localOrigin}/v1`,
-        'Enable your favorite models in the Cursor model list.',
+        t('Enable your favorite models in the Cursor model list.'),
       ],
     },
     {
@@ -180,7 +180,7 @@
       instructions: [
         'Antigravity MITM intercepts Google Cloud Code PA traffic transparently.',
         `Point HTTP_PROXY or system proxy to 9RouterX on port 20128.`,
-        'All tools with _ide suffixes will be seamlessly uncloaked and routed to configured connections.',
+        t('All tools with _ide suffixes will be seamlessly uncloaked and routed to configured connections.'),
       ],
     },
     {
@@ -338,7 +338,7 @@
       color: '#D97757',
       configType: 'settings',
       instructions: [
-        'Add 9RouterX MCP servers to your claude_desktop_config.json.',
+        t('Add 9RouterX MCP servers to your claude_desktop_config.json.'),
         `Point MCP endpoints to ${localOrigin}/v1.`,
       ],
     },
@@ -581,15 +581,15 @@
   function getToolStatus(toolId: string) {
     const s = statuses[toolId]
     if (!s) {
-      return { label: 'Guide', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' }
+      return { label: t('Guide'), cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' }
     }
     if (s.installed) {
       if (s.has9Router) {
-        return { label: 'Connected', cls: 'bg-success/10 text-success border-success/20' }
+        return { label: t('Connected'), cls: 'bg-success/10 text-success border-success/20' }
       }
-      return { label: 'Not configured', cls: 'bg-warning/10 text-warning border-warning/20' }
+      return { label: t('Not configured'), cls: 'bg-warning/10 text-warning border-warning/20' }
     }
-    return { label: 'Not installed', cls: 'bg-surface-2 text-text-subtle border-border' }
+    return { label: t('Not installed'), cls: 'bg-surface-2 text-text-subtle border-border' }
   }
 </script>
 

@@ -88,12 +88,12 @@
   }
 
   async function handleDeleteConn(id: string) {
-    if (!confirm('Are you sure you want to delete this connection?')) return
+    if (!confirm(t('Are you sure you want to delete this connection?'))) return
     try {
       await api.deleteConnection(id)
       onRefresh()
     } catch (e) {
-      console.error('Failed to delete connection', e)
+      console.error(t('Failed to delete connection'), e)
     }
   }
 
@@ -820,7 +820,7 @@
                   >
                     {verdict.status === 'ok'
                       ? `${verdict.latency ?? 0} ms${verdict.error ? ` · ${verdict.error}` : ''}`
-                      : verdict.status === 'skipped' ? 'Skipped — ' + verdict.error : verdict.error || 'Test failed'}
+                      : verdict.status === 'skipped' ? t('Skipped — ') + verdict.error : verdict.error || t('Test failed')}
                   </span>
                 {/if}
               </div>

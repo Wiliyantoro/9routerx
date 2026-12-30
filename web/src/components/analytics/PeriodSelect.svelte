@@ -135,7 +135,7 @@
     onkeydown={onKeydown}
     class="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main shadow-sm transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:text-sm"
   >
-    <span>{selectedLabel}</span>
+    <span>{t(selectedLabel)}</span>
     {#if !isPreset}
       <span class="rounded-md bg-surface-3 px-1.5 py-0.5 font-code text-[10px] text-text-muted">{value}</span>
     {/if}
@@ -163,7 +163,7 @@
           onclick={() => select(o.value)}
           class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:text-sm"
         >
-          <span>{o.label}</span>
+          <span>{t(o.label)}</span>
           {#if value === o.value}
             <span class="material-symbols-outlined text-[16px] text-brand-500" aria-hidden="true">check</span>
           {/if}

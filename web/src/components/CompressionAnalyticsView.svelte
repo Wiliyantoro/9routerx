@@ -46,7 +46,7 @@
       stats = await api.getCompressionAnalytics(since)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      notifications.error(msg, 'Failed to load compression analytics')
+      notifications.error(msg, t('Failed to load compression analytics'))
     } finally {
       loading = false
     }

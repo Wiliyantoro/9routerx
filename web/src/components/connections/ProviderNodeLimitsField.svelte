@@ -112,7 +112,7 @@
           min="0"
           bind:value={draft.queueTimeoutMs}
           placeholder="0"
-          hint="How long a request waits for a slot before the node counts as full."
+          hint={t('How long a request waits for a slot before the node counts as full.')}
         />
         <Input
           id="node-limits-quota"
@@ -121,14 +121,14 @@
           min="0"
           bind:value={draft.tokenQuota}
           placeholder="0"
-          hint="Prompt + completion tokens for this node. Once spent, requests to it answer 403."
+          hint={t('Prompt + completion tokens for this node. Once spent, requests to it answer 403.')}
         />
         <Input
           id="node-limits-expiry"
           label={t('Contract ends (optional)')}
           type="date"
           bind:value={draft.contractExpiresAt}
-          hint="Last day the subscription is valid. Empty means no expiry."
+          hint={t('Last day the subscription is valid. Empty means no expiry.')}
         />
       </div>
 

@@ -281,8 +281,8 @@
   }
 
   const AUTO_PING_TOOLTIPS: Record<string, string> = {
-    claude: 'When your 5h quota runs out, auto-sends a request the moment it resets so a new window starts right away.',
-    codex: 'Auto-starts the next 5h Codex window after reset by sending a tiny request. Consumes a small amount of quota.',
+    claude: t('When your 5h quota runs out, auto-sends a request the moment it resets so a new window starts right away.'),
+    codex: t('Auto-starts the next 5h Codex window after reset by sending a tiny request. Consumes a small amount of quota.'),
   }
 
   function kiroMethodLabel(conn: ProviderConnectionLike): string {
@@ -403,7 +403,7 @@
       // the one that frees the quota soonest.
       resetCreditSelected = resetCreditList[0]?.selectionToken ?? ''
     } catch (err) {
-      resetCreditError = err instanceof Error ? err.message : 'Failed to load reset credits.'
+      resetCreditError = err instanceof Error ? err.message : t('Failed to load reset credits.')
     } finally {
       resetCreditLoading = false
     }
@@ -486,7 +486,7 @@
       // the one that frees the quota soonest.
       glmResetCardSelected = glmResetCardList[0]?.recordId ?? ''
     } catch (err) {
-      glmResetCardError = err instanceof Error ? err.message : 'Failed to load GLM reset cards.'
+      glmResetCardError = err instanceof Error ? err.message : t('Failed to load GLM reset cards.')
     } finally {
       glmResetCardLoading = false
     }

@@ -77,7 +77,7 @@
   }
 </script>
 
-<section aria-label="Hubungkan FreeMilk" class="my-3 space-y-3 rounded-[14px] border border-border bg-surface-2 p-4 text-sm">
+<section aria-label={t('Hubungkan FreeMilk')} class="my-3 space-y-3 rounded-[14px] border border-border bg-surface-2 p-4 text-sm">
   <h3 class="font-semibold text-text-main">Hubungkan akun FreeMilk</h3>
   <div class="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-surface px-3 py-2">
     <div class="min-w-0">
@@ -108,7 +108,7 @@
         URL pengalihan
         <input type="url" required bind:value={callback} disabled={busy} autocomplete="off" spellcheck="false"
           class="mt-1 block min-h-11 w-full rounded-[10px] border border-border bg-surface px-3 focus:outline-primary"
-          placeholder="Tempel URL lengkap di sini" />
+          placeholder={t('Tempel URL lengkap di sini')} />
       </label>
       <div class="flex gap-2">
         <button type="submit" disabled={busy || !callback.trim()} class="min-h-11 rounded-[10px] bg-primary px-4 font-semibold text-white hover:bg-primary-hover disabled:opacity-50">

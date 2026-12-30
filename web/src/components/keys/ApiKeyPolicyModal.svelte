@@ -222,7 +222,7 @@
     if (!hasLoadedModels) {
       error = isLoadingModels
         ? 'Still loading the model allowlist — try Save again in a moment.'
-        : 'The model allowlist could not be read, so saving now could erase it. Press Reload, then Save.'
+        : t('The model allowlist could not be read, so saving now could erase it. Press Reload, then Save.')
       return
     }
 
@@ -530,7 +530,7 @@
                 <button
                   type="button"
                   onclick={() => (ipEntries = ipEntries.filter((_, idx) => idx !== i))}
-                  aria-label="Remove {entry}"
+                  aria-label={t('Remove') + ' ' + entry}
                   class="hover:text-danger transition cursor-pointer"
                 >
                   <X class="w-3 h-3" />
@@ -655,7 +655,7 @@
                 <button
                   type="button"
                   onclick={() => (models = models.filter((_, idx) => idx !== i))}
-                  aria-label="Remove {pattern}"
+                  aria-label={t('Remove') + ' ' + pattern}
                   class="hover:text-danger transition cursor-pointer"
                 >
                   <X class="w-3 h-3" />

@@ -98,7 +98,7 @@
   let budgetPeriod = $state(untrack(() => budgetPeriodSeed))
   let budgetError = $derived(
     budgetUsd !== null && (!Number.isFinite(budgetUsd) || budgetUsd < 0)
-      ? 'Enter 0 or more USD, or leave empty for unbounded'
+      ? t('Enter 0 or more USD, or leave empty for unbounded')
       : ''
   )
   let graceError = $derived(
@@ -401,7 +401,7 @@
 <Modal
   {isOpen}
   onClose={onClose}
-  title={editingCombo ? 'Edit Combo' : 'Create Combo'}
+  title={editingCombo ? t('Edit Combo') : t('Create Combo')}
   size="lg"
 >
   <div class="flex flex-col gap-3">
@@ -691,7 +691,7 @@
             title={t('Reorder the members once. You can drag anything back afterwards.')}
           >
             {#each COMBO_SORT_OPTIONS as opt (opt.value)}
-              <option value={opt.value} title={opt.hint}>{opt.label}</option>
+              <option value={opt.value} title={t(opt.hint)}>{t(opt.label)}</option>
             {/each}
           </select>
           {#if sortNote}
