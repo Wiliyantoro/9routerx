@@ -1729,7 +1729,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            I have ADHD{' '}
+            {t('I have ADHD (Act first)')}{' '}
             <a
               href="https://github.com/ayghri/i-have-adhd"
               target="_blank"
@@ -1791,7 +1791,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Anti-slop Filter{' '}
+            {t('Anti-slop Filter (Rules for AI coding agents)')}{' '}
             <a
               href="https://github.com/miqdadbadjuber/anti-slop"
               target="_blank"
@@ -1836,7 +1836,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
           <span class="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">{t('100% token savings')}</span>
         </div>
         <p class="text-xs text-text-muted mt-1">
-          Exact-match prompt & response cache. Skips upstream calls completely on cache hit, eliminating 100% latency and tokens.
+          {t('Exact-match prompt & response cache. Skips upstream calls completely on cache hit, eliminating 100% latency and tokens.')}
         </p>
       </div>
 
