@@ -116,7 +116,11 @@ func ForwardOneminai(w http.ResponseWriter, req *Request) error {
 		if err != nil {
 			return err
 		}
-		return execSSEStream(w, strings.NewReader(oneminaiFrames(raw, id, model, created)), req)
+		frames, err := oneminaiFrames(raw, id, model, created)
+		if err != nil {
+			return err
+		}
+		return execSSEStream(w, strings.NewReader(frames), req)
 	}
 	raw, err := oneminaiReadBody(resp.Body, "response")
 	if err != nil {

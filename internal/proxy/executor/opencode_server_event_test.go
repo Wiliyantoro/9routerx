@@ -64,6 +64,29 @@ func TestOpenCodeServerEventStream(t *testing.T) {
 	}
 }
 
+// A part already delivered as a full message.part.updated must not be
+// re-emitted by a later message.part.delta replaying the same content.
+func TestOpenCodeServerPartDeltaAfterFullUpdate(t *testing.T) {
+	f := newOpenCodeServerFixture(t)
+	f.setEvents(
+		opencodeServerEventFrame("message.updated", `{"type":"message.updated","properties":{"sessionID":"ses_fixture","info":{"id":"msg_1","role":"assistant","sessionID":"ses_fixture"}}}`),
+		opencodeServerEventFrame("message.part.updated", `{"type":"message.part.updated","properties":{"sessionID":"ses_fixture","messageID":"msg_1","partID":"prt_1","part":{"id":"prt_1","type":"text","text":"Hello"}}}`),
+		opencodeServerEventFrame("message.part.delta", `{"type":"message.part.delta","properties":{"sessionID":"ses_fixture","messageID":"msg_1","partID":"prt_1","field":"text","delta":"lo"}}`),
+		opencodeServerEventFrame("session.idle", `{"type":"session.idle","properties":{"sessionID":"ses_fixture"}}`),
+	)
+	rec := httptest.NewRecorder()
+	if err := ForwardOpenCodeServer(rec, opencodeServerRequest(f, "big-pickle", true, nil)); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	body := rec.Body.String()
+	if got := strings.Count(body, `"content":"Hello"`); got != 1 {
+		t.Fatalf("full part update emitted %d times, want 1: %s", got, body)
+	}
+	if strings.Contains(body, `"content":"lo"`) {
+		t.Fatalf("replayed delta duplicated content: %s", body)
+	}
+}
+
 func TestOpenCodeServerResponsesFrames(t *testing.T) {
 	f, _ := opencodeServerStreamFixture(t)
 	req := opencodeServerRequest(f, "big-pickle", true, nil)
