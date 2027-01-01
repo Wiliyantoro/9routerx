@@ -195,11 +195,7 @@ func StopHeadroomProxy(dataDir string) (StopResult, error) {
 // RestartHeadroomProxy stops the managed proxy (up to ~3s), then starts fresh.
 func RestartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (StartResult, error) {
 	if pid := GetManagedPid(dataDir); pid > 0 {
-		if !terminateProcess(pid, 3000) {
-			// Starting a second proxy while the old one holds the port would
-			// leave two processes fighting over it.
-			return StartResult{PID: pid}, fmt.Errorf("%w: pid %d did not exit", ErrStopFailed, pid)
-		}
+		proc.Terminate(pid, 3000)
 		clearPid(dataDir)
 	}
 	return StartHeadroomProxy(dataDir, port, codeAware, kompress)
