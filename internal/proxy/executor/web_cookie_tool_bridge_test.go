@@ -156,3 +156,17 @@ func TestParseWebCookieToolCallReply(t *testing.T) {
 		}
 	})
 }
+
+func TestParseWebCookieToolCallReplyStripsRawBraceCall(t *testing.T) {
+	text := "Here is the call: {\"name\": \"calc\", \"arguments\": {\"expr\": \"2+2\"}}"
+	content, calls := ParseWebCookieToolCallReply(text)
+	if len(calls) != 1 || calls[0].Name != "calc" {
+		t.Fatalf("expected 1 calc call, got %+v", calls)
+	}
+	if strings.Contains(content, `"arguments"`) || strings.Contains(content, "calc") {
+		t.Errorf("raw tool call JSON still visible: %q", content)
+	}
+	if content != "Here is the call:" {
+		t.Errorf("unexpected content: %q", content)
+	}
+}
