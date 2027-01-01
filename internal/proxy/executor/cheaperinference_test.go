@@ -331,6 +331,25 @@ func TestCinfNormalizeMixedMedia(t *testing.T) {
 	}
 }
 
+// Carriers that are not arrays still count as media: a single content object
+// and an inline Responses input[] item must be detected (the pin walks the
+// whole message object), so mixed media is normalized instead of failing open.
+func TestCinfNormalizeMixedMediaNonArrayCarriers(t *testing.T) {
+	cases := map[string]string{
+		"content object":       `{"messages":[{"role":"user","content":{"type":"input_audio","input_audio":{"data":"aGk=","format":"mp3"}}},{"role":"user","content":[{"type":"video_url","video_url":"data:video/mp4;base64,aGk="}]}]}`,
+		"responses input item": `{"input":[{"type":"input_audio","input_audio":{"data":"aGk=","format":"mp3"}},{"type":"video_url","video_url":"data:video/mp4;base64,aGk="}]}`,
+	}
+	for name, body := range cases {
+		got := string(cinfNormalizeMixedMedia([]byte(body)))
+		if !strings.Contains(got, `"filename":"audio-1.mp3"`) {
+			t.Errorf("%s: audio carrier not rewritten: %s", name, got)
+		}
+		if !strings.Contains(got, `"filename":"video-2.mp4"`) {
+			t.Errorf("%s: video carrier not rewritten: %s", name, got)
+		}
+	}
+}
+
 func TestCinfReservationIDShape(t *testing.T) {
 	if !cinfValidReservationID("0f4fd1f2-1111-4222-8333-444455556666") {
 		t.Fatal("valid uuid rejected")
