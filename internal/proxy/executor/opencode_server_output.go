@@ -139,8 +139,9 @@ func opencodeServerEmitDelta(state *opencodeServerStreamState, kind, text string
 
 func opencodeServerEmitToolText(state *opencodeServerStreamState, text string) error {
 	clean, calls := opencodeServerExtractCalls(text)
-	for index, call := range calls {
-		idx := index
+	for _, call := range calls {
+		idx := state.toolIndex
+		state.toolIndex++
 		delta := translator.OpenAIDelta{ToolCalls: []translator.OpenAIToolCallStream{{
 			Index: &idx, ID: call.ID, Type: "function",
 			Function: &translator.OpenAIFunctionStream{Name: call.Function.Name, Arguments: call.Function.Arguments},

@@ -2,12 +2,15 @@ package executor
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"net"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
 	"github.com/yanstd888/9routerx/internal/translator"
 )
 
@@ -169,5 +172,50 @@ func TestOpenCodeServerToolEnvelopeRoundTrip(t *testing.T) {
 	event := opencodeServerParseEvent("message.part.delta", strings.TrimSpace(strings.TrimPrefix(strings.Split(frame, "\n")[1], "data: ")))
 	if event.SessionID != "other" || event.Delta != "x" {
 		t.Fatalf("event = %+v", event)
+	}
+}
+
+// TestOpenCodeServerToolCallIndices: each tool-call part in a turn gets its own
+// delta index instead of every part restarting at 0, which made OpenAI clients
+// merge distinct calls into one corrupted entry.
+func TestOpenCodeServerToolCallIndices(t *testing.T) {
+	rec := httptest.NewRecorder()
+	state := &opencodeServerStreamState{
+		req:    &Request{},
+		writer: proxy.NewHeartbeatWriter(context.Background(), rec, time.Hour),
+		id:     "ocs-test",
+		model:  "big-pickle",
+	}
+	defer state.writer.Close()
+	for _, text := range []string{
+		opencodeServerEncodeCall("call_1", "lookup", `{"q":"x"}`, false),
+		opencodeServerEncodeCall("call_2", "lookup", `{"q":"y"}`, false),
+	} {
+		if err := opencodeServerEmitToolText(state, text); err != nil {
+			t.Fatalf("emit tool text: %v", err)
+		}
+	}
+
+	var indices []int
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		payload, ok := strings.CutPrefix(line, "data: ")
+		if !ok {
+			continue
+		}
+		var chunk translator.OpenAIChunk
+		if err := jsonv2.Unmarshal([]byte(payload), &chunk); err != nil {
+			t.Fatalf("chunk is not JSON: %v\n%s", err, payload)
+		}
+		for _, choice := range chunk.Choices {
+			for _, call := range choice.Delta.ToolCalls {
+				if call.Index == nil {
+					t.Fatalf("tool call delta has no index: %s", payload)
+				}
+				indices = append(indices, *call.Index)
+			}
+		}
+	}
+	if len(indices) != 2 || indices[0] != 0 || indices[1] != 1 {
+		t.Fatalf("tool call indices = %v, want [0 1]\n%s", indices, rec.Body.String())
 	}
 }
