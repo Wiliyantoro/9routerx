@@ -391,6 +391,59 @@ func TestForwardFreebuff_InvalidJSON(t *testing.T) {
 	}
 }
 
+// TestForwardFreebuff_NullBody pins that a literal JSON `null` body is
+// rejected with a clean error. `null` unmarshals into a nil map with no
+// error, and every later write (body["messages"], body["provider"]) would
+// panic on it.
+func TestForwardFreebuff_NullBody(t *testing.T) {
+	var chatCalls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == freebuffSessionPath:
+			_, _ = w.Write([]byte(`{"status":"active","instanceId":"fb-inst-null","expiresAt":"2030-01-01T00:00:00Z"}`))
+		case r.URL.Path == freebuffRunPath:
+			var body map[string]any
+			_ = json.UnmarshalRead(r.Body, &body)
+			if action, _ := body["action"].(string); action == "START" {
+				_, _ = w.Write([]byte(`{"runId":"run-null"}`))
+			} else {
+				w.WriteHeader(http.StatusOK)
+			}
+		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
+			atomic.AddInt64(&chatCalls, 1)
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	token := "tok-null-body"
+	clearFreebuffSession(token, "deepseek/deepseek-v4-flash")
+
+	req := &Request{
+		Ctx:    context.Background(),
+		Client: srv.Client(),
+		Config: &providers.ProviderConfig{
+			BaseURL: srv.URL + "/chat/completions",
+		},
+		APIKey: token,
+		Body:   []byte(`null`),
+	}
+	rec := httptest.NewRecorder()
+	err := ForwardFreebuff(rec, req)
+	if err == nil {
+		t.Fatalf("expected an error for a null body, got nil")
+	}
+	if !strings.Contains(err.Error(), "request body must be a JSON object") {
+		t.Errorf("unexpected error: %v", err)
+	}
+	if got := atomic.LoadInt64(&chatCalls); got != 0 {
+		t.Errorf("null body must not reach the upstream chat, got %d calls", got)
+	}
+}
+
 func TestFreebuff_RequestSession_ModelLocked_Recovery(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != freebuffSessionPath {

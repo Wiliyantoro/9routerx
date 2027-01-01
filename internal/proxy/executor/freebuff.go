@@ -218,6 +218,11 @@ func ForwardFreebuff(w http.ResponseWriter, req *Request) error {
 	if err := json.Unmarshal(req.Body, &parsedBody); err != nil {
 		return fmt.Errorf("freebuff: unmarshal request body: %w", err)
 	}
+	// A literal JSON `null` unmarshals into a nil map with no error, and every
+	// later write to the map (messages, provider, metadata) would panic.
+	if parsedBody == nil {
+		return fmt.Errorf("freebuff: request body must be a JSON object")
+	}
 
 	model, _ := parsedBody["model"].(string)
 	if model == "" {
