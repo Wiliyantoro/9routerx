@@ -113,7 +113,7 @@ func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Reques
 		}
 		traceID = id
 	}
-	redirectURI := callbackRedirectURI(r)
+	redirectURI := callbackRedirectURI(r, h.settingsRaw())
 	loginHost := ""
 	loginOrigin := ""
 	var lastErr string

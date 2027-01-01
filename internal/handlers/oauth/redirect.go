@@ -78,17 +78,27 @@ func requestScheme(r *http.Request) string {
 // dashboard login guard, H-04). Anything else falls back to loopback so a
 // poisoned Host or DNS rebinding cannot deliver the authorization code to
 // another origin.
-func callbackHost(r *http.Request) string {
+func callbackHost(r *http.Request, raw map[string]any) string {
 	host := requestHost(r)
 	probe := *r
 	probe.Host = host
-	// Tunnel hostnames configured in settings are not available here; the
-	// live tunnel state and config are still consulted, so an unknown host
-	// fails closed to loopback.
-	if auth.TrustedDashboardHost(&probe, nil) {
+	if auth.TrustedDashboardHost(&probe, raw) {
 		return host
 	}
 	return defaultCallbackHost
+}
+
+// settingsRaw returns the raw settings row used by the host policy, or nil
+// when the store is unavailable. A nil map keeps the policy fail-closed.
+func (h *OAuthHandler) settingsRaw() map[string]any {
+	if h == nil || h.Repo == nil {
+		return nil
+	}
+	raw, err := h.Repo.GetSettingsRaw()
+	if err != nil {
+		return nil
+	}
+	return raw
 }
 
 // callbackRedirectURI resolves the OAuth callback URL for authorize handlers:
@@ -96,11 +106,21 @@ func callbackHost(r *http.Request) string {
 // route.js), otherwise it is derived from the validated request host so the
 // callback follows wherever the dashboard is served (host + port), e.g.
 // http://localhost:20131/callback.
-func callbackRedirectURI(r *http.Request) string {
+func callbackRedirectURI(r *http.Request, raw ...map[string]any) string {
 	if v := strings.TrimSpace(r.URL.Query().Get("redirect_uri")); validRedirectURI(v) {
 		return v
 	}
-	return requestScheme(r) + "://" + callbackHost(r) + "/callback"
+	return requestScheme(r) + "://" + callbackHost(r, firstRaw(raw)) + "/callback"
+}
+
+// firstRaw returns the first settings map passed by a caller, or nil. It keeps
+// the existing call sites (and tests) source-compatible while handlers thread
+// the settings row into the host policy.
+func firstRaw(raw []map[string]any) map[string]any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw[0]
 }
 
 // callbackRedirectURIFor resolves the authorize-step redirect URI for a PKCE
@@ -110,33 +130,34 @@ func callbackRedirectURI(r *http.Request) string {
 // auth.openai.com reject the authorize step with invalid_authorize_request
 // before the user ever sees the login page. Every other provider keeps
 // following the dashboard.
-func callbackRedirectURIFor(cfg *pkceConfig, r *http.Request) string {
+func callbackRedirectURIFor(cfg *pkceConfig, r *http.Request, raw ...map[string]any) string {
 	if cfg != nil && cfg.fixedRedirectURI != "" {
 		return cfg.fixedRedirectURI
 	}
-	return callbackRedirectURI(r)
+	return callbackRedirectURI(r, raw...)
 }
 
 // exchangeRedirectURIFor is the exchange-step twin of callbackRedirectURIFor.
 // The frontend echoes back the redirectUri the authorize step handed it, so
 // both legs always agree; the fixed value is the fallback for clients that
 // omit it.
-func exchangeRedirectURIFor(cfg *pkceConfig, r *http.Request, camel, snake string) string {
+func exchangeRedirectURIFor(cfg *pkceConfig, r *http.Request, camel, snake string, raw ...map[string]any) string {
 	if cfg != nil && cfg.fixedRedirectURI != "" {
 		return cfg.fixedRedirectURI
 	}
-	return exchangeRedirectURI(r, camel, snake)
+	return exchangeRedirectURI(r, camel, snake, raw...)
 }
 
 // exchangeRedirectURI resolves the redirect_uri for exchange handlers: the
 // value sent back by the frontend (which echoes authorize's redirectUri, so
-// both legs always match) wins, otherwise fall back to the request host.
-func exchangeRedirectURI(r *http.Request, camel, snake string) string {
+// both legs always match) wins, otherwise fall back to the same validated
+// callback host the authorize step used.
+func exchangeRedirectURI(r *http.Request, camel, snake string, raw ...map[string]any) string {
 	if v := strings.TrimSpace(camel); v != "" {
 		return v
 	}
 	if v := strings.TrimSpace(snake); v != "" {
 		return v
 	}
-	return requestScheme(r) + "://" + requestHost(r) + "/callback"
+	return requestScheme(r) + "://" + callbackHost(r, firstRaw(raw)) + "/callback"
 }

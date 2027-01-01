@@ -57,6 +57,32 @@ func TestCallbackRedirectURIKeepsConfiguredHost(t *testing.T) {
 	}
 }
 
+// The settings-backed tunnel hostname (tailscaleUrl) is trusted by the
+// dashboard login guard, so the OAuth callback must trust the same exact host.
+func TestCallbackRedirectURIKeepsSettingsTunnelHost(t *testing.T) {
+	t.Setenv("HOST", "")
+	t.Setenv("TRUSTED_PROXIES", "")
+	t.Setenv("TRUST_PROXY", "")
+	r := httptest.NewRequest(http.MethodGet, "http://ts.example.com:20131/api/oauth/authorize", nil)
+	r.Host = "ts.example.com:20131"
+	raw := map[string]any{"tailscaleUrl": "https://ts.example.com"}
+	if got := callbackRedirectURI(r, raw); got != "http://ts.example.com:20131/callback" {
+		t.Fatalf("callbackRedirectURI = %q, want http://ts.example.com:20131/callback", got)
+	}
+}
+
+// The exchange fallback must apply the same host validation as authorize: an
+// unvalidated request host must not steer the code exchange.
+func TestExchangeRedirectURIRejectsPoisonedHost(t *testing.T) {
+	t.Setenv("TRUSTED_PROXIES", "")
+	t.Setenv("TRUST_PROXY", "")
+	r := httptest.NewRequest(http.MethodPost, "http://evil.com/api/oauth/exchange", nil)
+	r.Host = "evil.com"
+	if got := exchangeRedirectURI(r, "", ""); got != "http://localhost:8080/callback" {
+		t.Fatalf("exchangeRedirectURI = %q, want http://localhost:8080/callback", got)
+	}
+}
+
 // An allowlisted explicit redirect_uri still wins over the derived value.
 func TestCallbackRedirectURIExplicitWins(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "http://evil.com/api/oauth/authorize?redirect_uri="+
