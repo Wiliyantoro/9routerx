@@ -114,7 +114,9 @@ func gheAggregateMessages(raw []byte) ([]byte, error) {
 			eventErr = &proxy.UpstreamError{StatusCode: http.StatusBadGateway, Body: append([]byte(nil), ev.Data...)}
 			return false
 		case "message_start":
-			message = event.Message
+			if event.Message != nil {
+				message = event.Message
+			}
 			if existing, ok := message["usage"].(map[string]any); ok {
 				usage = existing
 			}

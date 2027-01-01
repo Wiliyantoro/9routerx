@@ -106,6 +106,13 @@ func TestGHECopilotRequestWireResponseMatrix(t *testing.T) {
 	}
 }
 
+func TestGHEAggregateMessagesMissingStartMessage(t *testing.T) {
+	raw := []byte("event: message_start\ndata: {\"type\":\"message_start\"}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n")
+	if _, err := gheAggregateMessages(raw); err == nil {
+		t.Fatal("expected graceful error for stream without message payload")
+	}
+}
+
 func TestGHEBodyNativeVisionAndTools(t *testing.T) {
 	body := []byte(`{"model":"claude-sonnet-4.6","system":[{"type":"text","text":"system","cache_control":{"type":"ephemeral"}}],"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"thought","signature":"signed"},{"type":"tool_use","id":"call-fixture","name":"lookup","input":{"q":"x"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-fixture","content":"ok"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}],"tools":[{"name":"lookup","input_schema":{"type":"object","properties":{"q":{"type":"string"}}}}],"max_tokens":32}`)
 	cfg := providers.KnownProviders["ghe-copilot"]
