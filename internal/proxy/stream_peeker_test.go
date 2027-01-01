@@ -125,6 +125,40 @@ func TestStreamContentPeeker_ReasoningContentCommits(t *testing.T) {
 	}
 }
 
+// TestStreamContentPeeker_SplitInbandErrorFrame pins that a provider-injected
+// error frame split across two writes is still reported as an in-band error.
+// The raw-write scan in Write cannot see the `error` object until the frame is
+// assembled, so writeHeld must re-run the same detection on the joined bytes:
+// otherwise the frame completes with no text and is dropped as a zero-content
+// turn, which the caller retries instead of stopping the chain.
+func TestStreamContentPeeker_SplitInbandErrorFrame(t *testing.T) {
+	frame := []byte(`data: {"error":{"message":"upstream exploded","code":502}}` + "\n\n")
+	const split = 20 // lands inside the JSON object, after `"error":{`
+	if split >= len(frame) {
+		t.Fatalf("fixture is %d bytes, the split needs more than %d", len(frame), split)
+	}
+
+	rec := httptest.NewRecorder()
+	peeker := NewStreamContentPeeker(rec)
+	if _, err := peeker.Write(frame[:split]); err != nil {
+		t.Fatalf("first half: %v", err)
+	}
+	if _, err := peeker.Write(frame[split:]); err != nil {
+		t.Fatalf("second half: %v", err)
+	}
+
+	err := peeker.Finish()
+	if !errors.Is(err, ErrStreamingInbandError) {
+		t.Fatalf("expected ErrStreamingInbandError, got %v", err)
+	}
+	if errors.Is(err, ErrStreamingZeroContent) {
+		t.Fatalf("a split in-band error must not be classified as zero content: %v", err)
+	}
+	if got := rec.Body.String(); got != string(frame) {
+		t.Errorf("client must receive the assembled error frame\ngot:  %q\nwant: %q", got, frame)
+	}
+}
+
 // TestStreamContentPeeker_BannerHoldIsBounded pins the hold budget on the
 // banner-suspect paths: a complete banner-shaped frame was buffered with no
 // limit, so a peer that keeps the text banner-shaped could grow the buffer
