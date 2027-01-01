@@ -533,6 +533,17 @@ func TestHandleAntigravityExchange_RejectsOversizedTokenBody(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 for oversized token body, got %d", rec.Code)
 	}
+	var envelope struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode error envelope: %v", err)
+	}
+	if envelope.Error.Message != "token response body exceeds limit" {
+		t.Fatalf("error.message = %q, want %q", envelope.Error.Message, "token response body exceeds limit")
+	}
 }
 
 // TestHandleAntigravityExchange_TokenBodyAtLimitPasses pins that a token
