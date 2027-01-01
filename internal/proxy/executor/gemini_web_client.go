@@ -208,8 +208,10 @@ type geminiWebSession struct {
 	page    geminiWebTokens
 	fetched time.Time
 	// warnedNoAt keeps the "cookie produced no SNlM0e" warning to once per
-	// session, since every turn would otherwise repeat it.
-	warnedNoAt bool
+	// session, since every turn would otherwise repeat it. Turns share the
+	// session, so the once-only decision is a compare-and-swap, not a plain
+	// read-then-write.
+	warnedNoAt atomic.Bool
 }
 
 // geminiWebSessionFor returns the session a turn with this credential uses.
@@ -450,8 +452,7 @@ func (s *geminiWebSession) streamTurn(
 	// accept: the page it served was the visitor's, so the request would go out
 	// anonymous and the model the user asked for would be refused as unserved.
 	// Reported here rather than left to surface as a confusing model refusal.
-	if tokens.at == "" && s.cookie != "" && !s.warnedNoAt {
-		s.warnedNoAt = true
+	if tokens.at == "" && s.cookie != "" && s.warnedNoAt.CompareAndSwap(false, true) {
 		log.Warn("gemini-web", "the configured cookie produced no SNlM0e token; the site served an anonymous page",
 			"hint", "the cookie is likely stale or missing __Secure-1PSID")
 	}
