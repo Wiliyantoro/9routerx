@@ -461,3 +461,66 @@ func TestPerplexityApplyMarkdownDiffBoundsChunks(t *testing.T) {
 		t.Fatalf("a seeded array grew chunks to %d, want at most %d", got, pplxMaxChunks)
 	}
 }
+
+// pplxFailAfterHeader lets the SSE headers through and refuses every body
+// write: the shape of a client that went away right after the 200.
+type pplxFailAfterHeader struct{ http.ResponseWriter }
+
+func (w pplxFailAfterHeader) Write([]byte) (int, error) {
+	return 0, errors.New("injected write failure")
+}
+
+func pplxCachedSessions() int {
+	pplxSessionMu.Lock()
+	defer pplxSessionMu.Unlock()
+	return len(pplxSessionCache)
+}
+
+// TestPerplexityWebStreamFailureEndsInBandWithoutCaching pins the post-commit
+// contract: HTTP 200 is already on the wire, so the executor must close the
+// stream with an in-band error frame instead of returning a retryable error
+// (which the fallback layer would answer with a second payload), and a failed
+// turn must not enter the session ledger as if it were complete.
+func TestPerplexityWebStreamFailureEndsInBandWithoutCaching(t *testing.T) {
+	t.Run("upstream error event", func(t *testing.T) {
+		pplxTestSetup(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte(pplxSSEFrames(
+				`{"backend_uuid":"bk-fail","usage":"ask_text_markdown_0","markdown_block":{"answer":"partial answer"}}`,
+				`{"error_code":"stream_failed","error_message":"upstream exploded"}`,
+			)))
+		})
+		rec := httptest.NewRecorder()
+		err := ForwardPerplexityWeb(rec, pplxReq(t, pplxTestBody("pplx-auto", "hi"), true))
+		if err != nil {
+			t.Errorf("executor returned %v after the headers were committed; the fallback layer would retry and append a second payload", err)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, `"finish_reason":"stop"`) {
+			t.Errorf("failed turn closed as a success: %s", body)
+		}
+		if !strings.Contains(body, `"error"`) || !strings.Contains(body, "data: [DONE]") {
+			t.Errorf("in-band error frame or [DONE] missing: %s", body)
+		}
+		if n := pplxCachedSessions(); n != 0 {
+			t.Errorf("failed turn cached %d session ledger entries, want none", n)
+		}
+	})
+
+	t.Run("client write failure", func(t *testing.T) {
+		pplxTestSetup(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte(pplxSSEFrames(
+				`{"backend_uuid":"bk-write","usage":"ask_text_markdown_0","markdown_block":{"answer":"partial answer"}}`,
+			)))
+		})
+		rec := httptest.NewRecorder()
+		err := ForwardPerplexityWeb(pplxFailAfterHeader{rec}, pplxReq(t, pplxTestBody("pplx-auto", "hi"), true))
+		if err != nil {
+			t.Errorf("executor returned %v after the client write failed post-commit", err)
+		}
+		if n := pplxCachedSessions(); n != 0 {
+			t.Errorf("failed turn cached %d session ledger entries, want none", n)
+		}
+	})
+}
