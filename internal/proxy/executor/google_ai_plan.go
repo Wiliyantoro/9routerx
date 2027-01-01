@@ -1070,7 +1070,7 @@ type gaipHeadResult struct {
 // timeout the read is still in flight, so the returned continuation serves its
 // result from buf before reading r again: a second reader would race it for
 // the next chunk.
-func gaipReadBounded(r io.Reader, buf []byte, deadline time.Duration) (int, error, io.Reader) {
+func gaipReadBounded(r io.Reader, buf []byte, deadline time.Duration) (int, io.Reader, error) {
 	ch := make(chan gaipHeadResult, 1)
 	go func() {
 		n, err := r.Read(buf)
@@ -1080,9 +1080,9 @@ func gaipReadBounded(r io.Reader, buf []byte, deadline time.Duration) (int, erro
 	defer timer.Stop()
 	select {
 	case res := <-ch:
-		return res.n, res.err, nil
+		return res.n, nil, res.err
 	case <-timer.C:
-		return 0, errGaipHeadTimeout, &gaipPendingRead{ch: ch, buf: buf, src: r}
+		return 0, &gaipPendingRead{ch: ch, buf: buf, src: r}, errGaipHeadTimeout
 	}
 }
 
@@ -1437,7 +1437,7 @@ func gaipStreamGemini(w http.ResponseWriter, body io.Reader, req *Request, model
 	for len(head) == 0 {
 		var n int
 		var err error
-		n, err, pending = gaipReadBounded(source.reader, buf, googleAiPlanHeadBufferMaxMS*time.Millisecond)
+		n, pending, err = gaipReadBounded(source.reader, buf, googleAiPlanHeadBufferMaxMS*time.Millisecond)
 		if n > 0 {
 			head = append(head, buf[:n]...)
 		}

@@ -467,7 +467,7 @@ func TestGaipReadBoundedTimeoutKeepsTheNextChunk(t *testing.T) {
 	})
 
 	buf := make([]byte, 32)
-	_, err, pending := gaipReadBounded(reader, buf, 20*time.Millisecond)
+	_, pending, err := gaipReadBounded(reader, buf, 20*time.Millisecond)
 	if !errors.Is(err, errGaipHeadTimeout) {
 		t.Fatalf("read error = %v, want errGaipHeadTimeout", err)
 	}
