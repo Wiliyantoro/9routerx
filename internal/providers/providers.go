@@ -118,16 +118,18 @@ const (
 func BedrockModelFamily(providerID, model string) (ok bool, hint string) {
 	// Inference-profile ids look like "us.anthropic.claude-…" or "global.xai.grok-…";
 	// the family is whatever follows the region prefix, or is the whole id when bare.
+	// A bare id keeps the vendor at the front of the whole id, so match both.
 	family := model
 	if idx := strings.IndexAny(model, "./"); idx >= 0 {
 		family = model[idx+1:]
 	}
 	switch providerID {
 	case "bedrock":
-		return strings.HasPrefix(family, "anthropic."),
+		return strings.HasPrefix(model, "anthropic.") || strings.HasPrefix(family, "anthropic."),
 			`an Anthropic model, e.g. "us.anthropic.claude-sonnet-5"`
 	case "bedrock-xai":
-		return strings.HasPrefix(family, "xai."), `an xAI model, e.g. "us.xai.grok-4.6"`
+		return strings.HasPrefix(model, "xai.") || strings.HasPrefix(family, "xai."),
+			`an xAI model, e.g. "us.xai.grok-4.6"`
 	default:
 		return true, ""
 	}
