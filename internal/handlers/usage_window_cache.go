@@ -375,7 +375,7 @@ func (a *rawAggregate) subtractOutOfWindow(repo *db.Repo, oldCutoff, newCutoff s
 	if newCutoff <= oldCutoff {
 		return nil
 	}
-	rows, err := repo.GetUsageHistoryBetween(oldCutoff, newCutoff)
+	rows, err := repo.GetUsageHistoryAgedOut(oldCutoff, newCutoff)
 	if err != nil {
 		return err
 	}

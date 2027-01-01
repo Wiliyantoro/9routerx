@@ -41,6 +41,16 @@ const (
 		WHERE timestamp > ? AND timestamp <= ?
 		ORDER BY timestamp ASC, id ASC
 	`
+	// usageHistoryAgedOutQuery is the half-open complement of the sliding
+	// window's lower bound. The window counts timestamp >= cutoff, so rows
+	// that age out satisfy oldCutoff <= timestamp < newCutoff. Using the
+	// (old,new] "between" query here subtracts rows still inside the window
+	// and never subtracts rows that sat exactly on the old boundary.
+	usageHistoryAgedOutQuery = usageHistoryBetweenColumns + `
+		FROM usageHistory
+		WHERE timestamp >= ? AND timestamp < ?
+		ORDER BY timestamp ASC, id ASC
+	`
 	// usageHistoryDeltaQuery is the id-bounded delta a cached aggregate folds.
 	// MAX(timestamp) does not move when a second row lands in the newest row's
 	// second, so the id range is the only bound that neither drops nor repeats
@@ -745,6 +755,30 @@ func scanUsageHistoryRow(rows *sql.Rows) (UsageHistoryRow, error) {
 		&row.APIKey, &row.Endpoint, &row.PromptTokens, &row.CompletionTokens,
 		&row.Cost, &row.Status, &row.Tokens, &row.ClientKey, &row.ID)
 	return row, err
+}
+
+// GetUsageHistoryAgedOut returns rows in [since, until) by timestamp. It is
+// the sliding window's complement: the window counts rows at or after the
+// cutoff, so only rows strictly older than the new cutoff may be subtracted.
+func (r *Repo) GetUsageHistoryAgedOut(since, until string) ([]UsageHistoryRow, error) {
+	rows, err := r.db.QueryContext(context.Background(), usageHistoryAgedOutQuery, since, until)
+	if err != nil {
+		return nil, fmt.Errorf("query usageHistory aged out %s..%s: %w", since, until, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var res []UsageHistoryRow
+	for rows.Next() {
+		row, err := scanUsageHistoryRow(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan usageHistory aged out %s..%s: %w", since, until, err)
+		}
+		res = append(res, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate usageHistory aged out %s..%s: %w", since, until, err)
+	}
+	return res, nil
 }
 
 // GetUsageHistoryDelta returns the rows in the id range (sinceID, untilID]
