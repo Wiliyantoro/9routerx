@@ -2,6 +2,7 @@
 package headroom
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -10,10 +11,10 @@ import (
 // Finding 217: a fresh machine has no headroom binary, so requiring it made
 // the install that would bootstrap it impossible.
 func TestInstallHeadroomExtrasWithoutBinary(t *testing.T) {
-	if FindPython310() == "" {
+	if FindPython310(context.Background()) == "" {
 		t.Skip("no python >= 3.10 on this machine")
 	}
-	if FindHeadroomBinary() != "" {
+	if FindHeadroomBinary(context.Background()) != "" {
 		t.Skip("headroom binary installed on this machine")
 	}
 	orig := runPipFn
