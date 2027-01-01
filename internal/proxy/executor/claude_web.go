@@ -4,6 +4,8 @@ package executor
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -159,11 +161,22 @@ func claudeWebBuildPayload(prompt, conversationID string) map[string]any {
 	}
 }
 
+// claudeWebAnonID is the identifier for a request that carries neither a
+// connection id nor a key: all such requests share one rate-limit bucket.
+const claudeWebAnonID = "claude-web-anonymous"
+
+// connectionIDForClaudeWeb returns the identifier the rate limiter and the
+// turn log use. It never falls back to the raw key: for claude-web the API key
+// IS the sessionKey cookie, so a short non-reversible hash stands in for it.
 func connectionIDForClaudeWeb(req *Request) string {
 	if req.ConnectionID != "" {
 		return req.ConnectionID
 	}
-	return req.APIKey
+	if req.APIKey == "" {
+		return claudeWebAnonID
+	}
+	sum := sha256.Sum256([]byte(req.APIKey))
+	return "key-" + hex.EncodeToString(sum[:4])
 }
 
 func resolveClaudeWebCookie(req *Request) string {
