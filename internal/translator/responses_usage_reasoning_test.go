@@ -71,8 +71,8 @@ func TestParseResponsesUsageCachedAndReasoning(t *testing.T) {
 	if got == nil {
 		t.Fatal("expected usage, got nil")
 	}
-	if got.PromptTokens != 25421 || got.CompletionTokens != 120 {
-		t.Errorf("prompt/completion = %d/%d, want 25421/120", got.PromptTokens, got.CompletionTokens)
+	if got.PromptTokens != 25421 || got.CompletionTokens != 55 {
+		t.Errorf("prompt/completion = %d/%d, want 25421/55", got.PromptTokens, got.CompletionTokens)
 	}
 	if got.GetCachedTokens() != 24320 {
 		t.Errorf("GetCachedTokens() = %d, want 24320", got.GetCachedTokens())
@@ -82,5 +82,39 @@ func TestParseResponsesUsageCachedAndReasoning(t *testing.T) {
 	}
 	if !got.PromptCacheIncluded {
 		t.Error("PromptCacheIncluded = false, want true: the Responses input count already includes the cache")
+	}
+}
+
+// TestParseResponsesUsageReasoningExcludesFromCompletion verifies reasoning
+// nested inside Responses output_tokens is excluded from CompletionTokens, so
+// pricing.CalculateCost (which charges ReasoningTokens separately) does not
+// double-charge it. The Chat completion_tokens fallback already excludes
+// reasoning and must stay untouched.
+func TestParseResponsesUsageReasoningExcludesFromCompletion(t *testing.T) {
+	tests := []struct {
+		name           string
+		body           string
+		wantCompletion int
+		wantReasoning  int
+	}{
+		{"output includes reasoning", `{"usage":{"input_tokens":100,"output_tokens":100,"output_tokens_details":{"reasoning_tokens":40}}}`, 60, 40},
+		{"zero reasoning", `{"usage":{"input_tokens":100,"output_tokens":34}}`, 34, 0},
+		{"reasoning equals output", `{"usage":{"input_tokens":100,"output_tokens":40,"output_tokens_details":{"reasoning_tokens":40}}}`, 0, 40},
+		{"reasoning exceeds output clamps", `{"usage":{"input_tokens":100,"output_tokens":10,"output_tokens_details":{"reasoning_tokens":40}}}`, 0, 40},
+		{"chat completion form untouched", `{"usage":{"prompt_tokens":100,"completion_tokens":100,"completion_tokens_details":{"reasoning_tokens":40}}}`, 100, 40},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ParseResponsesUsage([]byte(tt.body))
+			if got == nil {
+				t.Fatal("expected usage, got nil")
+			}
+			if got.CompletionTokens != tt.wantCompletion {
+				t.Errorf("CompletionTokens = %d, want %d", got.CompletionTokens, tt.wantCompletion)
+			}
+			if got.ReasoningTokens() != tt.wantReasoning {
+				t.Errorf("ReasoningTokens() = %d, want %d", got.ReasoningTokens(), tt.wantReasoning)
+			}
+		})
 	}
 }
