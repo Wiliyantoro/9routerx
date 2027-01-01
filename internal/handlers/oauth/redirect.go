@@ -71,16 +71,36 @@ func requestScheme(r *http.Request) string {
 	return "http"
 }
 
+// callbackHost is the host the callback URI may point at. requestHost is
+// client-controlled (Host header, or a trusted proxy's forwarding), so it is
+// only kept when it names the dashboard itself: loopback, an IP literal, the
+// configured listen host, or a known tunnel hostname (same policy as the
+// dashboard login guard, H-04). Anything else falls back to loopback so a
+// poisoned Host or DNS rebinding cannot deliver the authorization code to
+// another origin.
+func callbackHost(r *http.Request) string {
+	host := requestHost(r)
+	probe := *r
+	probe.Host = host
+	// Tunnel hostnames configured in settings are not available here; the
+	// live tunnel state and config are still consulted, so an unknown host
+	// fails closed to loopback.
+	if auth.TrustedDashboardHost(&probe, nil) {
+		return host
+	}
+	return defaultCallbackHost
+}
+
 // callbackRedirectURI resolves the OAuth callback URL for authorize handlers:
 // an explicit ?redirect_uri= wins when valid (mirrors upstream 9router
-// route.js), otherwise it is derived from the request host so the callback
-// follows wherever the dashboard is served (host + port), e.g.
+// route.js), otherwise it is derived from the validated request host so the
+// callback follows wherever the dashboard is served (host + port), e.g.
 // http://localhost:20131/callback.
 func callbackRedirectURI(r *http.Request) string {
 	if v := strings.TrimSpace(r.URL.Query().Get("redirect_uri")); validRedirectURI(v) {
 		return v
 	}
-	return requestScheme(r) + "://" + requestHost(r) + "/callback"
+	return requestScheme(r) + "://" + callbackHost(r) + "/callback"
 }
 
 // callbackRedirectURIFor resolves the authorize-step redirect URI for a PKCE
