@@ -110,7 +110,7 @@ func StartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (Sta
 	if port <= 0 || port >= 65536 {
 		port = DefaultPort
 	}
-	binary := FindHeadroomBinary()
+	binary := FindHeadroomBinary(context.Background())
 	if binary == "" {
 		return StartResult{}, ErrNotInstalled
 	}
@@ -267,12 +267,13 @@ func runPip(dataDir, python string, args []string) (int, error) {
 // InstallHeadroomExtras installs/upgrades headroom-ai[proxy,<extras>].
 func InstallHeadroomExtras(dataDir string, extras []string) (map[string]any, error) {
 	requested := filterValidExtras(extras)
-	python := FindPython310()
+	binary := FindHeadroomBinary(context.Background())
+	if binary == "" {
+		return nil, ErrNotInstalled
+	}
+	python := findPython310(context.Background(), binary)
 	if python == "" {
 		return nil, ErrNoPython
-	}
-	if FindHeadroomBinary() == "" {
-		return nil, ErrNotInstalled
 	}
 	// Built from a closed set (CompressionExtras) — no shell interpolation.
 	extrasList := append([]string{"proxy"}, requested...)
@@ -284,7 +285,7 @@ func InstallHeadroomExtras(dataDir string, extras []string) (map[string]any, err
 	if code != 0 {
 		return nil, fmt.Errorf("%w: exited with code=%d — see headroom/install.log", ErrInstallFailed, code)
 	}
-	st := GetInstalledHeadroomExtras(python)
+	st := GetInstalledHeadroomExtras(context.Background(), python)
 	return map[string]any{
 		"success":   true,
 		"code":      code,
@@ -299,7 +300,7 @@ func InstallHeadroomExtras(dataDir string, extras []string) (map[string]any, err
 // headroom-ai/proxy install is never touched.
 func UninstallHeadroomExtras(dataDir string, extras []string) (map[string]any, error) {
 	requested := filterValidExtras(extras)
-	python := FindPython310()
+	python := FindPython310(context.Background())
 	if python == "" {
 		return nil, ErrNoPython
 	}
@@ -324,7 +325,7 @@ func UninstallHeadroomExtras(dataDir string, extras []string) (map[string]any, e
 	if code != 0 {
 		return nil, fmt.Errorf("%w: exited with code=%d — see headroom/install.log", ErrUninstallFailed, code)
 	}
-	st := GetInstalledHeadroomExtras(python)
+	st := GetInstalledHeadroomExtras(context.Background(), python)
 	return map[string]any{
 		"success":   true,
 		"code":      code,

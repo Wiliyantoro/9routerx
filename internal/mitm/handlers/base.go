@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 var proxyBase = "http://localhost:20128"
@@ -74,10 +76,16 @@ func PipeSSE(upstream *http.Response, w http.ResponseWriter) error {
 }
 
 // PipeJSON copies a non-streaming JSON response from upstream to the mitm client.
+// The body is capped at MaxUpstreamBodyBytes so a runaway upstream cannot flood
+// handler memory; oversized bodies are rejected before any header is written,
+// so callers can still emit a client error.
 func PipeJSON(upstream *http.Response, w http.ResponseWriter) error {
-	body, err := io.ReadAll(upstream.Body)
+	body, err := io.ReadAll(io.LimitReader(upstream.Body, constants.MaxUpstreamBodyBytes+1))
 	if err != nil {
 		return err
+	}
+	if len(body) > constants.MaxUpstreamBodyBytes {
+		return fmt.Errorf("upstream response body exceeds %d bytes", constants.MaxUpstreamBodyBytes)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(upstream.StatusCode)

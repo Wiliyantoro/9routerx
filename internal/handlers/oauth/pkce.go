@@ -211,15 +211,22 @@ func (h *OAuthHandler) HandlePKCEAuthorize(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	redirectURI := callbackRedirectURIFor(cfg, r)
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
-	verifier := pkceVerifier()
+	verifier, err := pkceVerifier()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate PKCE verifier")
+		return
+	}
 	challenge := sha256Base64(verifier)
 	nonce := ""
 	if cfg.nonce {
-		nonce = randomString(32)
+		nonce = randomStringOr500(w, 32)
+		if nonce == "" {
+			return
+		}
 	}
 	// The loopback proxy start must present this pair back, so it is kept
 	// server-side rather than trusted from the caller (X-fb59c8c620). The
@@ -695,13 +702,14 @@ func (h *OAuthHandler) HandlePKCEExchange(w http.ResponseWriter, r *http.Request
 	})
 }
 
-// pkceVerifier generates a PKCE code verifier (unreserved chars only).
-func pkceVerifier() string {
+// pkceVerifier generates a PKCE code verifier (unreserved chars only). It
+// fails closed: a crypto/rand error is returned instead of a weaker value.
+func pkceVerifier() (string, error) {
 	b := make([]byte, 48)
 	if _, err := rand.Read(b); err != nil {
-		return randomString(64)
+		return "", fmt.Errorf("generate PKCE verifier: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(b)
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 type oidcEndpoints struct{ authorizeURL, tokenURL string }

@@ -87,9 +87,9 @@ func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http
 		scopes = strings.Split(customScope, " ")
 	}
 
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 
 	params := url.Values{
@@ -283,7 +283,11 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 		if err == nil && existingProvider != "" && existingProvider != "antigravity" {
 			log.Warn("oauth", "antigravity connection id owned by another provider, allocating a new id",
 				"conn", connID, "owner", existingProvider)
-			connID = "ag-" + randomString(12)
+			connSuffix := randomStringOr500(w, 12)
+			if connSuffix == "" {
+				return
+			}
+			connID = "ag-" + connSuffix
 			err = nil
 			existingDataStr = ""
 		}

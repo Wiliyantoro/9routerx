@@ -305,9 +305,9 @@ var (
 // GET /api/oauth/kimchi/authorize
 func (h *OAuthHandler) HandleKimchiAuthorize(w http.ResponseWriter, r *http.Request) {
 	redirectURI := callbackRedirectURI(r)
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 	p := url.Values{"callback": {redirectURI}, "state": {state}}
 	authURL := kimchiAppBase + "/cli-auth?" + p.Encode()
@@ -430,7 +430,15 @@ func (h *OAuthHandler) HandleGitlabPAT(w http.ResponseWriter, r *http.Request) {
 	ureq, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/v4/user", nil)
 	ureq.Header.Set("Accept", "application/json")
 	ureq.Header.Set("Private-Token", token)
-	uresp, err := (&http.Client{Timeout: 15 * time.Second, Transport: proxy.NewSafeTransport()}).Do(ureq)
+	// Never follow a redirect: the gate judged base, not the redirect
+	// target, and Go does not strip the Private-Token header on a
+	// cross-host hop, so following one would hand the token elsewhere.
+	client := &http.Client{
+		Timeout:       15 * time.Second,
+		Transport:     proxy.NewSafeTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	uresp, err := client.Do(ureq)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("GitLab request failed: %v", err))
 		return

@@ -56,11 +56,14 @@ func (h *OAuthHandler) HandleClineAuthorize(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
-	verifier := randomString(64)
+	verifier := randomStringOr500(w, 64)
+	if verifier == "" {
+		return
+	}
 	challenge := sha256Base64(verifier)
 	redirectURI := callbackRedirectURI(r)
 

@@ -100,9 +100,9 @@ func (h *OAuthHandler) HandleAuthCodeAuthorize(w http.ResponseWriter, r *http.Re
 	}
 	clientID, _ := cfg.creds()
 	redirectURI := callbackRedirectURI(r)
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 	params := url.Values{
 		"client_id":     {clientID},

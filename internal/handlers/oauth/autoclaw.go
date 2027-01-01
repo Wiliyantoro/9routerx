@@ -174,9 +174,9 @@ func (h *OAuthHandler) HandleAutoclawCaptchaConfig(w http.ResponseWriter, r *htt
 // as ?captcha_proof=; the gateway forwards it as ali_captcha_verify_param.
 // GET /api/oauth/autoclaw/authorize?redirect_uri=...&state=...
 func (h *OAuthHandler) HandleAutoclawAuthorize(w http.ResponseWriter, r *http.Request) {
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 	// chat.z.ai accepts only the redirect URI registered for the AutoClaw
 	// OAuth client. Bind it for the duration of the login and relay the code
