@@ -81,7 +81,7 @@
       <p class="text-lg font-semibold text-green-500">{t('Login successful!')}</p>
       <p class="text-sm text-text-muted mt-2">{message}</p>
       <p class="text-xs text-text-muted mt-1">
-        This tab {countdown > 0 ? `closes automatically in ${countdown}…` : 'can be closed.'} The connection is processed automatically in the dashboard tab.
+        {t("This tab")} {countdown > 0 ? `closes automatically in ${countdown}…` : 'can be closed.'} {t("The connection is processed automatically in the dashboard tab.")}
       </p>
       {#if raw}
         <button

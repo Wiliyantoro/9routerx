@@ -319,7 +319,7 @@
   {#snippet children()}
     <div class="flex flex-col gap-4">
       <p class="text-sm text-text-muted">
-        Build a link that adds {providerName || providerId} on another 9RouterX instance.
+        {t("Build a link that adds")} {providerName || providerId} {t("on another 9RouterX instance.")}
       </p>
 
       <!-- Scope -->
@@ -510,13 +510,12 @@
       {/if}
       {#if shownTier === 'split'}
         <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          This link is {shownURL.length} characters — too long for many chat clients and browser history. Use
+          {t("This link is")} {shownURL.length} {t("characters — too long for many chat clients and browser history. Use")}
           <strong>{t('Copy in two parts')}</strong>{t('and send the credentials separately.')}</p>
       {/if}
       {#if shownTier === 'refuse'}
         <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
-          This link would be {shownURL.length} characters, which no client can carry reliably. Share the provider link
-          without credentials and send the keys through <strong>{t('Export Keys')}</strong>{t('instead.')}</p>
+          {t("This link would be")} {shownURL.length} {t("characters, which no client can carry reliably. Share the provider link without credentials and send the keys through")} <strong>{t('Export Keys')}</strong>{t('instead.')}</p>
       {/if}
       {#if buildError}<p class="text-xs text-error">{buildError}</p>{/if}
 
@@ -551,7 +550,7 @@
           />
         {/if}
         <div class="flex items-center justify-between gap-2">
-          <p class="text-xs text-text-muted">{shownOutput.length} characters</p>
+          <p class="text-xs text-text-muted">{shownOutput.length} {t("characters")}</p>
           {#if outputFormat === 'file'}
             <Button variant="secondary" onclick={downloadFile}>
               <span class="material-symbols-outlined text-[16px]">download</span>{t('Download')}</Button>
@@ -572,7 +571,7 @@
         {/if}
         {#if shownOutputTier === 'refuse' && outputFormat === 'url'}
           <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
-            This URL would be {shownOutput.length} characters, which no client can carry reliably. Use the
+            {t("This URL would be")} {shownOutput.length} {t("characters, which no client can carry reliably. Use the")}
             <strong>{t('9routerx://')}</strong> {t('token or download a')} <strong>{t('.9routerx.json')}</strong>{t('file instead.')}</p>
         {/if}
       </div>

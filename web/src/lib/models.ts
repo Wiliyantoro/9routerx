@@ -1,6 +1,5 @@
 // 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id
 // Auto-generated from upstream open-sse provider registry
-import { t } from './i18n.svelte'
 export interface ProviderModel {
   id: string
   name?: string
@@ -8388,7 +8387,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 2.4,
       "upstreamModelId": "gpt-5.6-sol",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Sol with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Sol with 272k context window"
     },
     {
       "id": "gpt-5.6-terra",
@@ -8396,7 +8395,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 1.2,
       "upstreamModelId": "gpt-5.6-terra",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Terra with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Terra with 272k context window"
     },
     {
       "id": "gpt-5.6-luna",
@@ -8404,7 +8403,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 0.6,
       "upstreamModelId": "gpt-5.6-luna",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Luna with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Luna with 272k context window"
     },
     {
       "id": "claude-sonnet-5-thinking",
@@ -8424,7 +8423,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 2.4,
       "upstreamModelId": "gpt-5.6-sol",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Sol with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Sol with 272k context window"
     },
     {
       "id": "gpt-5.6-terra-thinking",
@@ -8432,7 +8431,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 1.2,
       "upstreamModelId": "gpt-5.6-terra",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Terra with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Terra with 272k context window"
     },
     {
       "id": "gpt-5.6-luna-thinking",
@@ -8440,7 +8439,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 0.6,
       "upstreamModelId": "gpt-5.6-luna",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Luna with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Luna with 272k context window"
     },
     {
       "id": "claude-sonnet-5-agentic",
@@ -8460,7 +8459,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 2.4,
       "upstreamModelId": "gpt-5.6-sol",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Sol with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Sol with 272k context window"
     },
     {
       "id": "gpt-5.6-terra-agentic",
@@ -8468,7 +8467,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 1.2,
       "upstreamModelId": "gpt-5.6-terra",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Terra with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Terra with 272k context window"
     },
     {
       "id": "gpt-5.6-luna-agentic",
@@ -8476,7 +8475,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 0.6,
       "upstreamModelId": "gpt-5.6-luna",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Luna with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Luna with 272k context window"
     },
     {
       "id": "claude-sonnet-5-thinking-agentic",
@@ -8496,7 +8495,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 2.4,
       "upstreamModelId": "gpt-5.6-sol",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Sol with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Sol with 272k context window"
     },
     {
       "id": "gpt-5.6-terra-thinking-agentic",
@@ -8504,7 +8503,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 1.2,
       "upstreamModelId": "gpt-5.6-terra",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Terra with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Terra with 272k context window"
     },
     {
       "id": "gpt-5.6-luna-thinking-agentic",
@@ -8512,7 +8511,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 272000,
       "rateMultiplier": 0.6,
       "upstreamModelId": "gpt-5.6-luna",
-      "description": t('Experimental preview of OpenAI GPT 5.6 Luna with 272k context window')
+      "description": "Experimental preview of OpenAI GPT 5.6 Luna with 272k context window"
     }
   ],
   "mmf": [

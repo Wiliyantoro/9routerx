@@ -749,7 +749,7 @@
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           {#if normalizedQuery}
             <span class="text-xs text-text-muted">
-              {filteredCombos.length} of {llmCombos.length} shown
+              {filteredCombos.length} {t("of")} {llmCombos.length} {t("shown")}
             </span>
           {/if}
           {#if selectedCombos.length > 0}
@@ -780,7 +780,7 @@
               onclick={handleDeleteSelected}
               class="whitespace-nowrap"
             >
-              Delete ({selectedCombos.length})
+              {t("Delete (")}{selectedCombos.length})
             </Button>
             <Button size="sm" variant="ghost" onclick={clearSelection} class="whitespace-nowrap">{t('Clear')}</Button>
           {/if}
@@ -835,7 +835,7 @@
           {arenaRunning ? 'Running…' : `Run on ${arenaMembers.length} member${arenaMembers.length === 1 ? '' : 's'}`}
         </button>
         {#if arenaMembers.length > 0}
-          <span class="text-[11px] text-text-muted">{arenaMembers.length}/6 selected</span>
+          <span class="text-[11px] text-text-muted">{arenaMembers.length}{t("/6 selected")}</span>
         {/if}
       </div>
       {#if arenaError}
@@ -848,14 +848,14 @@
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-text-main">{res.member}</span>
                 {#if res.latencyMs}
-                  <span class="text-[11px] text-text-muted">{res.latencyMs}ms</span>
+                  <span class="text-[11px] text-text-muted">{res.latencyMs}{t("ms")}</span>
                 {/if}
                 {#if res.tokens}
                   <span class="text-[11px] text-text-muted">{res.tokens} tok</span>
                 {/if}
               </div>
               {#if res.skipped}
-                <p class="text-[11px] text-amber-500">skipped — {res.skipped}</p>
+                <p class="text-[11px] text-amber-500">{t("skipped —")} {res.skipped}</p>
               {:else if res.error}
                 <p class="text-[11px] text-red-500">{res.error}</p>
               {:else}
@@ -884,9 +884,9 @@
     {#if filteredCombos.length === 0}
       <Card>
         <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">No combos match “{searchQuery.trim()}”</p>
+          <p class="text-text-main font-medium mb-1">{t("No combos match “")}{searchQuery.trim()}”</p>
           <p class="text-sm text-text-muted mb-4">
-            Try a shorter query, or clear the search to see all {llmCombos.length} combos.
+            {t("Try a shorter query, or clear the search to see all")} {llmCombos.length} {t("combos.")}
           </p>
           <Button variant="secondary" onclick={() => (searchQuery = '')}>{t('Clear search')}</Button>
         </div>

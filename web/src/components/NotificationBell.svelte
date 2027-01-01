@@ -148,7 +148,7 @@
           <span class="text-xs font-semibold text-text-main">{t('Notifications')}</span>
           {#if unread > 0}
             <span class="px-1.5 py-0.5 rounded-full bg-red-500/10 text-red-500 text-[10px] font-bold">
-              {unread} new
+              {unread} {t("new")}
             </span>
           {/if}
         </div>

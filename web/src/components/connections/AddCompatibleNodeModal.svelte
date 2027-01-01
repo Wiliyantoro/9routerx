@@ -306,7 +306,7 @@
             {#if validationResult.method === 'chat'}
               <span class="text-sm text-text-muted">{t('(via inference test)')}</span>
             {:else if validationResult.dimensions}
-              <span class="text-sm text-text-muted">{validationResult.dimensions} dims</span>
+              <span class="text-sm text-text-muted">{validationResult.dimensions} {t("dims")}</span>
             {/if}
           </span>
         {:else}

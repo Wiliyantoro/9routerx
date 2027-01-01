@@ -1074,7 +1074,7 @@
       </div>
       {#if filteredPresets.length === 0}
         <p class="text-xs text-text-subtle pt-3 border-t border-border-subtle">
-          No preset matches "{presetSearch}".
+          {t("No preset matches \"")}{presetSearch}".
         </p>
       {:else}
       <!-- Two rows: the select-all checkboxes and the selected count stay on the
@@ -1096,10 +1096,10 @@
             onchange={toggleSelectAllFiltered}
             class="w-4 h-4 accent-brand-500"
           />
-          Select all ({filteredPresets.length})
+          {t("Select all (")}{filteredPresets.length})
         </label>
         {#if selectedPresetIds.size > 0}
-          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedPresetIds.size} selected</span>
+          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedPresetIds.size} {t("selected")}</span>
         {/if}
       </div>
       {#if selectedPresetIds.size > 0}
@@ -1142,7 +1142,7 @@
                   ? ' · ' + preset.keywords.length + ' keyword' + (preset.keywords.length > 1 ? 's' : '')
                   : ''}{preset.excludes?.length ? ' · ' + preset.excludes.length + ' excluded' : ''}
                 {#if presetUsage[preset.id ?? ''] !== undefined}
-                  · <span class="text-text-muted">{presetUsage[preset.id ?? '']} hit{presetUsage[preset.id ?? ''] === 1 ? '' : 's'}</span>
+                  · <span class="text-text-muted">{presetUsage[preset.id ?? '']} {t("hit")}{presetUsage[preset.id ?? ''] === 1 ? '' : 's'}</span>
                 {/if}
               </div>
             </div>
@@ -1232,7 +1232,7 @@
       </div>
       {#if filteredBindings.length === 0}
         <p class="text-xs text-text-subtle pt-3 border-t border-border-subtle">
-          No binding matches "{bindingSearch}".
+          {t("No binding matches \"")}{bindingSearch}".
         </p>
       {:else}
       <!-- Two rows: the select-all checkboxes and the selected count stay on the
@@ -1254,10 +1254,10 @@
             onchange={toggleSelectAllBindingsFiltered}
             class="w-4 h-4 accent-brand-500"
           />
-          Select all ({filteredBindings.length})
+          {t("Select all (")}{filteredBindings.length})
         </label>
         {#if selectedBindingIds.size > 0}
-          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedBindingIds.size} selected</span>
+          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedBindingIds.size} {t("selected")}</span>
         {/if}
       </div>
       {#if selectedBindingIds.size > 0}
@@ -1452,7 +1452,7 @@
                 {#if previewData.prompt}
                   <div class="p-3 rounded-[10px] bg-surface-2 border border-border-subtle">
                     <div class="text-[10px] font-semibold uppercase text-text-subtle mb-1">
-                      Injected system prompt {previewData.presetName ? `· ${previewData.presetName}` : ''}
+                      {t("Injected system prompt")} {previewData.presetName ? `· ${previewData.presetName}` : ''}
                     </div>
                     <pre class="text-xs text-text-main font-code whitespace-pre-wrap break-all max-h-40 overflow-y-auto">{previewData.prompt}</pre>
                   </div>
@@ -1675,7 +1675,7 @@
               <li class="flex items-center gap-3 px-3 py-2">
                 <span class="material-symbols-outlined text-[16px] text-text-subtle shrink-0">description</span>
                 <span class="text-xs text-text-main truncate flex-1">{file.name}</span>
-                <span class="text-[11px] text-text-subtle shrink-0">{(file.size / 1024).toFixed(1)} KB</span>
+                <span class="text-[11px] text-text-subtle shrink-0">{(file.size / 1024).toFixed(1)} {t("KB")}</span>
                 <button
                   type="button"
                   onclick={() => removePickedFile(index)}
@@ -1729,7 +1729,7 @@
     {#if importResult}
       <div class="space-y-1 pt-4 mt-4 border-t border-border-subtle">
         <h3 class="text-xs font-semibold text-text-main">{t('Import log')}<span class="text-text-subtle font-normal">
-            ({importResult.imported.length} imported, {importResult.refused.length} skipped)
+            ({importResult.imported.length} {t("imported,")} {importResult.refused.length} {t("skipped)")}
           </span>
         </h3>
         <textarea
@@ -1912,8 +1912,8 @@
              search hint. -->
         <div class="flex items-center justify-between gap-2 pt-3 border-t border-border-subtle">
           <span class="text-[11px] text-text-subtle">
-            {bulkArmFiltered.length} match{bulkArmFiltered.length === 1 ? '' : 'es'}
-            {#if bulkArmModels.length > 200} (first 200 shown){/if}
+            {bulkArmFiltered.length} {t("match")}{bulkArmFiltered.length === 1 ? '' : 'es'}
+            {#if bulkArmModels.length > 200} {t("(first 200 shown)")}{/if}
           </span>
           <button
             type="button"
@@ -1992,7 +1992,7 @@
 
       {#if bulkArmStatus}<p class="text-xs text-text-muted">{bulkArmStatus}</p>{/if}
       <div class="flex items-center justify-between gap-2 pt-4 border-t border-border-subtle">
-        <span class="text-xs text-text-subtle">{bulkArmPicked.size} picked</span>
+        <span class="text-xs text-text-subtle">{bulkArmPicked.size} {t("picked")}</span>
         <div class="flex gap-2">
           <Button variant="secondary" size="md" onclick={() => (bindModalOpen = false)}>{t('Cancel')}</Button>
           <Button variant="primary" size="md" onclick={saveBulkArm} disabled={bulkArmSaving || bulkArmPicked.size === 0}>

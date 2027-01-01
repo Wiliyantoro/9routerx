@@ -603,7 +603,7 @@
         </div>
         <div>
           <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight flex items-center gap-2">
-            CLI & IDE Tools
+            {t("CLI & IDE Tools")}
           </h1>
           <p class="font-body text-xs sm:text-sm text-text-muted">{t('Configure Cursor, Claude Code, Cline, and terminal agents to connect to 9RouterX')}</p>
         </div>
@@ -632,7 +632,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        All Tools ({toolsCatalog.length})
+        {t("All Tools (")}{toolsCatalog.length})
       </button>
       <button
         type="button"
@@ -648,7 +648,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        IDE & Editors
+        {t("IDE & Editors")}
       </button>
       <button
         type="button"
@@ -725,7 +725,7 @@
                   {tool.name}
                 </h3>
                 <span class="text-[10px] font-mono text-text-subtle capitalize">
-                  {tool.category} tool
+                  {tool.category} {t("tool")}
                 </span>
               </div>
             </div>
@@ -937,7 +937,7 @@
       <div class="flex items-center justify-between pt-3 border-t border-border">
         <div class="flex items-center gap-1.5 text-xs text-text-subtle font-mono">
           <Key class="w-3.5 h-3.5 text-brand-500" />
-          <span>Active Token: {activeTokenLabel}</span>
+          <span>{t("Active Token:")} {activeTokenLabel}</span>
         </div>
 
         <button

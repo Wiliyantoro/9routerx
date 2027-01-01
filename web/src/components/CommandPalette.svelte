@@ -139,10 +139,10 @@
     {#if applied}
       <div class="flex items-center justify-between text-[11px] text-text-muted">
         <span>
-          {total} result{#if total === 1}{:else}s{/if} for “{applied}”
+          {total} {t("result")}{#if total === 1}{:else}s{/if} {t("for “")}{applied}”
         </span>
         {#if total > rows.length}
-          <span>showing the first {rows.length}</span>
+          <span>{t("showing the first")} {rows.length}</span>
         {/if}
       </div>
     {/if}
@@ -194,7 +194,7 @@
       </ul>
     {:else if applied}
       <p class="py-6 text-center text-xs text-text-muted">
-        Nothing matches “{applied}”. Try a model id, a provider name, or a page.
+        {t("Nothing matches “")}{applied}{t("”. Try a model id, a provider name, or a page.")}
       </p>
     {/if}
   </div>

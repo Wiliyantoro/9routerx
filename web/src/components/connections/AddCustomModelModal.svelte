@@ -209,9 +209,9 @@
       </div>
       {#if isPaste}
         <p class="text-xs text-text-muted mt-1">
-          {plan.ids.length} id{plan.ids.length === 1 ? '' : 's'} to add
-          {#if plan.duplicates.length > 0}· {plan.duplicates.length} repeated in the paste{/if}
-          {#if plan.invalid.length > 0}· {plan.invalid.length} rejected{/if}
+          {plan.ids.length} id{plan.ids.length === 1 ? '' : 's'} {t("to add")}
+          {#if plan.duplicates.length > 0}· {plan.duplicates.length} {t("repeated in the paste")}{/if}
+          {#if plan.invalid.length > 0}· {plan.invalid.length} {t("rejected")}{/if}
           — separated by spaces, commas or newlines, a
           <code class="font-mono bg-sidebar px-1 rounded">{providerAlias}/</code>{t('prefix is stripped, and the capabilities and token limits below apply to every id.')}</p>
         {#if plan.ids.length > 0}
@@ -358,11 +358,11 @@
         disabled={plan.ids.length === 0 || saving || bulkSaving || !!limitsError}
       >
         {#if saving || bulkSaving}
-          Adding...
+          {t("Adding...")}
         {:else if isPaste}
-          Add {plan.ids.length} Model{plan.ids.length === 1 ? '' : 's'}
+          {t("Add")} {plan.ids.length} {t("Model")}{plan.ids.length === 1 ? '' : 's'}
         {:else}
-          Add Model
+          {t("Add Model")}
         {/if}
       </Button>
     </div>

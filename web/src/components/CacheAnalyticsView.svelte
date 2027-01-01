@@ -345,7 +345,7 @@
         <div class="mt-3">
           <div class="text-2xl font-bold text-text-main">{cacheRate.toFixed(1)}%</div>
           <p class="text-xs text-text-subtle mt-1 truncate">
-            {pc?.requestsWithCacheControl ?? 0} / {pc?.totalRequests ?? 0} requests
+            {pc?.requestsWithCacheControl ?? 0} / {pc?.totalRequests ?? 0} {t("requests")}
           </p>
         </div>
       </div>
@@ -439,7 +439,7 @@
         <div class="py-12 text-center text-xs text-text-subtle">{t('The hourly trend needs a bounded window — it is one bucket per hour since the ledger began over "All time". Pick a shorter period to see it.')}</div>
       {:else if !stats?.trend || stats.trend.length === 0}
         <div class="py-12 text-center text-xs text-text-subtle">
-          No cache activity recorded in the {periodLabel(period).toLowerCase()}.
+          {t("No cache activity recorded in the")} {periodLabel(period).toLowerCase()}.
         </div>
       {:else}
         <div class="h-48 w-full flex items-end gap-1.5 pt-4 pb-1 overflow-x-auto">
@@ -526,8 +526,7 @@
       {/if}
         {#if (pc?.truncatedProviders ?? 0) > 0}
           <p class="mt-2 text-xs text-text-subtle">
-            Top {providerRows.length} of {providerRows.length + (pc?.truncatedProviders ?? 0)} providers by cached
-            tokens. Narrow the period to see the rest.
+            {t("Top")} {providerRows.length} {t("of")} {providerRows.length + (pc?.truncatedProviders ?? 0)} {t("providers by cached tokens. Narrow the period to see the rest.")}
           </p>
         {/if}
     </div>
@@ -579,8 +578,7 @@
       {/if}
         {#if (pc?.truncatedModels ?? 0) > 0}
           <p class="mt-2 text-xs text-text-subtle">
-            Top {modelRows.length} of {modelRows.length + (pc?.truncatedModels ?? 0)} models by cached tokens.
-            Narrow the period to see the rest.
+            {t("Top")} {modelRows.length} {t("of")} {modelRows.length + (pc?.truncatedModels ?? 0)} {t("models by cached tokens. Narrow the period to see the rest.")}
           </p>
         {/if}
     </div>
@@ -609,7 +607,7 @@
         </div>
         <div class="mt-3">
           <div class="text-2xl font-bold text-emerald-500">{sc?.hitRate ?? '0.0'}%</div>
-          <p class="text-xs text-text-subtle mt-1">{sc?.hits ?? 0} hits / {(sc?.hits ?? 0) + (sc?.misses ?? 0)} total</p>
+          <p class="text-xs text-text-subtle mt-1">{sc?.hits ?? 0} {t("hits /")} {(sc?.hits ?? 0) + (sc?.misses ?? 0)} {t("total")}</p>
         </div>
       </div>
 
@@ -621,7 +619,7 @@
         </div>
         <div class="mt-3">
           <div class="text-2xl font-bold text-text-main">{sc?.hits ?? 0} / {sc?.misses ?? 0}</div>
-          <p class="text-xs text-text-subtle mt-1">Exact & semantic matches</p>
+          <p class="text-xs text-text-subtle mt-1">{t("Exact & semantic matches")}</p>
         </div>
       </div>
 
@@ -645,7 +643,7 @@
         <div>
           <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
             <span class="material-symbols-outlined text-[18px] text-brand-500">tune</span>
-            Cache Invalidation & Cleanup
+            {t("Cache Invalidation & Cleanup")}
           </h3>
           <p class="text-xs text-text-subtle">{t('Invalidate cached responses by model or clear the entire store.')}</p>
         </div>
@@ -772,7 +770,7 @@
         {#if totalPages > 1}
           <div class="flex items-center justify-between pt-3 border-t border-border-subtle text-xs text-text-muted">
             <div>
-              Page {page} of {totalPages}
+              {t("Page")} {page} {t("of")} {totalPages}
             </div>
             <div class="flex items-center gap-1">
               <button

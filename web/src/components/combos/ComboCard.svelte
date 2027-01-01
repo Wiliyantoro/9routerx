@@ -142,7 +142,7 @@
             title="{ruleCount} smart rule{ruleCount === 1 ? '' : 's'} keep this combo in step with the catalog"
           >
             <Wand2 class="w-2.5 h-2.5" />
-            {ruleCount} smart rule{ruleCount === 1 ? '' : 's'}
+            {ruleCount} {t("smart rule")}{ruleCount === 1 ? '' : 's'}
           </span>
         {/if}
         <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
@@ -200,7 +200,7 @@
             {#if testData?.summary}
               <span class="inline-flex items-center gap-1 ml-1">
                 <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium {testData.summary.dead > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30' : testData.summary.skipped ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'}">
-                  {testData.summary.alive}/{testData.summary.total} Alive{#if testData.summary.skipped} · {testData.summary.skipped} skipped{/if}
+                  {testData.summary.alive}/{testData.summary.total} {t("Alive")}{#if testData.summary.skipped} · {testData.summary.skipped} {t("skipped")}{/if}
                 </span>
               </span>
             {/if}

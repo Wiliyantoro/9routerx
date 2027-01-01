@@ -16,7 +16,7 @@
 
 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-subtle">
   <span class="text-[11px] text-text-subtle">
-    Page {page} of {pageCount} · {total} {noun}{total === 1 ? '' : 's'}
+    {t("Page")} {page} {t("of")} {pageCount} · {total} {noun}{total === 1 ? '' : 's'}
   </span>
   <div class="flex items-center gap-2">
     <!-- Pagination arrows (polish pass): the glyph surface buttons get their

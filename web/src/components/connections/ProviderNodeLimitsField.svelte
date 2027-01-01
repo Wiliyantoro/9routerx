@@ -84,7 +84,7 @@
     <span class="flex flex-col gap-0.5">
       <span class="text-sm font-medium text-text-main">{t('Capacity limits')}</span>
       <span class="text-xs text-text-muted">
-        {#if open}Optional. Applied to every request routed through this node.{:else}{nodeLimitsSummary(draft)}{/if}
+        {#if open}{t("Optional. Applied to every request routed through this node.")}{:else}{nodeLimitsSummary(draft)}{/if}
       </span>
     </span>
     <span class="material-symbols-outlined text-[20px] text-text-muted shrink-0" aria-hidden="true">
@@ -150,9 +150,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-xs text-text-muted">
                 {#if usage.tokenQuota > 0}
-                  Quota counts from the last reset. Restarting it starts a fresh allowance without touching history.
+                  {t("Quota counts from the last reset. Restarting it starts a fresh allowance without touching history.")}
                 {:else}
-                  Set a lifetime quota above, then this counter is what it is measured against.
+                  {t("Set a lifetime quota above, then this counter is what it is measured against.")}
                 {/if}
               </p>
               <Button variant="secondary" size="sm" onclick={() => (confirmingReset = true)} disabled={!nodeId}>{t('Reset token count')}</Button>

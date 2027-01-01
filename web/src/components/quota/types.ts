@@ -2,7 +2,6 @@
 // Port of 9router Next.js ProviderLimits/utils.js for the native Go dashboard.
 // Pure helpers + localStorage quota cache + quota visibility filtering.
 import { getModelsByProviderId } from '../../lib/models'
-import { t } from '../../lib/i18n.svelte'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 export const QUOTA_CACHE_KEY = 'quotaCacheData'
@@ -209,14 +208,14 @@ export function getConnectionsEmptyMessage(
       title: 'No Accounts Match Current Filters',
       description:
         providerFilter === 'all'
-          ? t('Try changing the account status filter to see more quota trackers.')
+          ? 'Try changing the account status filter to see more quota trackers.'
           : `No ${accountFilter === 'inactive' ? 'turned off' : accountFilter === 'active' ? 'active' : 'matching'} accounts found for ${providerFilter}.`,
     }
   }
   return {
     icon: 'filter_alt_off',
     title: 'No Accounts On This Page',
-    description: t('Try moving to another page or refreshing the current filters.'),
+    description: 'Try moving to another page or refreshing the current filters.',
   }
 }
 

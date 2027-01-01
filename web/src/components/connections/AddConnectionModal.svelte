@@ -639,11 +639,11 @@
           <div class="flex flex-col gap-3">
             <p class="text-xs text-text-muted">
               {#if isCloudflareAi}
-                One key per line. Format: <code>{t('name|apiKey|accountId')}</code> {t('or just')} <code>{t('apiKey')}</code> (auto-named by index).
+                {t("One key per line. Format:")} <code>{t('name|apiKey|accountId')}</code> {t('or just')} <code>{t('apiKey')}</code> {t("(auto-named by index).")}
               {:else if providerId === 'qoder'}
-                One PAT per line. Format: <code>{t('name|pt-...')}</code> {t('or just')} <code>{t('pt-...')}</code> (auto-named by index).
+                {t("One PAT per line. Format:")} <code>{t('name|pt-...')}</code> {t('or just')} <code>{t('pt-...')}</code> {t("(auto-named by index).")}
               {:else}
-                One key per line. Format: <code>{t('name|apiKey')}</code> {t('or just')} <code>{t('apiKey')}</code> (auto-named by index).
+                {t("One key per line. Format:")} <code>{t('name|apiKey')}</code> {t('or just')} <code>{t('apiKey')}</code> {t("(auto-named by index).")}
               {/if}
             </p>
             <textarea
@@ -653,7 +653,7 @@
             ></textarea>
             {#if bulkResult}
               <div class="text-sm font-medium {bulkResult.failed > 0 ? 'text-yellow-400' : 'text-green-400'}">
-                ✓ {bulkResult.success} added{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ''}
+                ✓ {bulkResult.success} {t("added")}{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ''}
               </div>
             {/if}
             <div class="flex gap-2">
@@ -833,7 +833,7 @@
                 {#if providerWebsite}
                   {' '}
                   <a href={providerWebsite} target="_blank" rel="noopener noreferrer" class="text-primary underline">
-                    Open {providerWebsite.replace(/^https?:\/\//, '')}
+                    {t("Open")} {providerWebsite.replace(/^https?:\/\//, '')}
                   </a>
                 {/if}
               </p>
@@ -860,8 +860,7 @@
                 >{t('Reset profile')}</button>
               </div>
               <p class="text-[11px] text-text-muted">
-                The throwaway browser keeps this provider's profile under the data dir
-                (browser-profiles/{providerId}) so re-logins stay warm — it holds credentials, and "Reset profile" wipes it.
+                {t("The throwaway browser keeps this provider's profile under the data dir (browser-profiles/")}{providerId}{t(") so re-logins stay warm — it holds credentials, and \"Reset profile\" wipes it.")}
               </p>
               {#if genericLoginNote}
                 <p class="text-xs {genericLogin === 'failed' ? 'text-red-500' : 'text-text-muted'}" role="status">{genericLoginNote}</p>

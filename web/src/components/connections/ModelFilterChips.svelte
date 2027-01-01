@@ -12,7 +12,7 @@
      * Capabilities at least one visible row actually has. A chip whose
      * capability no row carries is hidden: on a compatible node whose
      * imported models declare no flags, "Vision" would filter everything
-     * out and read as a bug rather than as t("none of these have it").
+     * out and read as a bug rather than as "none of these have it".
      */
     availableCaps?: { thinking: boolean; vision: boolean; search: boolean; free: boolean; jailbreak: boolean }
   }
@@ -51,14 +51,14 @@
       key: 'search',
       label: 'Web search',
       on: filter.caps.search,
-      title: t('Models with live web search'),
+      title: 'Models with live web search',
       toggle: () => onChange({ ...filter, caps: { ...filter.caps, search: !filter.caps.search } }),
     },
     {
       key: 'free',
       label: 'Free tier',
       on: filter.caps.free,
-      title: t('Models on the provider free tier'),
+      title: 'Models on the provider free tier',
       toggle: () => onChange({ ...filter, caps: { ...filter.caps, free: !filter.caps.free } }),
     },
     {
@@ -75,14 +75,14 @@
       key: 'available',
       label: 'Available',
       on: filter.status.available,
-      title: t('Enabled and usable — not disabled, not failed, not deprecated'),
+      title: 'Enabled and usable — not disabled, not failed, not deprecated',
       toggle: () => onChange({ ...filter, status: { ...filter.status, available: !filter.status.available } }),
     },
     {
       key: 'unavailable',
       label: 'Unavailable',
       on: filter.status.unavailable,
-      title: t('Listed but not usable: disabled, failed its last probe, or deprecated'),
+      title: 'Listed but not usable: disabled, failed its last probe, or deprecated',
       toggle: () => onChange({ ...filter, status: { ...filter.status, unavailable: !filter.status.unavailable } }),
     },
     {
@@ -96,7 +96,7 @@
       key: 'error',
       label: 'Error',
       on: filter.status.error,
-      title: t('Last probe failed, or the account is in cooldown'),
+      title: 'Last probe failed, or the account is in cooldown',
       toggle: () => onChange({ ...filter, status: { ...filter.status, error: !filter.status.error } }),
     },
     {
@@ -155,9 +155,9 @@
   <div class="flex flex-wrap items-center gap-1.5">
     <span class="w-14 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">{t('Caps')}</span>
     {#each capChips as chip (chip.key)}
-      <button type="button" class={chipClass(chip.on)} onclick={chip.toggle} title={chip.title}>
+      <button type="button" class={chipClass(chip.on)} onclick={chip.toggle} title={t(chip.title)}>
         {#if chip.on}<span class="material-symbols-outlined text-[12px] leading-none">check</span>{/if}
-        {chip.label}
+        {t(chip.label)}
       </button>
     {/each}
     {#if capChips.length === 0}
@@ -169,9 +169,9 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <span class="w-14 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">{t('Status')}</span>
       {#each statusChips as chip (chip.key)}
-        <button type="button" class={chipClass(chip.on)} onclick={chip.toggle} title={chip.title}>
+        <button type="button" class={chipClass(chip.on)} onclick={chip.toggle} title={t(chip.title)}>
           {#if chip.on}<span class="material-symbols-outlined text-[12px] leading-none">check</span>{/if}
-          {chip.label}
+          {t(chip.label)}
         </button>
       {/each}
     </div>
@@ -188,7 +188,7 @@
       class="rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] text-text-main focus:border-primary focus:outline-none cursor-pointer"
     >
       {#each Object.entries(SORT_LABELS) as [mode, label] (mode)}
-        <option value={mode}>{label}</option>
+        <option value={mode}>{t(label)}</option>
       {/each}
     </select>
   </div>

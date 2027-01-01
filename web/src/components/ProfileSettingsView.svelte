@@ -1114,9 +1114,9 @@
           bind:value={mintTokenScope}
           class="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
         >
-          <option value="read">read</option>
-          <option value="write">write</option>
-          <option value="admin">admin</option>
+          <option value="read">{t("read")}</option>
+          <option value="write">{t("write")}</option>
+          <option value="admin">{t("admin")}</option>
         </select>
         <button
           type="button"
@@ -1129,7 +1129,7 @@
           {:else}
             <KeySquare class="w-4 h-4" />
           {/if}
-          Mint token
+          {t("Mint token")}
         </button>
       </div>
       {#if mintedToken}
@@ -1164,7 +1164,7 @@
             <div class="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
               <span class="text-sm text-text-main">{token.name}</span>
               <span class="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-text-muted">{token.scope}</span>
-              <span class="text-[11px] text-text-muted">minted {token.createdAt?.slice(0, 10)}</span>
+              <span class="text-[11px] text-text-muted">{t("minted")} {token.createdAt?.slice(0, 10)}</span>
               <button
                 type="button"
                 onclick={() => handleRevokeToken(token.id, token.name)}
@@ -1849,7 +1849,7 @@
               >
               {#if dbStats?.usageHistoryOldestTimestamp}
                 <span class="text-[10px] text-text-subtle font-mono ml-1"
-                  >(since {dbStats.usageHistoryOldestTimestamp.slice(0, 10)})</span
+                  >{t("(since")} {dbStats.usageHistoryOldestTimestamp.slice(0, 10)})</span
                 >
               {/if}
             </div>
@@ -1867,7 +1867,7 @@
             <div
               class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-500"
             >
-              <span>Storage stats unavailable — {dbStatsError}</span>
+              <span>{t("Storage stats unavailable —")} {dbStatsError}</span>
               <button
                 type="button"
                 onclick={loadDbStats}
@@ -1911,7 +1911,7 @@
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <div class="flex items-center gap-2">
           <Shield class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Global System Prompt &amp; Anti-Poisoning</h2>
+          <h2 class="text-sm font-bold text-text-main">{t("Global System Prompt & Anti-Poisoning")}</h2>
         </div>
         <Toggle
           checked={enableSystemPrompt}
@@ -2137,7 +2137,7 @@
       <div class="flex items-center justify-between gap-3 border-t border-border pt-3">
         <div class="min-w-0">
           <p class="text-xs font-semibold text-text-main">{t('Language / Bahasa')}</p>
-          <p class="text-[11px] text-text-subtle">{t('Interface language for the dashboard (en / id / zh)')}</p>
+          <p class="text-[11px] text-text-subtle">{t('Interface language for the dashboard (en / id / ru / zh)')}</p>
         </div>
         <select
           value={activeLocale}

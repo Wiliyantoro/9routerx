@@ -231,14 +231,11 @@
 
     {#if countryBlocked}
       <p class="mt-1 font-medium">
-        Region flagged{session?.countryCode ? ` (${session.countryCode})` : ''}: {session?.countryBlockReason ??
-          'country_not_allowed'}. Only a short list of countries (US, CA, GB, and parts of the EU/APAC) gets Freebuff's
-        full-access tier — elsewhere the account runs on limited access and some requests can be refused.
+        {t("Region flagged")}{session?.countryCode ? ` (${session.countryCode})` : ''}: {session?.countryBlockReason ??
+          'country_not_allowed'}{t(". Only a short list of countries (US, CA, GB, and parts of the EU/APAC) gets Freebuff's full-access tier — elsewhere the account runs on limited access and some requests can be refused.")}
       </p>
       <p class="mt-1 {tone.muted}">
-        To recover, route this connection through a proxy pool or edge relay whose egress IP is in an allowed
-        country (US, CA, GB, or parts of the EU/APAC), then start the session again. Switch accounts only after
-        the egress is correct and requests are still refused.
+        {t("To recover, route this connection through a proxy pool or edge relay whose egress IP is in an allowed country (US, CA, GB, or parts of the EU/APAC), then start the session again. Switch accounts only after the egress is correct and requests are still refused.")}
       </p>
     {/if}
 
@@ -313,7 +310,7 @@
 
     {#if switchError}
       <p class="mt-1.5 text-red-600 dark:text-red-400">
-        Failed: {switchError}{isActive ? t(' — the current session is still active.') : ''}
+        {t("Failed:")} {switchError}{isActive ? t(' — the current session is still active.') : ''}
       </p>
     {/if}
     {#if refundNotice}

@@ -1,6 +1,4 @@
 // 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id
-import { t } from './i18n.svelte'
-
 /**
  * The free-tier catalog: what the well-known providers give away, and under
  * which terms, ported from OmniRoute's freeModelCatalog concept.
@@ -100,7 +98,7 @@ export const FREE_TIER_CATALOG: FreeTierRow[] = [
     monthlyTokens: 1_000_000_000,
     freeType: 'recurring-monthly',
     tos: 'caution',
-    notes: t('Experiment plan: 1B tokens/month at 4 RPM. Free tier may train on your data unless opted out.'),
+    notes: 'Experiment plan: 1B tokens/month at 4 RPM. Free tier may train on your data unless opted out.',
     // evidence: public-page — docs.mistral.ai deployment types/tier table
   },
   {
@@ -242,7 +240,7 @@ export const FREE_TIER_CATALOG: FreeTierRow[] = [
     monthlyTokens: 30000000,
     freeType: 'recurring-monthly',
     tos: 'caution',
-    notes: t('30M tokens/month, 160,000 TPM, reset 00:00 UTC on the 1st.'),
+    notes: '30M tokens/month, 160,000 TPM, reset 00:00 UTC on the 1st.',
     // evidence: public-page — freellmapi/server/src/providers/iteracompute.ts:8-10
   },
   {
@@ -275,7 +273,7 @@ export const FREE_TIER_CATALOG: FreeTierRow[] = [
     monthlyTokens: 4000000,
     freeType: 'recurring-monthly',
     tos: 'caution',
-    notes: t('1,000 free search/fetch credits per month, no card.'),
+    notes: '1,000 free search/fetch credits per month, no card.',
     // evidence: public-page — freellmapi/server/src/providers/outcrawl.ts:7-9
   },
   {

@@ -269,7 +269,7 @@
           {:else if keyCheck === 'unsupported'}
             <p class="mt-1.5 text-xs text-text-subtle">{t('This provider has no key check, so the new key is saved unverified.')}</p>
           {:else if keyError}
-            <p class="mt-1.5 text-xs text-red-500">{keyError}</p>
+            <p class="mt-1.5 text-xs text-red-500">{t(keyError)}</p>
           {/if}
         </div>
       {/if}

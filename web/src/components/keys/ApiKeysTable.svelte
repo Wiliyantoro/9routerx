@@ -569,7 +569,7 @@
           ? 'border-brand-500/50 bg-brand-500/10'
           : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">{t(t('Active'))}</span>
+        <span class="block text-[11px] text-text-muted">{t('Active')}</span>
         <span class="mt-0.5 flex items-center gap-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
           <span class="text-sm font-semibold font-mono text-text-main">{activeCount}</span>
@@ -715,7 +715,7 @@
          thumb of the selection rather than a screen away above the filters. -->
     {#if selectedIds.length > 0}
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2">
-        <span class="text-xs text-text-main">{selectedIds.length} selected</span>
+        <span class="text-xs text-text-main">{selectedIds.length} {t("selected")}</span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -894,7 +894,7 @@
       {@const badges = policyBadges(k)}
       <div class="flex flex-wrap items-center gap-1">
         {#if badges.length === 0}
-          <span class="text-text-subtle text-[11px]">unrestricted</span>
+          <span class="text-text-subtle text-[11px]">{t("unrestricted")}</span>
         {:else}
           {#each badges as badge (badge.label)}
             <span
@@ -908,9 +908,9 @@
         {/if}
       </div>
       <p class="mt-0.5 text-[11px] text-text-subtle">
-        Created {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
+        {t("Created")} {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
         {#if (k.usedCount ?? 0) > 0}
-          · {(k.usedCount ?? 0).toLocaleString()} req
+          · {(k.usedCount ?? 0).toLocaleString()} {t("req")}
         {/if}
       </p>
     {/snippet}
@@ -934,7 +934,7 @@
           </div>
         </div>
       {:else}
-        <span class="text-text-subtle text-[11px]">unmetered</span>
+        <span class="text-text-subtle text-[11px]">{t("unmetered")}</span>
       {/if}
     {/snippet}
     {#snippet statusCell(k: APIKey)}
@@ -945,7 +945,7 @@
           : 'text-text-muted'}"
       >
         <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-        {active ? 'Active' : t('Paused')}
+        {active ? t('Active') : t('Paused')}
       </span>
     {/snippet}
     {#if visibleKeys.length === 0}
@@ -1009,7 +1009,7 @@
                 : 'text-text-muted'}"
             >
               <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-              {active ? 'Active' : 'Paused'}
+              {active ? t('Active') : t('Paused')}
             </span>
             <span
               class="shrink-0 text-text-muted transition-transform {expanded ? 'rotate-180' : ''}"
@@ -1075,7 +1075,7 @@
             </th>
             <th class="py-2.5 px-3">{t('Key')}</th>
             <th class="py-2.5 px-3">{t('Token')}</th>
-            <th class="py-2.5 px-3 hidden lg:table-cell">Policy &amp; created</th>
+            <th class="py-2.5 px-3 hidden lg:table-cell">{t("Policy & created")}</th>
             <th class="py-2.5 px-3">{t('Usage')}</th>
             <th class="py-2.5 px-3 text-right">{t('Actions')}</th>
           </tr>

@@ -1218,8 +1218,8 @@
           <div class="rounded-lg border border-warning/30 bg-warning/10 p-2.5 space-y-1.5">
             <p class="text-xs font-semibold text-text-main">{t('Tunnel URL changed')}</p>
             <p class="text-[11px] text-text-muted leading-relaxed">
-              The tunnel reconnected and now serves a new address
-              {tunnelRotation.when ? ` (${tunnelRotation.when})` : ''}. Anything still pointed at
+              {t("The tunnel reconnected and now serves a new address")}
+              {tunnelRotation.when ? ` (${tunnelRotation.when})` : ''}{t(". Anything still pointed at")}
               <span class="font-mono break-all">{tunnelRotation.previous}</span>{t('will fail until it is updated. The stable URL above keeps working.')}</p>
           </div>
         {/if}
@@ -1405,7 +1405,7 @@
         {#if bulkEntries.length > 0 || bulkProblems.length > 0}
           <div class="rounded-lg border border-border bg-surface-2/50 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-text-main">
-              {bulkEntries.length} key{bulkEntries.length === 1 ? '' : 's'} will be created
+              {bulkEntries.length} {t("key")}{bulkEntries.length === 1 ? '' : 's'} {t("will be created")}
             </p>
             {#each bulkEntries.slice(0, 8) as entry (entry.name + entry.machineId)}
               <p class="text-[11px] font-mono text-text-muted truncate">
@@ -1413,7 +1413,7 @@
               </p>
             {/each}
             {#if bulkEntries.length > 8}
-              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} more</p>
+              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} {t("more")}</p>
             {/if}
           </div>
         {/if}
@@ -1421,7 +1421,7 @@
         {#if bulkProblems.length > 0}
           <div class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-error">
-              {bulkProblems.length} problem{bulkProblems.length === 1 ? '' : 's'} to fix first
+              {bulkProblems.length} {t("problem")}{bulkProblems.length === 1 ? '' : 's'} {t("to fix first")}
             </p>
             {#each bulkProblems.slice(0, 6) as problem (problem.line + problem.reason)}
               <p class="text-[11px] text-error/90">{problem.reason}</p>
@@ -1447,7 +1447,7 @@
               <Loader2 class="w-3.5 h-3.5 animate-spin" />
               <span>{t('Creating…')}</span>
             {:else}
-              <span>Create {bulkEntries.length || ''}</span>
+              <span>{t("Create")} {bulkEntries.length || ''}</span>
             {/if}
           </button>
           <button
@@ -1468,7 +1468,7 @@
     <div class="my-auto w-full max-w-lg p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <h3 class="text-base font-bold text-text-main">
-          {bulkKeyResults.length} API Key{bulkKeyResults.length === 1 ? '' : 's'} Created
+          {bulkKeyResults.length} {t("API Key")}{bulkKeyResults.length === 1 ? '' : 's'} {t("Created")}
         </h3>
       </div>
 
@@ -1755,8 +1755,7 @@
                   <!-- Fastest of the three and the only one that needs nothing at
                        all — no account, no token, no domain. The cost is stated
                        in the same breath: the address is not yours to choose,
-                       which is the whole reason the other two modes exist. -->{t('Fastest of the three and needs nothing at all — no account, no token, no domain. You get a')}<span class="font-mono">{t('*.trycloudflare.com')}</span> address plus a stable alias from the mapping service,
-                  though the address itself is not yours to choose.{#if currentTunnelMode === 'quick' && tunnelRunning}<span
+                       which is the whole reason the other two modes exist. -->{t('Fastest of the three and needs nothing at all — no account, no token, no domain. You get a')}<span class="font-mono">{t('*.trycloudflare.com')}</span> {t("address plus a stable alias from the mapping service, though the address itself is not yours to choose.")}{#if currentTunnelMode === 'quick' && tunnelRunning}<span
                     class="text-brand-500 font-semibold">{t('· active')}</span
                   >{/if}
                 {:else if tunnelMode === 'named'}
@@ -1765,8 +1764,7 @@
                        mode's description has no reason to look at the others;
                        one reading both sees the trade rather than a list of
                        requirements. -->
-                  Most steps of the three, but no API token needed. Create the tunnel yourself in the Cloudflare dashboard,
-                  then paste its token here along with a hostname whose DNS you have pointed at it yourself.{#if currentTunnelMode ===
+                  {t("Most steps of the three, but no API token needed. Create the tunnel yourself in the Cloudflare dashboard, then paste its token here along with a hostname whose DNS you have pointed at it yourself.")}{#if currentTunnelMode ===
                     'named' &&
                     tunnelRunning}<span class="text-brand-500 font-semibold">{t('· active')}</span>{/if}
                 {:else}
@@ -1775,7 +1773,7 @@
                        requirement below reads as a cost, and on its own it is
                        enough to send someone back to the mode with six manual
                        steps. Stating the trade in one line lets them decide
-                       instead of guessing. -->{t('Fewest steps of the three, but you need a Cloudflare API token first. The gateway then creates the tunnel, its route and its DNS record for you — no Zero Trust dashboard, no ingress rule to type by hand. Needs a token with')}<span class="font-mono">{t('Tunnel:Edit')}</span> and <span class="font-mono">{t('Zone:DNS:Edit')}</span>.{#if currentTunnelMode ===
+                       instead of guessing. -->{t('Fewest steps of the three, but you need a Cloudflare API token first. The gateway then creates the tunnel, its route and its DNS record for you — no Zero Trust dashboard, no ingress rule to type by hand. Needs a token with')}<span class="font-mono">{t('Tunnel:Edit')}</span> {t("and")} <span class="font-mono">{t('Zone:DNS:Edit')}</span>.{#if currentTunnelMode ===
                     'auto' &&
                     tunnelRunning}<span class="text-brand-500 font-semibold">{t('· active')}</span>{/if}
                 {/if}
@@ -1790,11 +1788,9 @@
                 <!-- The URL is named rather than described as "the old URL". An
                      operator who has already handed the address to a client
                      needs to know which one to update, and "the old URL" makes
-                     them go and look. -->{t('Switching method disconnects')}<span class="font-mono text-text-muted break-all">{publicUrl || tunnelUrl}</span> and
-                builds a new one — expect a short outage, and that address stops working.
+                     them go and look. -->{t('Switching method disconnects')}<span class="font-mono text-text-muted break-all">{publicUrl || tunnelUrl}</span> {t("and builds a new one — expect a short outage, and that address stops working.")}
               {:else}
-                Switching method disconnects the current tunnel and builds a new one — expect a short outage, and the old URL
-                stops working.
+                {t("Switching method disconnects the current tunnel and builds a new one — expect a short outage, and the old URL stops working.")}
               {/if}
             </p>
           </section>
@@ -2162,11 +2158,9 @@
               </select>
               <p class="text-[11px] text-text-muted leading-relaxed">
                 {#if tailscaleAuthMode === 'interactive'}
-                  Opens a Tailscale login page in your browser to authorise this machine. Best for a desktop or a laptop you
-                  can reach.
+                  {t("Opens a Tailscale login page in your browser to authorise this machine. Best for a desktop or a laptop you can reach.")}
                 {:else}
-                  Authenticates without a browser. The only option on a headless gateway — a server, a container, or a Pi has
-                  nowhere to open a login page.
+                  {t("Authenticates without a browser. The only option on a headless gateway — a server, a container, or a Pi has nowhere to open a login page.")}
                 {/if}
               </p>
             </div>

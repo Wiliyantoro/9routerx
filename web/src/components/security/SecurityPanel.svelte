@@ -453,8 +453,7 @@
     {:else if visiblePolicies.length === 0}
       <div class="rounded-[14px] border border-border-subtle bg-surface px-5 py-8 text-center">
         <p class="text-sm text-text-muted">
-          No policy{scopeFilter === 'all' ? '' : ` at ${scopeLabel(scopeFilter)} scope`} —
-          traffic passes through unscanned.
+          {t("No policy")}{scopeFilter === 'all' ? '' : ` at ${scopeLabel(scopeFilter)} scope`} {t("— traffic passes through unscanned.")}
         </p>
       </div>
     {:else}
@@ -524,7 +523,7 @@
         <Activity size={16} class="text-text-muted" />
         <h2 class="text-base font-semibold text-text-main">{t('Audit log')}</h2>
       </div>
-      <span class="font-code text-xs text-text-subtle">Last {logs.length} decisions</span>
+      <span class="font-code text-xs text-text-subtle">{t("Last")} {logs.length} {t("decisions")}</span>
     </div>
 
     {#if logs.length === 0}

@@ -310,7 +310,7 @@
     <div class="sticky top-0 bg-surface-2 border-b border-border px-6 py-4 flex items-center justify-between z-10">
       <div class="min-w-0">
         <h2 class="font-headline text-sm font-bold text-text-main truncate">
-          Policy — {apiKey.name || apiKey.keyDisplay || apiKey.key}
+          {t("Policy —")} {apiKey.name || apiKey.keyDisplay || apiKey.key}
         </h2>
         <p class="font-code text-[10px] text-text-subtle truncate">{apiKey.id}</p>
       </div>
@@ -447,7 +447,7 @@
            unlimited" convention as the fields above. -->
       <section class="space-y-3">
         <div>
-          <h3 class="font-headline text-xs font-bold text-text-main">Daily cost &amp; request caps</h3>
+          <h3 class="font-headline text-xs font-bold text-text-main">{t("Daily cost & request caps")}</h3>
           <p class="text-text-subtle mt-0.5">{t('Cost is USD per UTC day (reset at midnight UTC); the request cap rolls every')}<span class="font-code">{t('reset interval')}</span>{t('minutes — set the interval to')}<span class="font-code">0</span>{t('to make the cap lifetime.')}</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -464,7 +464,7 @@
             />
             {#if (apiKey.dailyCostLimit ?? 0) > 0}
               <p class="text-text-subtle mt-1">
-                Spent today: ${(apiKey.costDay === new Date().toISOString().slice(0, 10)
+                {t("Spent today: $")}{(apiKey.costDay === new Date().toISOString().slice(0, 10)
                   ? Math.round((apiKey.costSpent ?? 0) * 100) / 100
                   : 0).toFixed(2)}
               </p>
@@ -481,7 +481,7 @@
               class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main x9-field"
             />
             <p class="text-text-subtle mt-1">
-              Requests served before a 429. Used: {apiKey.usedRequests ?? 0}.
+              {t("Requests served before a 429. Used:")} {apiKey.usedRequests ?? 0}.
             </p>
           </div>
           <div>
@@ -625,7 +625,7 @@
             {#if isLoadingModels}
               <Loader2 class="w-3.5 h-3.5 animate-spin inline" />
             {:else}
-              Reload
+              {t("Reload")}
             {/if}
           </button>
         </div>
@@ -665,7 +665,7 @@
           </div>
         {:else}
           <p class="text-text-subtle font-code text-[11px]">
-            {#if isLoadingModels}Loading allowlist…{:else}No allowlist — every model is allowed.{/if}
+            {#if isLoadingModels}{t("Loading allowlist…")}{:else}{t("No allowlist — every model is allowed.")}{/if}
           </p>
         {/if}
 
@@ -696,7 +696,7 @@
         ></textarea>
         {#if parseHiddenPatternsText(hiddenModelsText).length > 0}
           <p class="text-text-subtle text-[11px]">
-            Hiding {parseHiddenPatternsText(hiddenModelsText).length} pattern{parseHiddenPatternsText(hiddenModelsText).length === 1 ? '' : 's'} for this key.
+            {t("Hiding")} {parseHiddenPatternsText(hiddenModelsText).length} {t("pattern")}{parseHiddenPatternsText(hiddenModelsText).length === 1 ? '' : 's'} {t("for this key.")}
           </p>
         {/if}
       </section>

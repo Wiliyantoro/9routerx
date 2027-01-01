@@ -125,7 +125,7 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
       <div class="text-[10px] text-text-muted">
-        {sortedQuotas.length} quota{sortedQuotas.length > 1 ? 's' : ''}
+        {sortedQuotas.length} {t("quota")}{sortedQuotas.length > 1 ? 's' : ''}
       </div>
       {#if showSortLabel}
         <div
@@ -256,11 +256,11 @@
       <div class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1.5">
         <div class="flex items-center justify-between gap-2 text-[10px] text-text-muted">
           <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
-            of {sortedQuotas.length}
+            {t("Showing")} {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
+            {t("of")} {sortedQuotas.length}
           </span>
           <span>
-            Page {page} / {totalPages}
+            {t("Page")} {page} / {totalPages}
           </span>
         </div>
         <div class="mt-1.5 flex items-center justify-end gap-1">

@@ -260,7 +260,7 @@
       >
         <span class="text-[11px] font-semibold text-green-700 dark:text-amber-400 flex items-center gap-1">
           <span class="material-symbols-outlined text-[14px]">arrow_upward</span>
-          <span class="truncate">New version available: v{updateInfo.latestVersion}</span>
+          <span class="truncate">{t("New version available: v")}{updateInfo.latestVersion}</span>
         </span>
         <div class="flex items-center gap-1.5">
           <button
@@ -476,7 +476,7 @@
             ? 'bg-[var(--app-danger)]'
             : 'bg-[var(--app-success)]'}"
         ></span>
-        <span class="truncate">{t('gateway')} · {$notifications.some((n) => n.type === 'error') ? t('gateway degraded') : t('gateway healthy')}</span>
+        <span class="truncate">{t('gateway')} · {$notifications.some((n) => n.type === 'error') ? t('degraded') : t('healthy')}</span>
       </span>
     </div>
     <div

@@ -1247,8 +1247,8 @@
       <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
         {emptyState.icon}
       </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+      <h3 class="mt-4 text-lg font-semibold text-text-main">{t(emptyState.title)}</h3>
+      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{t(emptyState.description)}</p>
       <!-- PASS-2 (patterns 3/9): this state used to dead-end. The next action
            lives one click away, so offer it instead of leaving the operator to
            find the Providers page in the sidebar. Navigation only — the same
@@ -1267,8 +1267,8 @@
       <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
         {emptyState.icon}
       </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+      <h3 class="mt-4 text-lg font-semibold text-text-main">{t(emptyState.title)}</h3>
+      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{t(emptyState.description)}</p>
     </div>
   {:else}
     <!-- Provider cards: 2 columns, compact -->
@@ -1551,7 +1551,7 @@
             aria-label={t('Accounts per page')}
           >
             {#each ACCOUNT_PAGE_SIZE_OPTIONS as option (option)}
-              <option value={String(option)}>{option} / page</option>
+              <option value={String(option)}>{option} {t("/ page")}</option>
             {/each}
             <option value="custom">{t('Custom')}</option>
           </select>
@@ -1568,7 +1568,7 @@
             placeholder={t('Custom')}
           />
           <span class="text-xs text-text-muted">
-            Page {pagination.page} / {pagination.totalPages}
+            {t("Page")} {pagination.page} / {pagination.totalPages}
           </span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -1668,7 +1668,7 @@
           <p class="text-sm font-medium text-text-main">{getResetCreditWindowTitle(resetCreditPending)}</p>
           {#if getCodexResetCreditExpiryLabel(resetCreditPending.expiresAt).relative}
             <p class="mt-0.5 text-[11px] text-text-muted">
-              Expires in {getCodexResetCreditExpiryLabel(resetCreditPending.expiresAt).relative}
+              {t("Expires in")} {getCodexResetCreditExpiryLabel(resetCreditPending.expiresAt).relative}
             </p>
           {/if}
         </div>
@@ -1699,12 +1699,12 @@
                 <span class="block text-sm font-medium text-text-main">
                   {getResetCreditWindowTitle(credit)}
                   {#if index === 0}
-                    <span class="ml-1 text-[10px] font-semibold text-primary">recommended</span>
+                    <span class="ml-1 text-[10px] font-semibold text-primary">{t("recommended")}</span>
                   {/if}
                 </span>
                 {#if getCodexResetCreditExpiryLabel(credit.expiresAt).relative}
                   <span class="block text-[11px] text-text-muted">
-                    Expires in {getCodexResetCreditExpiryLabel(credit.expiresAt).relative} · {getCodexResetCreditExpiryLabel(credit.expiresAt).absolute}
+                    {t("Expires in")} {getCodexResetCreditExpiryLabel(credit.expiresAt).relative} · {getCodexResetCreditExpiryLabel(credit.expiresAt).absolute}
                   </span>
                 {:else}
                   <span class="block text-[11px] text-text-muted">{t('No expiry date')}</span>
@@ -1794,7 +1794,7 @@
             {glmResetCardPending.type === 'FIVE_HOUR' ? '5-Hour Reset' : 'Weekly Reset'}
           </p>
           <p class="mt-0.5 text-[11px] text-text-muted">
-            Expires {new Date(glmResetCardPending.expiresAt).toLocaleString()}
+            {t("Expires")} {new Date(glmResetCardPending.expiresAt).toLocaleString()}
           </p>
         </div>
         {#if glmResetCardError}
@@ -1824,11 +1824,11 @@
                 <span class="block text-sm font-medium text-text-main">
                   {credit.type === 'FIVE_HOUR' ? '5-Hour Reset' : 'Weekly Reset'}
                   {#if index === 0}
-                    <span class="ml-1 text-[10px] font-semibold text-primary">recommended</span>
+                    <span class="ml-1 text-[10px] font-semibold text-primary">{t("recommended")}</span>
                   {/if}
                 </span>
                 <span class="block text-[11px] text-text-muted">
-                  Expires {new Date(credit.expiresAt).toLocaleString()}
+                  {t("Expires")} {new Date(credit.expiresAt).toLocaleString()}
                 </span>
               </span>
               <button

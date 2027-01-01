@@ -2,7 +2,6 @@
 // same SDK in a hidden webview; its verification can be silent (risk-based),
 // so a proof may be produced without the user ever seeing a slider.
 
-import { t } from './i18n.svelte'
 export interface AutoclawCaptchaConfig {
   enabled: boolean
   region: string
@@ -68,7 +67,7 @@ export async function runAutoclawCaptcha(
   config: AutoclawCaptchaConfig,
   host: HTMLElement
 ): Promise<string> {
-  if (!config.enabled) throw new Error(t('AutoClaw captcha is not enabled'))
+  if (!config.enabled) throw new Error('AutoClaw captcha is not enabled')
   await loadSdk()
   const w = window as unknown as AliyunWindow
   w.AliyunCaptchaConfig = { region: config.region, prefix: config.prefix }

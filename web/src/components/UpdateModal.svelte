@@ -198,10 +198,10 @@
           </div>
           <div>
             <h2 class="text-base font-semibold text-text-main">
-              Update 9RouterX{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
+              {t("Update 9RouterX")}{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
             </h2>
             <p class="text-xs text-text-muted">
-              Current version: v{currentVersion || '1.9.1'}
+              {t("Current version: v")}{currentVersion || '1.9.1'}
             </p>
           </div>
         </div>
@@ -217,7 +217,7 @@
 
       {#if releaseNotesHtml || updateInfo?.releaseNotes || isLoadingChangelog}
         <div class="flex flex-col gap-1.5">
-          <span class="text-xs font-medium text-text-muted">Changes & Release Notes</span>
+          <span class="text-xs font-medium text-text-muted">{t("Changes & Release Notes")}</span>
           <div class="p-4 rounded-xl bg-surface-2 border border-border-subtle text-xs text-text-main leading-relaxed max-h-60 overflow-y-auto custom-scrollbar changelog-body">
             {#if isLoadingChangelog}
               <div class="flex items-center justify-center py-6 text-text-muted gap-2">

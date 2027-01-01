@@ -140,7 +140,7 @@
       (providerId === 'antigravity' ? 'https://antigravity.google' : '')
   )
   // Upstream parity: "Get API Key" when the notice links straight to a key
-  // page, otherwise t("Sign up / Learn more").
+  // page, otherwise "Sign up / Learn more".
   let providerWebsiteLabel = $derived(
     selectedCatalogItem?.notice?.apiKeyUrl ? 'Get API Key' : t('Sign up / Learn more')
   )
@@ -285,7 +285,7 @@
       // position the row arrived in: the API returns the scope's keys in
       // insertion order, and the newest write is last. A later row with the
       // same key keeps its original position (the upsert does not move it),
-      // which is what t("when was this first registered") means.
+      // which is what "when was this first registered" means.
       rows.push({ id: cm.id, source: 'custom', addedAt: customModels.length - customModels.indexOf(cm) })
     }
     const prefix = `${storageAlias}/`
@@ -589,7 +589,7 @@
     }
     const pending = matchPending(pendings, providerId, cb.state)
     if (!pending || pending.provider !== providerId) return false
-    // The callbackt('s state must be the pending session')s own; an empty state
+    // The callback's state must be the pending session's own; an empty state
     // is only accepted for flows that never echo it.
     if (cb.state && pending.state !== cb.state) return false
     // Restore session values saved at authorize time.
@@ -1548,7 +1548,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700,noopener')
       }
     } catch (err) {
-      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`${t('Failed to initiate authorization:')} ${t(err instanceof Error ? err.message : String(err))}`)
     }
   }
 
@@ -1617,7 +1617,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700,noopener')
       }
     } catch (err) {
-      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`${t('Failed to initiate authorization:')} ${t(err instanceof Error ? err.message : String(err))}`)
     }
   }
 
@@ -1783,7 +1783,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700,noopener')
       }
     } catch (err) {
-      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`${t('Failed to initiate authorization:')} ${t(err instanceof Error ? err.message : String(err))}`)
     }
   }
 
@@ -1809,7 +1809,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700,noopener')
       }
     } catch (err) {
-      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`${t('Failed to initiate authorization:')} ${t(err instanceof Error ? err.message : String(err))}`)
     }
   }
   function resetKiroMethod() {
@@ -2161,7 +2161,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700,noopener')
       }
     } catch (err) {
-      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`${t('Failed to initiate authorization:')} ${t(err instanceof Error ? err.message : String(err))}`)
     }
   }
 
@@ -3364,7 +3364,7 @@
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <p class="text-text-muted">
-              {providerConnections.length} connection{providerConnections.length === 1 ? '' : 's'}
+              {providerConnections.length} {t("connection")}{providerConnections.length === 1 ? '' : 's'}
             </p>
             {#if isProviderAllDisabled}
               <Badge variant="default" size="sm">
@@ -3564,7 +3564,7 @@
             class="inline-flex items-center justify-center gap-2 font-semibold transition-[color,background-color,border-color,transform] duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px]"
           >
             <span class="material-symbols-outlined text-[18px]">delete</span>
-            Delete Selected ({selectedConnIds.length})
+            {t("Delete Selected (")}{selectedConnIds.length})
           </button>
         {/if}
 
@@ -3645,16 +3645,16 @@
     {#if oneByOneSummary}
       <div class="mb-4 rounded-lg border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center gap-3">
-          <span>Total: {oneByOneSummary.total}</span>
-          <span>Completed: {oneByOneSummary.completed}</span>
-          <span>Passed: {oneByOneSummary.passed}</span>
-          <span>Failed: {oneByOneSummary.failed}</span>
+          <span>{t("Total:")} {oneByOneSummary.total}</span>
+          <span>{t("Completed:")} {oneByOneSummary.completed}</span>
+          <span>{t("Passed:")} {oneByOneSummary.passed}</span>
+          <span>{t("Failed:")} {oneByOneSummary.failed}</span>
           {#if oneByOneSummary.stopped}
             <span class="text-amber-600 dark:text-amber-400">{t('Stopped')}</span>
           {/if}
           {#if isTestingOneByOne && oneByOneCurrentId}
             <span>
-              Running: {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
+              {t("Running:")} {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
             </span>
           {/if}
         </div>
@@ -3717,7 +3717,7 @@
             <p class="text-sm text-text-muted">{t('No connections yet')}</p>
             {#if hasDualAuthModes}
               <p class="text-xs text-text-muted">
-                Choose {oauthButtonLabel} or {apiKeyButtonLabel}.
+                {t("Choose")} {oauthButtonLabel} {t("or")} {apiKeyButtonLabel}.
               </p>
             {/if}
           </div>
@@ -3855,7 +3855,7 @@
                       {#if conn.disabledReason}
                         <span
                           class="inline-flex items-center rounded-full bg-red-500/10 text-red-400 font-semibold px-2 py-0.5 text-[10px]"
-                          title={conn.disabledReason}>pruned: {conn.disabledReason.slice(0, 40)}</span
+                          title={conn.disabledReason}>{t("pruned:")} {conn.disabledReason.slice(0, 40)}</span
                         >
                       {/if}
                       {#if connBadge === 'queued'}
@@ -3872,7 +3872,7 @@
                           class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 text-[10px]"
                           title={status?.state === 'failed' && status.error ? `failed: ${status.error}` : undefined}
                         >
-                          <span class="size-1.5 rounded-full bg-red-500"></span>error</span>
+                          <span class="size-1.5 rounded-full bg-red-500"></span>{t("error")}</span>
                       {:else}
                         <span
                           class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2 py-0.5 text-[10px]"
@@ -4224,7 +4224,7 @@
             disabled={modelActionsBusy}
             class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold text-xs cursor-pointer disabled:opacity-50"
           >
-            Retry blocked ({blockedCount})
+            {t("Retry blocked (")}{blockedCount})
           </button>
         {/if}
       </div>
@@ -4244,7 +4244,7 @@
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
     <div class="flex flex-col gap-4">
       <p class="text-sm text-text-muted">
-        Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
+        {t("Add")} {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}{t("-compatible models manually or import them from the /models endpoint.")}
       </p>
       <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
            are a different kind of thing — they act on the whole list, not on
@@ -4425,7 +4425,7 @@
                     </div>
                   {/if}
                   {#if tStatus && modelTestLatency[row.id] !== undefined}
-                    <span class="text-xs text-text-muted font-mono">{modelTestLatency[row.id]} ms</span>
+                    <span class="text-xs text-text-muted font-mono">{modelTestLatency[row.id]} {t("ms")}</span>
                   {/if}
                   <!-- Enable/disable this one row. A disabled row stops being
                        published by /v1/models and disappears from the pickers,
@@ -4456,7 +4456,7 @@
                 {#if tError}
                   <div class="mt-2 flex items-start gap-1.5 text-xs px-2.5 py-1.5 rounded-md border {tStatus === 'error' ? 'text-red-500 bg-red-500/10 border-red-500/20' : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20'}">
                     <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">{tStatus === 'error' ? 'error' : 'info'}</span>
-                    {#if tStatus === 'skipped'}<strong>Skipped</strong>{/if}
+                    {#if tStatus === 'skipped'}<strong>{t("Skipped")}</strong>{/if}
                     <span class="break-words font-medium leading-relaxed">{tError}</span>
                   </div>
                 {/if}
@@ -4488,7 +4488,7 @@
             title={t('These models were retired by the provider and cannot serve a request')}
           >
             <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
-            {modelDeprecationCount} deprecated
+            {modelDeprecationCount} {t("deprecated")}
           </span>
         {/if}
         {#if providerThinkingLevels}
@@ -4499,7 +4499,7 @@
           class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none cursor-pointer"
         >
           {#each providerThinkingLevels as opt (opt)}
-            <option value={opt}>Thinking: {opt.charAt(0).toUpperCase() + opt.slice(1)}</option>
+            <option value={opt}>{t("Thinking:")} {opt.charAt(0).toUpperCase() + opt.slice(1)}</option>
           {/each}
         </select>
         {/if}
@@ -4624,7 +4624,7 @@
                 </span>
               </span>
             </div>
-              {#if testStatus === 'skipped'}<span class="text-xs text-amber-600 dark:text-amber-400">Skipped</span>{/if}
+              {#if testStatus === 'skipped'}<span class="text-xs text-amber-600 dark:text-amber-400">{t("Skipped")}</span>{/if}
               {#if modelTestErrors[model.id]}
                 <span class="text-[9px] {testStatus === 'error' ? 'text-red-500 dark:text-red-400' : 'text-amber-500 dark:text-amber-400'} font-medium pl-1 truncate max-w-[280px]" title={modelTestErrors[model.id]}>
                   {modelTestErrors[model.id]}
@@ -4656,9 +4656,9 @@
               </button>
               <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity z-20 bg-surface-2 px-1 rounded shadow border border-border">
                 {#if isTestingThis}
-                  Testing...
+                  {t("Testing...")}
                 {:else if testStatus === 'ok'}
-                  Passed
+                  {t("Passed")}
                 {:else if testStatus === 'blocked'}
                   {modelTestErrors[model.id] || 'Blocked — account in cooldown'}
                 {:else if testStatus === 'skipped'}
@@ -4666,7 +4666,7 @@
                 {:else if testStatus === 'error'}
                   {modelTestErrors[model.id] || 'Failed'}
                 {:else}
-                  Test
+                  {t("Test")}
                 {/if}
               </span>
             </div>
@@ -4853,7 +4853,7 @@
     <!-- Disabled Models pills -->
     {#if disabledModelIds.length > 0}
       <div class="w-full mt-4">
-        <p class="text-xs text-text-muted mb-2">Disabled models ({disabledModelIds.length}):</p>
+        <p class="text-xs text-text-muted mb-2">{t("Disabled models (")}{disabledModelIds.length}):</p>
         <div class="flex flex-wrap gap-2">
           {#each disabledModelIds as dId (dId)}
             {@const status = modelTestStatuses[dId]}
@@ -4926,7 +4926,7 @@
       ></div>
     <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Connect {providerName}</h2>
+        <h2 class="text-lg font-semibold text-text-main">{t("Connect")} {providerName}</h2>
         <button
           type="button"
           onclick={closeOAuthModal}
@@ -4937,15 +4937,15 @@
       </div>
       {#if providerId === 'devin-desktop'}
         <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50 mb-4">
-          <p class="text-xs text-text-muted">Paste a Devin Desktop credential to import it unchanged, or start browser sign-in. Browser callbacks use port 59653; for a remote gateway, paste the complete callback URL manually.</p>
-          <button type="button" onclick={startDevinBrowserLogin} disabled={isConnecting} class="w-full p-3 text-left border border-border rounded-lg hover:bg-sidebar transition-colors disabled:opacity-50 cursor-pointer">Sign in with Devin in the browser</button>
+          <p class="text-xs text-text-muted">{t("Paste a Devin Desktop credential to import it unchanged, or start browser sign-in. Browser callbacks use port 59653; for a remote gateway, paste the complete callback URL manually.")}</p>
+          <button type="button" onclick={startDevinBrowserLogin} disabled={isConnecting} class="w-full p-3 text-left border border-border rounded-lg hover:bg-sidebar transition-colors disabled:opacity-50 cursor-pointer">{t("Sign in with Devin in the browser")}</button>
         </div>
       {/if}
       {#if providerId === 'ghe-copilot' && !deviceCode}
         <form class="space-y-3 mb-4" onsubmit={(event) => { event.preventDefault(); startGHEDeviceOAuth() }}>
-          <label for="ghe-instance-url" class="block text-sm font-medium text-text-main">GitHub Enterprise instance URL</label>
+          <label for="ghe-instance-url" class="block text-sm font-medium text-text-main">{t("GitHub Enterprise instance URL")}</label>
           <input id="ghe-instance-url" type="url" required bind:value={gheInstanceUrl} placeholder="https://ghe.company.com" disabled={isConnecting} aria-describedby="ghe-instance-help" class="w-full min-h-[44px] px-3 border border-border rounded-md bg-surface text-text-main focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" />
-          <p id="ghe-instance-help" class="text-sm text-text-main">Use your organization's HTTPS instance origin. Sign-in and token renewal use this instance, not github.com.</p>
+          <p id="ghe-instance-help" class="text-sm text-text-main">{t("Use your organization's HTTPS instance origin. Sign-in and token renewal use this instance, not github.com.")}</p>
           {#if oauthError}<p role="alert" class="text-sm text-red-700 dark:text-red-400">{oauthError}</p>{/if}
           <button type="submit" disabled={isConnecting || !gheInstanceUrl.trim()} class="min-h-[44px] px-4 rounded-md border border-border bg-surface-2 text-text-main hover:bg-surface-3 active:translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">{isConnecting ? 'Requesting device code...' : 'Request device code'}</button>
         </form>
@@ -5198,7 +5198,7 @@
             aria-label={t('AutoClaw security verification')}
           ></div>
           {#if autoclawCaptchaBusy}
-            <p class="text-xs text-text-muted">Completing security verification…</p>
+            <p class="text-xs text-text-muted">{t("Completing security verification…")}</p>
           {/if}
         {/if}
         <div>
@@ -5280,7 +5280,7 @@
     <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
       <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-3 border-b border-border-subtle">
         <h2 class="text-lg font-semibold text-text-main">
-          Apply Proxy ({providerConnections.length} connections)
+          {t("Apply Proxy (")}{providerConnections.length} {t("connections)")}
         </h2>
         <button
           type="button"
@@ -5392,16 +5392,16 @@
             </div>
           </button>
         {:else}
-          <p class="py-6 text-center text-xs text-text-muted">No proxy pool matches “{proxyPoolSearch}”.</p>
+          <p class="py-6 text-center text-xs text-text-muted">{t("No proxy pool matches “")}{proxyPoolSearch}”.</p>
         {/each}
       </div>
 
       <div class="flex shrink-0 items-center justify-between gap-3 px-6 py-4 border-t border-border-subtle">
         <p class="text-xs text-text-muted" aria-live="polite">
           {#if isApplyingProxy}
-            Applying {applyProxyDone} / {providerConnections.length}…
+            {t("Applying")} {applyProxyDone} / {providerConnections.length}…
           {:else}
-            {filteredProxyPools.length} of {proxyPools.length} pools
+            {filteredProxyPools.length} {t("of")} {proxyPools.length} {t("pools")}
           {/if}
         </p>
         <button

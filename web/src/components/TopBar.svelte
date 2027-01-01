@@ -129,7 +129,7 @@
     },
     'token-saver': {
       title: 'Token Saver',
-      description: t('Compress prompts and outputs to save tokens'),
+      description: 'Compress prompts and outputs to save tokens',
       icon: 'savings',
     },
     'cli-tools': {
@@ -164,7 +164,7 @@
     },
     'media-web': {
       title: 'Web Fetch & Search',
-      description: t('Configure web search and scrape tools'),
+      description: 'Configure web search and scrape tools',
       icon: 'travel_explore',
     },
     'proxy-pools': {
@@ -174,7 +174,7 @@
     },
     skills: {
       title: 'Agent Skills',
-      description: t('Copy a link and paste to your AI to use 9RouterX — no install needed'),
+      description: 'Copy a link and paste to your AI to use 9RouterX — no install needed',
       icon: 'extension',
     },
     'console-log': {
@@ -199,7 +199,7 @@
     },
     security: {
       title: 'Security',
-      description: t('Encrypt provider credentials at rest and scan prompts before dispatch'),
+      description: 'Encrypt provider credentials at rest and scan prompts before dispatch',
       icon: 'shield_lock',
     },
     'security-log': {
@@ -232,9 +232,9 @@
     }
   )
 
-  let displayTitle = $derived(pageTitle || currentMeta.title)
+  let displayTitle = $derived(pageTitle || t(currentMeta.title))
   let displayDescription = $derived(
-    pageDescription !== undefined ? pageDescription : currentMeta.description
+    pageDescription !== undefined ? pageDescription : t(currentMeta.description)
   )
 </script>
 
@@ -409,7 +409,7 @@
           </div>
           <div class="min-w-0">
             <div class="text-sm font-semibold text-text-main group-hover:text-brand-500 transition-colors">{t('GitHub Repository')}</div>
-            <div class="text-xs text-text-muted">Star & contribute on GitHub</div>
+            <div class="text-xs text-text-muted">{t("Star & contribute on GitHub")}</div>
           </div>
         </a>
 
@@ -424,9 +424,9 @@
           </div>
           <div class="min-w-0">
             <div class="text-sm font-semibold text-text-main group-hover:text-pink-500 transition-colors">
-              Releases & Updates
+              {t("Releases & Updates")}
             </div>
-            <div class="text-xs text-text-muted">Latest releases & changelog</div>
+            <div class="text-xs text-text-muted">{t("Latest releases & changelog")}</div>
           </div>
         </a>
 

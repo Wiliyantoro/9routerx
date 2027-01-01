@@ -359,60 +359,60 @@
     }
   })
   const pageMeta: Record<ActiveTab, { title: string; description: string }> = {
-    login: { title: t('Login'), description: t('Authenticate to access 9RouterX') },
-    endpoint: { title: t('Endpoint & Key'), description: t('API endpoint and key configuration') },
-    connections: { title: t('Providers & Endpoints'), description: t('Manage your AI provider connections') },
-    combos: { title: t('Combo & Routing'), description: t('Model combos and failover strategies') },
-    'media-video': { title: t('Media · Video'), description: t('Video generation providers') },
-    keys: { title: t('API Keys'), description: t('API keys and access policies') },
+    login: { title: 'Login', description: 'Authenticate to access 9RouterX' },
+    endpoint: { title: 'Endpoint & Key', description: 'API endpoint and key configuration' },
+    connections: { title: 'Providers & Endpoints', description: 'Manage your AI provider connections' },
+    combos: { title: 'Combo & Routing', description: 'Model combos and failover strategies' },
+    'media-video': { title: 'Media · Video', description: 'Video generation providers' },
+    keys: { title: 'API Keys', description: 'API keys and access policies' },
     // The two moved tabs are sections of the Usage page, so the TopBar keeps
     // the Usage title and the section's own header below it names the section.
-    'usage-cache': { title: t('Usage & Analytics'), description: t('Monitor your API usage, token consumption, and request logs') },
-    'usage-compression': { title: t('Usage & Analytics'), description: t('Monitor your API usage, token consumption, and request logs') },
-    analytics: { title: t('Usage & Analytics'), description: t('Monitor your API usage, token consumption, and request logs') },
-    quota: { title: t('Quota Tracker'), description: t('Track and manage your API quota limits') },
-    'token-saver': { title: t('Token Saver'), description: t('Compress prompts and outputs to save tokens') },
-    'cli-tools': { title: t('CLI Tools'), description: t('Configure CLI tools and API keys') },
-    'media-embedding': { title: t('Embedding Models'), description: t('Vector embeddings and semantic retrieval') },
-    'media-image': { title: t('Text to Image'), description: t('Image generation and transformation models') },
-    'media-tts': { title: t('Text to Speech'), description: t('Voice synthesis and audio generation models') },
-    'media-stt': { title: t('Speech to Text'), description: t('Audio transcription and speech recognition models') },
-    'media-systemone': { title: t('System One'), description: t('Structured state evaluation models') },
-    'media-web': { title: t('Web Fetch & Search'), description: t('Configure web search and scrape tools') },
-    'proxy-pools': { title: t('Proxy Pools'), description: t('Manage your proxy pool configurations') },
-    skills: { title: t('Agent Skills'), description: t('Copy a link and paste to your AI to use 9RouterX — no install needed') },
-    'console-log': { title: t('Console Log'), description: t('Live server console output') },
-    terminal: { title: t('Console Log'), description: t('Live server console output') },
-    settings: { title: t('Settings'), description: t('Manage your preferences and configuration') },
+    'usage-cache': { title: 'Usage & Analytics', description: 'Monitor your API usage, token consumption, and request logs' },
+    'usage-compression': { title: 'Usage & Analytics', description: 'Monitor your API usage, token consumption, and request logs' },
+    analytics: { title: 'Usage & Analytics', description: 'Monitor your API usage, token consumption, and request logs' },
+    quota: { title: 'Quota Tracker', description: 'Track and manage your API quota limits' },
+    'token-saver': { title: 'Token Saver', description: 'Compress prompts and outputs to save tokens' },
+    'cli-tools': { title: 'CLI Tools', description: 'Configure CLI tools and API keys' },
+    'media-embedding': { title: 'Embedding Models', description: 'Vector embeddings and semantic retrieval' },
+    'media-image': { title: 'Text to Image', description: 'Image generation and transformation models' },
+    'media-tts': { title: 'Text to Speech', description: 'Voice synthesis and audio generation models' },
+    'media-stt': { title: 'Speech to Text', description: 'Audio transcription and speech recognition models' },
+    'media-systemone': { title: 'System One', description: 'Structured state evaluation models' },
+    'media-web': { title: 'Web Fetch & Search', description: 'Configure web search and scrape tools' },
+    'proxy-pools': { title: 'Proxy Pools', description: 'Manage your proxy pool configurations' },
+    skills: { title: 'Agent Skills', description: 'Copy a link and paste to your AI to use 9RouterX — no install needed' },
+    'console-log': { title: 'Console Log', description: 'Live server console output' },
+    terminal: { title: 'Console Log', description: 'Live server console output' },
+    settings: { title: 'Settings', description: 'Manage your preferences and configuration' },
     security: {
-      title: t('Security'),
-      description: t('Encrypt provider credentials at rest, and scan prompts for personal data and injection attempts before they leave the gateway'),
+      title: 'Security',
+      description: 'Encrypt provider credentials at rest, and scan prompts for personal data and injection attempts before they leave the gateway',
     },
     'security-log': {
-      title: t('Security Log'),
-      description: t('Review authentication attempts, probe signatures, and access refusals'),
+      title: 'Security Log',
+      description: 'Review authentication attempts, probe signatures, and access refusals',
     },
     'audit-log': {
-      title: t('Audit Log'),
-      description: t('Compliance trail of dashboard mutations — who changed what, and when'),
+      title: 'Audit Log',
+      description: 'Compliance trail of dashboard mutations — who changed what, and when',
     },
-    plans: { title: t('Plans'), description: t('Per-key quota plans and policy resolution') },
-    jailbreak: { title: t('Persona'), description: t('Per-model system-prompt injection and Gemini safety bypass') },
+    plans: { title: 'Plans', description: 'Per-key quota plans and policy resolution' },
+    jailbreak: { title: 'Persona', description: 'Per-model system-prompt injection and Gemini safety bypass' },
     'free-tier': {
-      title: t('Free Tier'),
-      description: t('Curated catalog of provider free tiers, with terms-of-service notes'),
+      title: 'Free Tier',
+      description: 'Curated catalog of provider free tiers, with terms-of-service notes',
     },
     webexec: {
-      title: t('Web Executors'),
-      description: t('Browser-session replay pool — ships OFF, may conflict with provider terms'),
+      title: 'Web Executors',
+      description: 'Browser-session replay pool — ships OFF, may conflict with provider terms',
     },
     sessions: {
-      title: t('Sessions'),
-      description: t('Stored web sessions and the memories distilled from them — metadata only, never the session material'),
+      title: 'Sessions',
+      description: 'Stored web sessions and the memories distilled from them — metadata only, never the session material',
     },
     webhooks: {
-      title: t('Webhooks'),
-      description: t('Push destinations for gateway notifications — quota, expired keys, security alerts'),
+      title: 'Webhooks',
+      description: 'Push destinations for gateway notifications — quota, expired keys, security alerts',
     },
   }
 
@@ -614,8 +614,8 @@
 
       <TopBar
         {activeTab}
-        pageTitle={pageMeta[activeTab]?.title}
-        pageDescription={pageMeta[activeTab]?.description}
+        pageTitle={t(pageMeta[activeTab]?.title || '')}
+        pageDescription={t(pageMeta[activeTab]?.description || '')}
         selectedProvider={selectedProviderMeta}
         onBackToProviders={() => navigate('connections', false, null)}
         onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}

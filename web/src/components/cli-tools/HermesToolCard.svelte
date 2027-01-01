@@ -449,7 +449,7 @@
       <div class="flex items-start justify-between pb-3 border-b border-border">
         <div>
           <h3 class="text-base font-bold text-text-main">{t('Hermes Agent — Manual Configuration')}</h3>
-          <p class="text-xs text-text-muted">Write these into {hermesHomeDir(activeProfile)} when you prefer to edit the files yourself.</p>
+          <p class="text-xs text-text-muted">{t("Write these into")} {hermesHomeDir(activeProfile)} {t("when you prefer to edit the files yourself.")}</p>
         </div>
         <button type="button" onclick={() => (showManualConfig = false)} class="text-text-muted hover:text-text-main cursor-pointer" title={t('Close')}>
           <X class="w-4 h-4" />

@@ -84,7 +84,7 @@
       <li class="flex items-center gap-2 text-sm">
         {#if status.hasConnection}
           <CheckCircle2 class="w-4 h-4 text-emerald-500" aria-hidden="true" />
-          <span>Connect a provider ({status.activeConns} active)</span>
+          <span>{t("Connect a provider (")}{status.activeConns} {t("active)")}</span>
         {:else}
           <Circle class="w-4 h-4 text-text-muted" aria-hidden="true" />
           <span>{t('Add a provider in')} <b>{t('Connections')}</b> {t('— that is what traffic routes through')}</span>
@@ -93,7 +93,7 @@
       <li class="flex items-center gap-2 text-sm">
         {#if status.hasKey}
           <CheckCircle2 class="w-4 h-4 text-emerald-500" aria-hidden="true" />
-          <span>Create an API key ({status.activeKeys} active)</span>
+          <span>{t("Create an API key (")}{status.activeKeys} {t("active)")}</span>
         {:else}
           <Circle class="w-4 h-4 text-text-muted" aria-hidden="true" />
           <span>{t('Create an')} <b>{t('API Key')}</b> {t('— that is what your clients call with')}</span>
@@ -122,7 +122,7 @@
         {:else}
           <Stethoscope class="w-3.5 h-3.5" aria-hidden="true" />
         {/if}
-        Run health check
+        {t("Run health check")}
       </button>
       <button
         type="button"

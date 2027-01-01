@@ -46,7 +46,7 @@
   let validateState = $state<Record<string, 'checking' | 'valid' | 'invalid' | null>>({})
   let validateError = $state<Record<string, string>>({})
   // Per-card selection and collapse state. A multi-provider link is a list the
-  // operator triages, so t("which of these do I actually want") and "show me the
+  // operator triages, so "which of these do I actually want" and "show me the
   // details of this one" are per-card, not modal-wide.
   let cardChecked = $state<Record<string, boolean>>({})
   let cardExpanded = $state<Record<string, boolean>>({})
@@ -507,7 +507,7 @@
             <!-- Bulk keys -->
             {#if keysOf(link).length > 1}
               <div class="mt-2 flex flex-col gap-1.5">
-                <span class="text-xs text-text-muted">Keys in this link ({keysOf(link).length})</span>
+                <span class="text-xs text-text-muted">{t("Keys in this link (")}{keysOf(link).length})</span>
                 <div class="flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-2/60 p-2">
                   {#each keysOf(link) as entry, index (index)}
                     <div class="flex items-center gap-2 text-xs text-text-main">
@@ -548,13 +548,13 @@
       <Button variant="secondary" onclick={onClose}>{t('Cancel')}</Button>
       <Button variant="primary" disabled={busy || checkedCount === 0} onclick={addAll}>
         {#if busy}
-          Adding…
+          {t("Adding…")}
         {:else if links.length === 1}
-          Add provider
+          {t("Add provider")}
         {:else if checkedCount === links.length}
-          Add all {links.length}
+          {t("Add all")} {links.length}
         {:else}
-          Add {checkedCount} of {links.length}
+          {t("Add")} {checkedCount} {t("of")} {links.length}
         {/if}
       </Button>
     </div>

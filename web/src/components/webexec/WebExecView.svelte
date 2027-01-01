@@ -298,7 +298,7 @@
             </Button>
             {#if result}
               {#if result.ok}
-                <Badge tone="success">{t('OK')} · {result.accounts} accounts</Badge>
+                <Badge tone="success">{t('OK')} · {result.accounts} {t("accounts")}</Badge>
               {:else}
                 <Badge tone="danger">{t('Failed')}</Badge>
               {/if}
