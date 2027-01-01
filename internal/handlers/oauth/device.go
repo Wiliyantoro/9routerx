@@ -655,6 +655,10 @@ func devicePoll(ctx context.Context, provider, code string, session map[string]a
 		return t, "error", "unsupported provider"
 	}
 	if err != nil {
+		var httpErr *pollHTTPStatusError
+		if errors.As(err, &httpErr) {
+			return t, "error", err.Error()
+		}
 		msg := err.Error()
 		if strings.Contains(msg, "authorization_pending") || strings.Contains(msg, "slow_down") || strings.Contains(msg, "pending") {
 			return t, "pending", ""

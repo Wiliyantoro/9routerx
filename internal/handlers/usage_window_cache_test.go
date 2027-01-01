@@ -171,6 +171,41 @@ func TestUsageWindowCache_RowWrittenDuringFoldIsNotSkipped(t *testing.T) {
 	}
 }
 
+// A row written in the same second as the watermark shares its timestamp. The
+// watermark alone cannot tell it apart, so an exclusive timestamp bound skipped
+// it on the next fold and the aged-out subtraction could later remove a bucket
+// that was never added. The id bound counts it exactly once.
+func TestUsageWindowCache_SameSecondRowsCountedOnce(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+	resetUsageWindowCache()
+	t.Cleanup(resetUsageWindowCache)
+
+	at := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	seedHistoryAt(t, repo, at, "openai", "gpt-5.5", "conn-1", "sk-a", 100, 10, 0.01, 0)
+
+	if got := usageStatsBody(t, repo, "24h"); got.TotalRequests != 1 {
+		t.Fatalf("first poll: requests = %d, want 1", got.TotalRequests)
+	}
+
+	// Same timestamp, new row id: the watermark does not move.
+	seedHistoryAt(t, repo, at, "openai", "gpt-5.5", "conn-1", "sk-a", 200, 20, 0.02, 0)
+
+	second := usageStatsBody(t, repo, "24h")
+	if second.TotalRequests != 2 {
+		t.Errorf("second poll: requests = %d, want 2: the same-second row was skipped", second.TotalRequests)
+	}
+	if second.TotalPromptTokens != 300 {
+		t.Errorf("second poll: prompt tokens = %d, want 300", second.TotalPromptTokens)
+	}
+
+	third := usageStatsBody(t, repo, "24h")
+	if third.TotalRequests != 2 || third.TotalPromptTokens != 300 {
+		t.Errorf("third poll: requests=%d prompt=%d, want 2/300: a row was folded twice", third.TotalRequests, third.TotalPromptTokens)
+	}
+}
+
 // A ledger prune deletes rows the cached aggregate folded. MAX(timestamp)
 // cannot see a delete at the old end, so without the prune epoch the next poll
 // keeps reporting spend for rows that no longer exist.
