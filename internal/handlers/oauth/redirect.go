@@ -82,10 +82,30 @@ func callbackHost(r *http.Request, raw map[string]any) string {
 	host := requestHost(r)
 	probe := *r
 	probe.Host = host
-	if auth.TrustedDashboardHost(&probe, raw) {
+	if auth.TrustedDashboardHost(&probe, callbackHostSettings(raw)) {
 		return host
 	}
 	return defaultCallbackHost
+}
+
+// callbackHostSettings narrows the settings row to an exact allowlist of
+// configured hostnames. TunnelHost conjoins the fail-closed rule for a
+// tunnel whose hostname is unknown; that is right for blocking dashboard
+// access, but as an authorization check it would trust every DNS name while
+// tunnelEnabled or tailscaleEnabled is set. Dropping those switches leaves
+// only exact configured tunnel URLs, which is what the callback may trust.
+func callbackHostSettings(raw map[string]any) map[string]any {
+	if raw == nil {
+		return nil
+	}
+	filtered := make(map[string]any, len(raw))
+	for k, v := range raw {
+		if k == "tunnelEnabled" || k == "tailscaleEnabled" {
+			continue
+		}
+		filtered[k] = v
+	}
+	return filtered
 }
 
 // settingsRaw returns the raw settings row used by the host policy, or nil

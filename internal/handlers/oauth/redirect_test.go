@@ -71,6 +71,20 @@ func TestCallbackRedirectURIKeepsSettingsTunnelHost(t *testing.T) {
 	}
 }
 
+// Fail-closed tunnel detection must not turn into an allow-any-host rule for
+// the callback: an unknown DNS name stays rejected even when a tunnel is on.
+func TestCallbackRedirectURIRejectsUnknownHostWithTunnelEnabled(t *testing.T) {
+	t.Setenv("HOST", "")
+	t.Setenv("TRUSTED_PROXIES", "")
+	t.Setenv("TRUST_PROXY", "")
+	r := httptest.NewRequest(http.MethodGet, "http://attacker.example/api/oauth/authorize", nil)
+	r.Host = "attacker.example"
+	raw := map[string]any{"tunnelEnabled": true, "tailscaleEnabled": true}
+	if got := callbackRedirectURI(r, raw); got != "http://localhost:8080/callback" {
+		t.Fatalf("callbackRedirectURI = %q, want http://localhost:8080/callback", got)
+	}
+}
+
 // The exchange fallback must apply the same host validation as authorize: an
 // unvalidated request host must not steer the code exchange.
 func TestExchangeRedirectURIRejectsPoisonedHost(t *testing.T) {
