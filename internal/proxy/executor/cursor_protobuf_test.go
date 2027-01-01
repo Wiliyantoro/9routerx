@@ -109,6 +109,34 @@ func TestCursorAgentRunFrameParity(t *testing.T) {
 	}
 }
 
+// TestCursorAgentRunFrameKeepsTrailingToolTurn pins triage 271: a
+// tool-continuation request ends with the tool result, not a user message,
+// so everything after the last user message must still reach the model.
+func TestCursorAgentRunFrameKeepsTrailingToolTurn(t *testing.T) {
+	msgs := []cursorChatMessage{
+		{Role: "user", Content: "Read main.go"},
+		{
+			Role: "assistant",
+			ToolCalls: []cursorToolCall{{
+				ID:   "call-1",
+				Type: "function",
+				Function: struct {
+					Name      string `json:"name"`
+					Arguments string `json:"arguments"`
+				}{Name: "Read", Arguments: `{"path":"main.go"}`},
+			}},
+		},
+		{Role: "tool", ToolCallID: "call-1", Content: "package main"},
+	}
+	got := cursorBuildAgentRunFrame(msgs, "grok-4.6", nil, "", cursorNewUUID)
+	if !bytes.Contains(got, []byte("[tool_call id=call-1")) {
+		t.Errorf("frame dropped the assistant tool call: %q", got)
+	}
+	if !bytes.Contains(got, []byte("[tool_result id=call-1]")) || !bytes.Contains(got, []byte("package main")) {
+		t.Errorf("frame dropped the tool result: %q", got)
+	}
+}
+
 // TestCursorFrameCodecRoundTrip exercises the 5-byte envelope: plain,
 // gzip-flagged, and trailer-flagged frames survive a decode round trip.
 func TestCursorFrameCodecRoundTrip(t *testing.T) {
