@@ -319,17 +319,32 @@ func ParseWebCookieToolCallReply(text string) (content string, calls []WebCookie
 	if len(calls) > 0 {
 		cleaned = strings.ReplaceAll(cleaned, ToolMarker, "\n")
 		cleaned = fencedToolRe.ReplaceAllString(cleaned, "")
-		cleaned = balancedBraceRe.ReplaceAllStringFunc(cleaned, func(m string) string {
+		// A regex cannot match balanced braces: find each `{"name"` start,
+		// then cut the full balanced object span the depth scan locates.
+		var kept strings.Builder
+		last := 0
+		for _, loc := range balancedBraceRe.FindAllStringIndex(cleaned, -1) {
+			if loc[0] < last {
+				continue
+			}
+			end, ok := balancedBraceEnd(cleaned[loc[0]:])
+			if !ok {
+				continue
+			}
 			// Only strip the brace blob when it parses as a tool call; a
 			// non-tool JSON object in the prose must survive untouched.
 			var probe struct {
 				Name string `json:"name"`
 			}
-			if err := json.Unmarshal([]byte(m), &probe); err == nil && probe.Name != "" {
-				return ""
+			blob := cleaned[loc[0] : loc[0]+end]
+			if err := json.Unmarshal([]byte(blob), &probe); err != nil || probe.Name == "" {
+				continue
 			}
-			return m
-		})
+			kept.WriteString(cleaned[last:loc[0]])
+			last = loc[0] + end
+		}
+		kept.WriteString(cleaned[last:])
+		cleaned = kept.String()
 		cleaned = strings.TrimSpace(cleaned)
 	}
 
