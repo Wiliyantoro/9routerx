@@ -304,10 +304,6 @@ var activeCostReservations = &costReservations{byKey: map[string]costReservation
 // returns whether the request may proceed and, when it reserved something, the
 // release to run once the request finishes.
 func reserveDailyCost(keyID, day string, limit, spent, estimate float64) (release func(), ok bool) {
-	if estimate <= 0 {
-		// Nothing to reserve (unpriced model, no body): the plain check stands.
-		return nil, spent < limit
-	}
 	activeCostReservations.mu.Lock()
 	defer activeCostReservations.mu.Unlock()
 	res := activeCostReservations.byKey[keyID]
@@ -315,11 +311,22 @@ func reserveDailyCost(keyID, day string, limit, spent, estimate float64) (releas
 		// Yesterday's holds belong to a closed accumulator.
 		res = costReservation{day: day}
 	}
-	if spent+res.reserved+estimate >= limit {
+	reserve := estimate
+	if estimate <= 0 {
+		// Nothing could be priced (unpriced model, unscannable body). Reserve
+		// the whole remaining headroom so at most one such request is in
+		// flight: without a hold a concurrent burst all reads the same
+		// accumulator and overshoots the cap by its whole size.
+		if spent >= limit || res.reserved > 0 {
+			activeCostReservations.byKey[keyID] = res
+			return nil, false
+		}
+		reserve = limit - spent
+	} else if spent+res.reserved+estimate >= limit {
 		activeCostReservations.byKey[keyID] = res
 		return nil, false
 	}
-	res.reserved += estimate
+	res.reserved += reserve
 	activeCostReservations.byKey[keyID] = res
 	return func() {
 		activeCostReservations.mu.Lock()
@@ -328,7 +335,7 @@ func reserveDailyCost(keyID, day string, limit, spent, estimate float64) (releas
 		if cur.day != day {
 			return
 		}
-		cur.reserved -= estimate
+		cur.reserved -= reserve
 		if cur.reserved <= 1e-9 {
 			delete(activeCostReservations.byKey, keyID)
 		} else {

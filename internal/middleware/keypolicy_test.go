@@ -360,3 +360,46 @@ func TestDailyCostLimitEndToEnd(t *testing.T) {
 		t.Fatalf("status after rollover = %d, want 200 (lazy daily reset)", rec.Code)
 	}
 }
+
+func TestDailyCostLimitReservesZeroEstimate(t *testing.T) {
+	day := time.Date(2026, 11, 5, 13, 0, 0, 0, time.UTC)
+	p := NewKeyPolicy(&fakeCostReader{spend: map[string]float64{}})
+	p.now = fixedClock(day)
+	key := &models.APIKey{ID: "k-zero-reserve", DailyCostLimit: 1.0}
+
+	// Malformed JSON cannot be priced, so the estimate is 0.
+	const body = `{"model":`
+
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	handler := p.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-unblock
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	firstRec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+		handler.ServeHTTP(firstRec, req.WithContext(withAPIKey(req, key)))
+	}()
+	<-entered
+
+	second := runKeyPolicyReq(t, p, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)), key)
+	if second.Code != http.StatusTooManyRequests {
+		t.Errorf("second zero-estimate request status = %d, want 429 (the first holds the remaining headroom)", second.Code)
+	}
+
+	close(unblock)
+	<-done
+	if firstRec.Code != http.StatusOK {
+		t.Fatalf("first request status = %d, want 200", firstRec.Code)
+	}
+
+	third := runKeyPolicyReq(t, p, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)), key)
+	if third.Code != http.StatusOK {
+		t.Errorf("post-completion request status = %d, want 200 (the hold must be released)", third.Code)
+	}
+}
