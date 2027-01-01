@@ -169,7 +169,6 @@ func geminiWebRotateConnection(ctx context.Context, repo *db.Repo, conn *models.
 
 	session := geminiWebSessionForCredential(cookie)
 	result := geminiWebRotate(ctx, session, cookie)
-	geminiWebRotationNote(conn.ID, result.NextInterval)
 	if !result.Rotated {
 		log.Warn("gemini-web", "the rotation renewed nothing", "conn", conn.ID, "status", result.Status)
 		return
@@ -187,6 +186,10 @@ func geminiWebRotateConnection(ctx context.Context, repo *db.Repo, conn *models.
 		log.Warn("gemini-web", "rotation could not store the new credential", "conn", conn.ID, "error", err)
 		return
 	}
+	// Record the next renewal only after the new credential is stored. A
+	// failed rotation or a failed write leaves the account due, so the next
+	// tick retries instead of waiting a full interval plus grace.
+	geminiWebRotationNote(conn.ID, result.NextInterval)
 	// The session is keyed by the credential it was built from, so the new
 	// credential is a different session. The old one is dropped here rather
 	// than left in the map: every renewal would otherwise leave one behind.
