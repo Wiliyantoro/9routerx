@@ -1036,14 +1036,23 @@ func pplxStreamToClient(w http.ResponseWriter, req *Request, upstream io.Reader,
 		emitErr = scanErr
 	}
 
+	if emitErr != nil {
+		// HTTP 200 is already on the wire, so a returned error would be read
+		// as retryable by the fallback layer, which would append a second
+		// payload to this same response. Close the stream in-band instead.
+		_, _ = hw.Write(proxy.BuildStreamErrorBytes(http.StatusBadGateway,
+			"perplexity-web: upstream stream failed: "+emitErr.Error(), proxy.SSEFormatOpenAI))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	}
+
 	// The turn's ledger entry: the answer as it finally stood, so the next
-	// request with the same history continues this backend session.
+	// request with the same history continues this backend session. Only a
+	// clean turn is recorded: a failed one must not be cached as complete.
 	answer := state.currentAnswer()
 	pplxSessionStore(sessionScope, parsed.history, parsed.current, pplxCleanResponse(answer, true), state.backendUUID)
-
-	if emitErr != nil {
-		return proxy.UpstreamFailure(http.StatusBadGateway, "perplexity-web: upstream stream failed: "+emitErr.Error())
-	}
 	_ = emit(map[string]any{}, "stop")
 	if _, err := hw.Write([]byte("data: [DONE]\n\n")); err == nil && flusher != nil {
 		flusher.Flush()

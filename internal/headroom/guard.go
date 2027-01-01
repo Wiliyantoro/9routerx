@@ -190,7 +190,7 @@ func hasUnsafeToolResult(req map[string]any) bool {
 		if !ok {
 			continue
 		}
-		if fmtRole(m["role"]) == "tool" {
+		if role := fmtRole(m["role"]); role == "tool" || role == "function" {
 			name := firstString(m["name"], names[firstString(m["tool_call_id"])])
 			if check(name) {
 				return true

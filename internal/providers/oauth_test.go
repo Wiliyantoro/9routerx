@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // Token endpoints rotate refresh tokens (Google, GitHub and OpenAI all
@@ -42,5 +43,28 @@ func TestRefreshTokenKeepsRotatedRefreshToken(t *testing.T) {
 				t.Fatalf("persisted refreshToken = %v, want %q; the rotated token is dropped and the next refresh reuses the spent one", got, tt.want)
 			}
 		})
+	}
+}
+
+// A token endpoint may omit expires_in: OAuth 2.0 makes it optional. A zero
+// ExpiresIn means "lifetime unknown", not "already expired" — stamping
+// expiresAt=now makes IsExpired true immediately, so every request refreshes
+// again.
+func TestBuildConnectionUpdateZeroExpiresInIsNotExpired(t *testing.T) {
+	update := (&OAuthTokenResponse{AccessToken: "new-access"}).BuildConnectionUpdate()
+
+	raw, ok := update["expiresAt"].(string)
+	if !ok {
+		t.Fatalf("expiresAt missing from update: %v", update)
+	}
+	expiresAt, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		t.Fatalf("expiresAt %q is not RFC3339: %v", raw, err)
+	}
+	if expiresAt.Before(time.Now()) {
+		t.Fatalf("expiresAt = %s is in the past", raw)
+	}
+	if (&OAuthConnectionData{AccessToken: "new-access", ExpiresAt: raw}).IsExpired() {
+		t.Fatalf("expiresAt = %s, connection is already expired", raw)
 	}
 }

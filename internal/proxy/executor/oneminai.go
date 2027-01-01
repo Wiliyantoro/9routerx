@@ -99,7 +99,11 @@ func ForwardOneminai(w http.ResponseWriter, req *Request) error {
 		if err != nil {
 			return proxy.UpstreamFailure(http.StatusBadGateway, "read 1min.ai stream")
 		}
-		return execSSEStream(w, strings.NewReader(oneminaiFrames(raw, id, model, created)), req)
+		frames, err := oneminaiFrames(raw, id, model, created)
+		if err != nil {
+			return err
+		}
+		return execSSEStream(w, strings.NewReader(frames), req)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
