@@ -17,6 +17,14 @@ const usageHistoryColumns = `SELECT timestamp, COALESCE(provider, ''), COALESCE(
 	       COALESCE(completionTokens, 0), COALESCE(cost, 0.0), COALESCE(status, 'ok'), COALESCE(tokens, '{}')
 		FROM usageHistory`
 
+// usageHistoryBetweenColumns is the shared projection plus the client key and
+// the row id: the window cache buckets by client key and tells rows apart by id
+// (timestamps are second-precision, so they cannot).
+const usageHistoryBetweenColumns = `SELECT timestamp, COALESCE(provider, ''), COALESCE(model, ''), COALESCE(connectionId, ''),
+	       COALESCE(apiKey, ''), COALESCE(endpoint, ''), COALESCE(promptTokens, 0),
+	       COALESCE(completionTokens, 0), COALESCE(cost, 0.0), COALESCE(status, 'ok'), COALESCE(tokens, '{}'),
+	       COALESCE(clientKey, ''), id`
+
 // The three usageHistory reads are named constants because
 // usage_query_plan_test.go runs EXPLAIN QUERY PLAN against them. The plan is the
 // contract: ordering by rowid forces a full scan that grows with the table and
@@ -28,13 +36,20 @@ const (
 		WHERE timestamp >= ?
 		ORDER BY timestamp DESC
 	`
-	usageHistoryBetweenQuery = `SELECT timestamp, COALESCE(provider, ''), COALESCE(model, ''), COALESCE(connectionId, ''),
-	       COALESCE(apiKey, ''), COALESCE(endpoint, ''), COALESCE(promptTokens, 0),
-	       COALESCE(completionTokens, 0), COALESCE(cost, 0.0), COALESCE(status, 'ok'), COALESCE(tokens, '{}'),
-	       COALESCE(clientKey, '')
+	usageHistoryBetweenQuery = usageHistoryBetweenColumns + `
 		FROM usageHistory
 		WHERE timestamp > ? AND timestamp <= ?
-		ORDER BY timestamp ASC
+		ORDER BY timestamp ASC, id ASC
+	`
+	// usageHistoryDeltaQuery is the id-bounded delta a cached aggregate folds.
+	// MAX(timestamp) does not move when a second row lands in the newest row's
+	// second, so the id range is the only bound that neither drops nor repeats
+	// such a row. untilID is the token read before the watermark: a row above it
+	// was written after that read and is re-read next time.
+	usageHistoryDeltaQuery = usageHistoryBetweenColumns + `
+		FROM usageHistory
+		WHERE id > ? AND id <= ? AND timestamp >= ? AND timestamp <= ?
+		ORDER BY timestamp ASC, id ASC
 	`
 	usageHistoryRecentQuery = usageHistoryColumns + `
 		ORDER BY timestamp DESC
@@ -212,6 +227,9 @@ func (r *Repo) InsertRequestDetail(id, provider, model, connectionID, status str
 
 // UsageHistoryRow represents a record from the usageHistory table.
 type UsageHistoryRow struct {
+	// ID is the usageHistory row id, filled by the range reads that need to
+	// tell one row from another (the window cache). Zero elsewhere.
+	ID           int64
 	Timestamp    string
 	Provider     string
 	Model        string
@@ -696,9 +714,9 @@ func (r *Repo) GetUsageHistoryOldestTimestamp() (string, error) {
 	return ts, nil
 }
 
-// GetUsageHistoryBetween returns rows in (since, until] — the delta a cached
-// window aggregate has yet to fold in. The bounds are exclusive on the low end
-// so a row already folded in at the watermark is never counted twice.
+// GetUsageHistoryBetween returns rows in (since, until] by timestamp. It
+// carries the row id and client key, so a cached aggregate can tell its rows
+// apart and bucket them; the fold itself is GetUsageHistoryDelta.
 func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, error) {
 	rows, err := r.db.QueryContext(context.Background(), usageHistoryBetweenQuery, since, until)
 	if err != nil {
@@ -708,16 +726,53 @@ func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, e
 
 	var res []UsageHistoryRow
 	for rows.Next() {
-		var row UsageHistoryRow
-		if err := rows.Scan(&row.Timestamp, &row.Provider, &row.Model, &row.ConnectionID,
-			&row.APIKey, &row.Endpoint, &row.PromptTokens, &row.CompletionTokens,
-			&row.Cost, &row.Status, &row.Tokens, &row.ClientKey); err != nil {
+		row, err := scanUsageHistoryRow(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan usageHistory between %s and %s: %w", since, until, err)
 		}
 		res = append(res, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate usageHistory between %s and %s: %w", since, until, err)
+	}
+	return res, nil
+}
+
+// scanUsageHistoryRow scans the usageHistoryBetweenColumns projection.
+func scanUsageHistoryRow(rows *sql.Rows) (UsageHistoryRow, error) {
+	var row UsageHistoryRow
+	err := rows.Scan(&row.Timestamp, &row.Provider, &row.Model, &row.ConnectionID,
+		&row.APIKey, &row.Endpoint, &row.PromptTokens, &row.CompletionTokens,
+		&row.Cost, &row.Status, &row.Tokens, &row.ClientKey, &row.ID)
+	return row, err
+}
+
+// GetUsageHistoryDelta returns the rows in the id range (sinceID, untilID]
+// whose timestamp is in [cutoff, watermark], oldest-first.
+//
+// The id is the bound, not the timestamp: the watermark is the newest timestamp
+// and timestamps are second-precision, so a second row written in that second
+// shares it. An exclusive timestamp bound drops that row from the fold while the
+// aged-out subtraction still removes it later, which deletes a bucket that was
+// counted exactly once. untilID is the change token read before the watermark,
+// so a row above it is re-read next time instead of being skipped.
+func (r *Repo) GetUsageHistoryDelta(sinceID, untilID int64, cutoff, watermark string) ([]UsageHistoryRow, error) {
+	rows, err := r.db.QueryContext(context.Background(), usageHistoryDeltaQuery, sinceID, untilID, cutoff, watermark)
+	if err != nil {
+		return nil, fmt.Errorf("query usageHistory delta (%d, %d] in [%s, %s]: %w", sinceID, untilID, cutoff, watermark, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var res []UsageHistoryRow
+	for rows.Next() {
+		row, err := scanUsageHistoryRow(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan usageHistory delta (%d, %d]: %w", sinceID, untilID, err)
+		}
+		res = append(res, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate usageHistory delta (%d, %d]: %w", sinceID, untilID, err)
 	}
 	return res, nil
 }
