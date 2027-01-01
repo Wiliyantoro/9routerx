@@ -1096,6 +1096,7 @@ type cursorStreamState struct {
 	content         strings.Builder
 	composerVisible *strings.Builder
 	emittedVisible  int
+	toolCallCount   int
 }
 
 func (s *cursorStreamState) onEvent(ev cursorAgentEvent) {
@@ -1106,7 +1107,7 @@ func (s *cursorStreamState) onEvent(ev cursorAgentEvent) {
 			s.roleEmitted = true
 		}
 		s.emit(map[string]any{"tool_calls": []map[string]any{{
-			"index": 0,
+			"index": s.toolCallCount,
 			"id":    tc.ID,
 			"type":  "function",
 			"function": map[string]any{
@@ -1114,6 +1115,7 @@ func (s *cursorStreamState) onEvent(ev cursorAgentEvent) {
 				"arguments": tc.Args,
 			},
 		}}})
+		s.toolCallCount++
 		s.outputStarted = true
 		return
 	}
