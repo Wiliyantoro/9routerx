@@ -331,6 +331,25 @@ func TestCinfNormalizeMixedMedia(t *testing.T) {
 	}
 }
 
+// Carriers that are not arrays still count as media: a single content object
+// and an inline Responses input[] item must be detected (the pin walks the
+// whole message object), so mixed media is normalized instead of failing open.
+func TestCinfNormalizeMixedMediaNonArrayCarriers(t *testing.T) {
+	cases := map[string]string{
+		"content object":       `{"messages":[{"role":"user","content":{"type":"input_audio","input_audio":{"data":"aGk=","format":"mp3"}}},{"role":"user","content":[{"type":"video_url","video_url":"data:video/mp4;base64,aGk="}]}]}`,
+		"responses input item": `{"input":[{"type":"input_audio","input_audio":{"data":"aGk=","format":"mp3"}},{"type":"video_url","video_url":"data:video/mp4;base64,aGk="}]}`,
+	}
+	for name, body := range cases {
+		got := string(cinfNormalizeMixedMedia([]byte(body)))
+		if !strings.Contains(got, `"filename":"audio-1.mp3"`) {
+			t.Errorf("%s: audio carrier not rewritten: %s", name, got)
+		}
+		if !strings.Contains(got, `"filename":"video-2.mp4"`) {
+			t.Errorf("%s: video carrier not rewritten: %s", name, got)
+		}
+	}
+}
+
 func TestCinfReservationIDShape(t *testing.T) {
 	if !cinfValidReservationID("0f4fd1f2-1111-4222-8333-444455556666") {
 		t.Fatal("valid uuid rejected")
@@ -415,6 +434,50 @@ func TestCinfForwardResponsesClosesUpstreamBody(t *testing.T) {
 			}
 			if !tracked.closed {
 				t.Fatal("upstream response body was not closed")
+			}
+		})
+	}
+}
+
+// The CI header contract says the transport never retries inference: a lost
+// response must not cause a hidden second generation. A transient upstream
+// status must surface as one failed dispatch, not be retried by the generic
+// DoRequest ladder.
+func TestForwardCheaperInferenceDispatchNeverRetries(t *testing.T) {
+	cases := []struct{ name, model string }{
+		{"chat", "claude-opus-5"},
+		{"responses", "gpt-5.5"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var hits int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits++
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"error":{"message":"upstream busy"}}`))
+			}))
+			defer server.Close()
+
+			req := &Request{
+				Ctx:       context.Background(),
+				APIKey:    "k",
+				Client:    server.Client(),
+				ModelName: tc.model,
+				Body:      []byte(`{"model":"` + tc.model + `","messages":[{"role":"user","content":"hi"}]}`),
+				Config: &providers.ProviderConfig{
+					BaseURL:    server.URL + "/v1/chat/completions",
+					AuthHeader: "Authorization",
+					AuthScheme: "bearer",
+					Format:     providers.FormatOpenAI,
+				},
+			}
+			err := ForwardCheaperInference(httptest.NewRecorder(), req)
+			if hits != 1 {
+				t.Fatalf("inference dispatch reached upstream %d times, want exactly 1 (err %v)", hits, err)
+			}
+			if err == nil {
+				t.Fatal("503 dispatch returned no error")
 			}
 		})
 	}
