@@ -85,15 +85,18 @@ func gigachatAccess(ctx context.Context, req *Request, basic string) (string, er
 	digest := sha256.Sum256([]byte(authURL + "::" + scope + "::" + basic))
 	key := hex.EncodeToString(digest[:])
 	gigachatCacheMu.Lock()
-	defer gigachatCacheMu.Unlock()
-	if cached, ok := gigachatCache[key]; ok && time.Until(cached.expiry) > gigachatCacheSkew {
+	cached, ok := gigachatCache[key]
+	gigachatCacheMu.Unlock()
+	if ok && time.Until(cached.expiry) > gigachatCacheSkew {
 		return cached.access, nil
 	}
 	access, expiry, err := gigachatExchange(ctx, req.Client, authURL, scope, basic)
 	if err != nil {
 		return "", err
 	}
+	gigachatCacheMu.Lock()
 	gigachatCache[key] = gigachatToken{access: access, expiry: expiry}
+	gigachatCacheMu.Unlock()
 	return access, nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -69,5 +70,60 @@ func TestForwardGigaChatExchangesAndCachesToken(t *testing.T) {
 	}
 	if chatCalls != 2 {
 		t.Errorf("chat calls = %d, want 2", chatCalls)
+	}
+}
+
+func TestGigachatAccessDoesNotSerializeDifferentKeys(t *testing.T) {
+	slowBasic := fmt.Sprintf("triage-297-slow-%d", time.Now().UnixNano())
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseSlow := func() { releaseOnce.Do(func() { close(release) }) }
+	authServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Basic "+slowBasic {
+			close(entered)
+			<-release
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"access_token":"giga-parallel-token","expires_at":%d}`, time.Now().Add(time.Hour).UnixMilli())
+	}))
+	defer authServer.Close()
+	defer releaseSlow()
+
+	slowDone := make(chan error, 1)
+	go func() {
+		_, err := gigachatAccess(context.Background(), &Request{
+			Ctx: context.Background(), APIKey: slowBasic, Client: authServer.Client(),
+			ConnData: map[string]any{"authUrl": authServer.URL},
+		}, slowBasic)
+		slowDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("slow token exchange never started")
+	}
+
+	fastBasic := fmt.Sprintf("triage-297-fast-%d", time.Now().UnixNano())
+	fastDone := make(chan error, 1)
+	go func() {
+		_, err := gigachatAccess(context.Background(), &Request{
+			Ctx: context.Background(), APIKey: fastBasic, Client: authServer.Client(),
+			ConnData: map[string]any{"authUrl": authServer.URL},
+		}, fastBasic)
+		fastDone <- err
+	}()
+	select {
+	case err := <-fastDone:
+		if err != nil {
+			t.Fatalf("fast exchange failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("gigachatAccess for a different key blocked by an in-flight token exchange")
+	}
+
+	releaseSlow()
+	if err := <-slowDone; err != nil {
+		t.Fatalf("slow exchange failed: %v", err)
 	}
 }
