@@ -24,7 +24,8 @@ func gheNativeMessagesStream(w http.ResponseWriter, req *Request, upstream io.Re
 			return false
 		}
 		if bytes.Equal(bytes.TrimSpace(event.Data), []byte("[DONE]")) {
-			return true
+			terminal = true
+			return false
 		}
 		var payload struct {
 			Type    string `json:"type"`
@@ -59,7 +60,7 @@ func gheNativeMessagesStream(w http.ResponseWriter, req *Request, upstream io.Re
 		if flusher != nil {
 			flusher.Flush()
 		}
-		return writeErr == nil && eventErr == nil
+		return !terminal && writeErr == nil && eventErr == nil
 	})
 	if writeErr != nil {
 		return writeErr
