@@ -240,7 +240,7 @@ func (h *OAuthHandler) HandleAutoclawExchange(w http.ResponseWriter, r *http.Req
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing code parameter")
 		return
 	}
-	redirectURI := exchangeRedirectURI(r, body.RedirectURI, "")
+	redirectURI := exchangeRedirectURI(r, body.RedirectURI, "", h.settingsRaw())
 	data, err := autoclawOAuthPost(r.Context(), "/userapi/overseasv1/zai-oauth-login", map[string]any{
 		"code":         body.Code,
 		"state":        body.State,
