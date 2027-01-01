@@ -126,6 +126,17 @@ func TestBodyLimitRulesCoverMediaUploads(t *testing.T) {
 		})
 	}
 
+	t.Run("batch file upload matches handler cap", func(t *testing.T) {
+		for _, path := range []string{"/files", "/v1/files"} {
+			if got := BodyLimitForPath(path, DefaultMaxBodySize, rules); got != MediaMaxFileUploadBytes {
+				t.Errorf("limit for %s = %d, want %d", path, got, MediaMaxFileUploadBytes)
+			}
+		}
+		if MediaMaxFileUploadBytes != 32<<20 {
+			t.Errorf("MediaMaxFileUploadBytes = %d, want %d", MediaMaxFileUploadBytes, 32<<20)
+		}
+	})
+
 	t.Run("json route is not raised", func(t *testing.T) {
 		if got := BodyLimitForPath("/v1/chat/completions", DefaultMaxBodySize, rules); got != DefaultMaxBodySize {
 			t.Errorf("limit = %d, want the %d default", got, DefaultMaxBodySize)
@@ -176,6 +187,43 @@ func TestHumanBytes(t *testing.T) {
 		t.Run(tt.want, func(t *testing.T) {
 			if got := HumanBytes(tt.in); got != tt.want {
 				t.Errorf("HumanBytes(%d) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCapBodyHonorsRequestCeiling pins the handler-boundary cap: it must keep
+// the ceiling already recorded by the route middleware (a raised media limit
+// must not be shrunk back to the default) and fall back to the default when no
+// middleware ran.
+func TestCapBodyHonorsRequestCeiling(t *testing.T) {
+	tests := []struct {
+		name     string
+		ctxLimit int64
+		bodySize int
+		want     int
+	}{
+		{name: "default ceiling without middleware", bodySize: DefaultMaxBodySize + 1, want: http.StatusRequestEntityTooLarge},
+		{name: "raised context ceiling is kept", ctxLimit: 4096, bodySize: 2048, want: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				CapBody(w, r)
+				if _, err := io.ReadAll(r.Body); err != nil {
+					WriteBodyReadError(w, r, err)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+			})
+			req := httptest.NewRequest("POST", "/api/test", bytes.NewReader(make([]byte, tt.bodySize)))
+			if tt.ctxLimit > 0 {
+				req = req.WithContext(WithBodyLimit(req.Context(), tt.ctxLimit))
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.want, rec.Body.String())
 			}
 		})
 	}
