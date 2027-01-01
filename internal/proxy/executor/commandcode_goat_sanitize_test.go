@@ -2,6 +2,7 @@ package executor
 
 import (
 	json "encoding/json/v2"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +70,40 @@ func TestSanitizeCommandcodeGoatChatBody_NullAndArrayContent(t *testing.T) {
 	partMap := parts[0].(map[string]any)
 	if partMap["type"] != "text" || partMap["text"] != "stdout_res" {
 		t.Errorf("msg[6] part[0] = %+v, want text: stdout_res", partMap)
+	}
+}
+
+func TestSanitizeCommandcodeGoatChatBody_ToolResultBlockArrayContent(t *testing.T) {
+	input := []byte(`{
+		"messages": [
+			{"role": "user", "content": [
+				{"type": "tool_result", "content": [{"type": "text", "text": "out"}]},
+				{"type": "tool_result", "content": {"stdout": "obj_out"}}
+			]}
+		]
+	}`)
+
+	cleaned := sanitizeCommandcodeGoatChatBody(input)
+
+	var req struct {
+		Messages []struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(cleaned, &req); err != nil {
+		t.Fatalf("unmarshal cleaned body: %v", err)
+	}
+	parts := req.Messages[0].Content
+	if len(parts) != 2 {
+		t.Fatalf("expected 2 parts, got %d", len(parts))
+	}
+	if !strings.Contains(parts[0].Text, "out") {
+		t.Errorf("tool_result block array content dropped: part[0] = %+v, want text containing out", parts[0])
+	}
+	if !strings.Contains(parts[1].Text, "obj_out") {
+		t.Errorf("tool_result object content dropped: part[1] = %+v, want text containing obj_out", parts[1])
 	}
 }
