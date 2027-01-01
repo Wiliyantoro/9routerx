@@ -347,6 +347,19 @@ func cursorBuildAgentRunFrame(msgs []cursorChatMessage, model string, tools []cu
 	}
 
 	rawUser := cursorContentText(current.Content)
+	// A tool-continuation turn ends with the tool result, not a user
+	// message: fold everything after the last user message into the current
+	// turn text so assistant tool calls and tool results are not dropped.
+	if currentIndex >= 0 {
+		for _, m := range chatMessages[currentIndex+1:] {
+			if t := cursorAgentHistoryText(m); t != "" {
+				if rawUser != "" {
+					rawUser += "\n\n"
+				}
+				rawUser += t
+			}
+		}
+	}
 	if rawUser == "" {
 		rawUser = "Continue."
 	}
