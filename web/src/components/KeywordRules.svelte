@@ -62,7 +62,7 @@
           class="inline-flex items-center gap-1.5 px-2 py-1 rounded-[8px] bg-surface-2 border border-border text-xs text-text-main font-code"
         >
           <span class="break-all">{rule.text}</span>
-          <span class="text-[10px] text-text-subtle">{modeLabel(rule.mode)}</span>
+          <span class="text-[10px] text-text-subtle">{t(modeLabel(rule.mode))}</span>
           <button
             type="button"
             onclick={() => remove(rule.text)}

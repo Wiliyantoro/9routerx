@@ -1,6 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { t, tCount } from '../lib/i18n.svelte'
   // Global search / command palette.
   //
   // The query is staged in the input and only run when the operator asks for
@@ -139,7 +139,7 @@
     {#if applied}
       <div class="flex items-center justify-between text-[11px] text-text-muted">
         <span>
-          {total} {t("result")}{#if total === 1}{:else}s{/if} {t("for “")}{applied}”
+          {tCount(total, '{count} result for “{query}”', '{count} results for “{query}”').replace('{query}', () => applied)}
         </span>
         {#if total > rows.length}
           <span>{t("showing the first")} {rows.length}</span>
@@ -194,7 +194,7 @@
       </ul>
     {:else if applied}
       <p class="py-6 text-center text-xs text-text-muted">
-        {t("Nothing matches “")}{applied}{t("”. Try a model id, a provider name, or a page.")}
+        {t('Nothing matches “{query}”. Try a model id, a provider name, or a page.').replace('{query}', () => applied)}
       </p>
     {/if}
   </div>

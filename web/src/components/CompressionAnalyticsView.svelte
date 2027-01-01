@@ -1,6 +1,6 @@
 <!-- 9RouterX — source port and modifications by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { t, tCount } from '../lib/i18n.svelte'
   import { onDestroy, type Snippet } from 'svelte'
   import {
     api,
@@ -9,7 +9,8 @@
   import { notifications } from '../lib/notifications'
   import { copyToClipboard } from '../lib/clipboard'
   import PeriodSelect from './analytics/PeriodSelect.svelte'
-  import { periodLabel, rememberPeriod, storedPeriod, type Period } from './analytics/types'
+  import { rememberPeriod, storedPeriod, type Period } from './analytics/types'
+  import { localizedPeriodLabel } from './analytics/period-label.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import { costIn, currentCurrency } from '../lib/currency.svelte'
@@ -375,7 +376,7 @@
       <div class="py-12 text-center text-xs text-text-subtle">{t('The hourly trend needs a bounded window — over "All time" it is one bucket per hour since the ledger began. Pick a shorter period to see it.')}</div>
     {:else if !stats?.trend || stats.trend.length === 0}
       <div class="py-12 text-center text-xs text-text-subtle">
-        {t("No compression activity recorded in the")} {periodLabel(since).toLowerCase()}.
+        {t('No compression activity recorded in the {period}.').replace('{period}', () => localizedPeriodLabel(since).toLowerCase())}
       </div>
     {:else}
       <div class="h-48 w-full flex items-end gap-1.5 pt-4 pb-1 overflow-x-auto">
@@ -411,7 +412,7 @@
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
           <span class="material-symbols-outlined text-[18px] text-brand-500">tune</span>{t('Breakdown by Mode')}</h3>
-        <span class="text-xs text-text-muted">{modeList.length} {t("mode(s)")}</span>
+        <span class="text-xs text-text-muted">{tCount(modeList.length, '{count} mode(s)')}</span>
       </div>
 
       {#if modeList.length === 0}
@@ -452,9 +453,9 @@
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
           <span class="material-symbols-outlined text-[18px] text-brand-500">dns</span>{t('Breakdown by Provider')}</h3>
         <span class="text-xs text-text-muted">
-          {providerList.length} {t("provider(s)")}{(stats?.truncatedProviders ?? 0) > 0
-            ? ` of ${providerList.length + (stats?.truncatedProviders ?? 0)}`
-            : ''}
+          {(stats?.truncatedProviders ?? 0) > 0
+            ? tCount(providerList.length, '{count} provider(s) of {total}').replace('{total}', String(providerList.length + (stats?.truncatedProviders ?? 0)))
+            : tCount(providerList.length, '{count} provider(s)')}
         </span>
       </div>
 
@@ -492,9 +493,9 @@
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
           <span class="material-symbols-outlined text-[18px] text-brand-500">model_training</span>{t('Breakdown by Model')}</h3>
         <span class="text-xs text-text-muted">
-          {modelList.length} {t("model(s)")}{(stats?.truncatedModels ?? 0) > 0
-            ? ` of ${modelList.length + (stats?.truncatedModels ?? 0)}`
-            : ''}
+          {(stats?.truncatedModels ?? 0) > 0
+            ? tCount(modelList.length, '{count} model(s) of {total}').replace('{total}', String(modelList.length + (stats?.truncatedModels ?? 0)))
+            : tCount(modelList.length, '{count} model(s)')}
         </span>
       </div>
 
@@ -539,7 +540,7 @@
         <p class="text-xs text-text-subtle">{t('Individual requests with the highest prompt token reduction.')}</p>
       </div>
       <span class="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-text-muted">
-        {stats?.topSavers?.length ?? 0} {t("request(s)")}
+        {tCount(stats?.topSavers?.length ?? 0, '{count} request(s)')}
       </span>
     </div>
 

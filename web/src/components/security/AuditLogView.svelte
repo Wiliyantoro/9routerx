@@ -6,7 +6,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import { Download, Filter, RefreshCw, ScrollText, Trash2 } from 'lucide-svelte'
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
 
   // FASE 10.6 compliance audit log view. Reads GET /api/audit — the same
   // handler the security-log view sits beside — and downloads the CSV flavor of
@@ -254,7 +254,7 @@
         </table>
       </div>
       <div class="px-4 py-2.5 border-t border-border-subtle text-[11px] text-text-muted">
-        {t('Showing the most recent')} {entries.length} {t("entries —")} {t('raise the limit to page further')}
+        {tCount(entries.length, 'Showing the most recent {count} entries — raise the limit to page further')}
       </div>
     {/if}
   </Card>

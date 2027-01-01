@@ -1,6 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   // Port of Next.js ProviderLimits/QuotaTable.js for the Go dashboard.
   import {
     formatResetTime,
@@ -125,7 +125,7 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
       <div class="text-[10px] text-text-muted">
-        {sortedQuotas.length} {t("quota")}{sortedQuotas.length > 1 ? 's' : ''}
+        {tCount(sortedQuotas.length, '{count} quota', '{count} quotas')}
       </div>
       {#if showSortLabel}
         <div

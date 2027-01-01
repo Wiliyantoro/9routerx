@@ -183,7 +183,7 @@
       {#if detailsError}
         {t("Nothing to show: the read failed, so the request history is unknown.")}
       {:else if searchFilter}
-        {t("No requests match filter \"")}{searchFilter}".
+        {t('No requests match filter "{query}".').replace('{query}', () => searchFilter)}
       {:else}
         {t("No request details recorded yet.")}
       {/if}

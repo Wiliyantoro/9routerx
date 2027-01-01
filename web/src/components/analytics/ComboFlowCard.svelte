@@ -1,6 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import { matchMemberRow, parseMember, sameProvider } from './comboMatch'
   import type { ActiveRequestItem, RecentRequestItem } from './types'
 
@@ -179,7 +179,7 @@
         <span class="material-symbols-outlined cf-chip-icon">account_tree</span>
         <span class="cf-chip-text">
           <strong>{liveCombo}</strong>
-          <small>{strategy} · {steps.length} {t("members")}</small>
+          <small>{strategy} · {tCount(steps.length, '{count} members')}</small>
         </span>
       </div>
     </div>

@@ -24,7 +24,7 @@
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import { copyToClipboard } from '../lib/clipboard'
-  import { t } from '../lib/i18n.svelte'
+  import { t, tCount } from '../lib/i18n.svelte'
   import type { Snippet } from 'svelte'
   import ApiKeysTable from './keys/ApiKeysTable.svelte'
   import {
@@ -1405,7 +1405,7 @@
         {#if bulkEntries.length > 0 || bulkProblems.length > 0}
           <div class="rounded-lg border border-border bg-surface-2/50 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-text-main">
-              {bulkEntries.length} {t("key")}{bulkEntries.length === 1 ? '' : 's'} {t("will be created")}
+              {tCount(bulkEntries.length, '{count} key will be created', '{count} keys will be created')}
             </p>
             {#each bulkEntries.slice(0, 8) as entry (entry.name + entry.machineId)}
               <p class="text-[11px] font-mono text-text-muted truncate">
@@ -1421,7 +1421,7 @@
         {#if bulkProblems.length > 0}
           <div class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-error">
-              {bulkProblems.length} {t("problem")}{bulkProblems.length === 1 ? '' : 's'} {t("to fix first")}
+              {tCount(bulkProblems.length, '{count} problem to fix first', '{count} problems to fix first')}
             </p>
             {#each bulkProblems.slice(0, 6) as problem (problem.line + problem.reason)}
               <p class="text-[11px] text-error/90">{problem.reason}</p>
@@ -1468,7 +1468,7 @@
     <div class="my-auto w-full max-w-lg p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <h3 class="text-base font-bold text-text-main">
-          {bulkKeyResults.length} {t("API Key")}{bulkKeyResults.length === 1 ? '' : 's'} {t("Created")}
+          {tCount(bulkKeyResults.length, '{count} API Key Created', '{count} API Keys Created')}
         </h3>
       </div>
 

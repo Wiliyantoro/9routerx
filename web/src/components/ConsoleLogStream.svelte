@@ -196,7 +196,7 @@
           {#if mutedLevels.size > 0}
             {[...mutedLevels].map((level) => LEVEL_META[level].label).join(', ')} {t("rows are hidden by the level chips.")}
           {:else}
-            {t("No line contains “")}{query.trim()}”.
+            {t('No line contains “{query}”.').replace('{query}', () => query.trim())}
           {/if}
         </p>
         <Button

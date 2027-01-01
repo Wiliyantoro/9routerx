@@ -1,7 +1,7 @@
 <!-- 9RouterX — source port and modifications by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { t, tCount } from '../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { sanitizeHtml } from '../lib/sanitizeHtml'
   import { api, type JailbreakDoc, type JailbreakImportEntry, type JailbreakImportResult, type JailbreakMatch, type JailbreakKeyword, type JailbreakModelConfig } from '../api/client'
@@ -1074,7 +1074,7 @@
       </div>
       {#if filteredPresets.length === 0}
         <p class="text-xs text-text-subtle pt-3 border-t border-border-subtle">
-          {t("No preset matches \"")}{presetSearch}".
+          {t('No preset matches "{query}".').replace('{query}', () => presetSearch)}
         </p>
       {:else}
       <!-- Two rows: the select-all checkboxes and the selected count stay on the
@@ -1142,7 +1142,7 @@
                   ? ' · ' + preset.keywords.length + ' keyword' + (preset.keywords.length > 1 ? 's' : '')
                   : ''}{preset.excludes?.length ? ' · ' + preset.excludes.length + ' excluded' : ''}
                 {#if presetUsage[preset.id ?? ''] !== undefined}
-                  · <span class="text-text-muted">{presetUsage[preset.id ?? '']} {t("hit")}{presetUsage[preset.id ?? ''] === 1 ? '' : 's'}</span>
+                  · <span class="text-text-muted">{tCount(presetUsage[preset.id ?? ''], '{count} hit', '{count} hits')}</span>
                 {/if}
               </div>
             </div>
@@ -1232,7 +1232,7 @@
       </div>
       {#if filteredBindings.length === 0}
         <p class="text-xs text-text-subtle pt-3 border-t border-border-subtle">
-          {t("No binding matches \"")}{bindingSearch}".
+          {t('No binding matches "{query}".').replace('{query}', () => bindingSearch)}
         </p>
       {:else}
       <!-- Two rows: the select-all checkboxes and the selected count stay on the
@@ -1912,7 +1912,7 @@
              search hint. -->
         <div class="flex items-center justify-between gap-2 pt-3 border-t border-border-subtle">
           <span class="text-[11px] text-text-subtle">
-            {bulkArmFiltered.length} {t("match")}{bulkArmFiltered.length === 1 ? '' : 'es'}
+            {tCount(bulkArmFiltered.length, '{count} match', '{count} matches')}
             {#if bulkArmModels.length > 200} {t("(first 200 shown)")}{/if}
           </span>
           <button

@@ -884,7 +884,7 @@
     {#if filteredCombos.length === 0}
       <Card>
         <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">{t("No combos match “")}{searchQuery.trim()}”</p>
+          <p class="text-text-main font-medium mb-1">{t('No combos match “{query}”').replace('{query}', () => searchQuery.trim())}</p>
           <p class="text-sm text-text-muted mb-4">
             {t("Try a shorter query, or clear the search to see all")} {llmCombos.length} {t("combos.")}
           </p>

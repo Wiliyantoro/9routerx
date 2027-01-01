@@ -1,6 +1,6 @@
 <!-- 9RouterX — ported & modified by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   // Port of upstream AddCustomModelModal.js (dashboard/providers/[id]).
   import { parseModelTestVerdict, type ModelTestStatus } from './modelCheckAll'
   import Button from '../../lib/ui/Button.svelte'
@@ -360,7 +360,7 @@
         {#if saving || bulkSaving}
           {t("Adding...")}
         {:else if isPaste}
-          {t("Add")} {plan.ids.length} {t("Model")}{plan.ids.length === 1 ? '' : 's'}
+          {tCount(plan.ids.length, 'Add {count} Model', 'Add {count} Models')}
         {:else}
           {t("Add Model")}
         {/if}

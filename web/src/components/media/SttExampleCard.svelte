@@ -1,6 +1,6 @@
 <!-- 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, responseErrorMessage, type APIKey, type ProviderConnection } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -240,7 +240,7 @@
           {#if activeApiKey}
             {activeApiKey.slice(0, 8)}{'•'.repeat(Math.min(20, Math.max(0, activeApiKey.length - 8)))}
           {:else if connectionCount > 0}
-            <span class="text-text-muted italic">{t("Using stored key(s) ·")} {connectionCount} {t("connection")}{connectionCount > 1 ? 's' : ''}</span>
+            <span class="text-text-muted italic">{t("Using stored key(s) ·")} {tCount(connectionCount, '{count} connection', '{count} connections')}</span>
           {:else}
             <span class="text-text-muted italic">{t('No key configured')}</span>
           {/if}

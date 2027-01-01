@@ -128,7 +128,9 @@
 <Modal isOpen={open} title={t('Auto-ping settings')} size="lg" onClose={onClose}>
   <div class="flex flex-col gap-4">
     <p class="text-sm text-text-muted">
-      {t("Configure automated quota pings")}{connectionName ? ` for ${connectionName}` : ''} {t("— pick one mode.")}
+      {connectionName
+        ? t('Configure automated quota pings for {name} — pick one mode.').replace('{name}', () => connectionName)
+        : t('Configure automated quota pings — pick one mode.')}
     </p>
 
     <div class="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-1">

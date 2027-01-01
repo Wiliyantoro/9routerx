@@ -111,14 +111,14 @@
       </label>
       <div class="flex gap-2">
         <button type="submit" disabled={busy || !callback.trim()} class="min-h-11 rounded-[10px] bg-primary px-4 font-semibold text-white hover:bg-primary-hover disabled:opacity-50">
-          {busy ? 'Menghubungkan…' : 'Selesaikan login'}
+          {busy ? t('Menghubungkan…') : t('Selesaikan login')}
         </button>
         <button type="button" disabled={busy} onclick={clearLogin} class="min-h-11 rounded-[10px] px-4 text-text-main hover:bg-surface-3">{t("Batal")}</button>
       </div>
     </form>
   {:else}
     <button type="button" disabled={busy} onclick={start} class="min-h-11 rounded-[10px] bg-primary px-4 font-semibold text-white hover:bg-primary-hover disabled:opacity-50">
-      {busy ? 'Membuka…' : 'Login dengan Google'}
+      {busy ? t('Membuka…') : t('Login dengan Google')}
     </button>
   {/if}
   {#if error}

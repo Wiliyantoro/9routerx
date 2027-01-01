@@ -22,10 +22,10 @@
   import { maxPanelWidth, placePanel, placementStyle } from '../../lib/ui/menuPosition'
   import { portal } from '../../lib/ui/portal'
   import { t } from '../../lib/i18n.svelte'
+  import { localizedPeriodLabel } from './period-label.svelte'
   import {
     PERIODS,
     normalizeCustomPeriod,
-    periodLabel,
     type Period,
     type PeriodPreset,
   } from './types'
@@ -56,7 +56,7 @@
   /** The panel's preferred width, capped against the viewport at placement. */
   const MIN_WIDTH = '16rem'
 
-  const selectedLabel = $derived(periodLabel(value))
+  const selectedLabel = $derived(localizedPeriodLabel(value))
   const isPreset = $derived(options.some((o) => o.value === value))
 
   function select(next: Period) {
@@ -135,7 +135,7 @@
     onkeydown={onKeydown}
     class="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main shadow-sm transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:text-sm"
   >
-    <span>{t(selectedLabel)}</span>
+    <span>{selectedLabel}</span>
     {#if !isPreset}
       <span class="rounded-md bg-surface-3 px-1.5 py-0.5 font-code text-[10px] text-text-muted">{value}</span>
     {/if}

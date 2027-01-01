@@ -13,7 +13,8 @@
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import ViewSelect from './analytics/ViewSelect.svelte'
   import PeriodSelect from './analytics/PeriodSelect.svelte'
-  import { periodLabel, rememberPeriod, storedPeriod, type Period } from './analytics/types'
+  import { rememberPeriod, storedPeriod, type Period } from './analytics/types'
+  import { localizedPeriodLabel } from './analytics/period-label.svelte'
   import type { ViewOption } from './analytics/types'
   import { costIn } from '../lib/currency.svelte'
   import { isPanelVisible } from '../lib/usagePanel.svelte'
@@ -439,7 +440,7 @@
         <div class="py-12 text-center text-xs text-text-subtle">{t('The hourly trend needs a bounded window — it is one bucket per hour since the ledger began over "All time". Pick a shorter period to see it.')}</div>
       {:else if !stats?.trend || stats.trend.length === 0}
         <div class="py-12 text-center text-xs text-text-subtle">
-          {t("No cache activity recorded in the")} {periodLabel(period).toLowerCase()}.
+          {t('No cache activity recorded in the {period}.').replace('{period}', () => localizedPeriodLabel(period).toLowerCase())}
         </div>
       {:else}
         <div class="h-48 w-full flex items-end gap-1.5 pt-4 pb-1 overflow-x-auto">
@@ -473,7 +474,7 @@
             <span class="inline-flex items-center gap-1.5">
               <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>{t('Cached Requests')}</span>
           </div>
-          <span>{periodLabel(period)}</span>
+          <span>{localizedPeriodLabel(period)}</span>
         </div>
       {/if}
     </div>

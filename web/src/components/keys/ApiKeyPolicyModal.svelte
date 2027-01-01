@@ -1,7 +1,7 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import { api, type APIKey, type APIKeyPolicy, type Plan } from '../../api/client'
   import { Loader2, Save, X } from 'lucide-svelte'
   import { isNavEntryHidden } from '../../lib/navVisibility.svelte'
@@ -696,7 +696,7 @@
         ></textarea>
         {#if parseHiddenPatternsText(hiddenModelsText).length > 0}
           <p class="text-text-subtle text-[11px]">
-            {t("Hiding")} {parseHiddenPatternsText(hiddenModelsText).length} {t("pattern")}{parseHiddenPatternsText(hiddenModelsText).length === 1 ? '' : 's'} {t("for this key.")}
+            {tCount(parseHiddenPatternsText(hiddenModelsText).length, 'Hiding {count} pattern for this key.', 'Hiding {count} patterns for this key.')}
           </p>
         {/if}
       </section>

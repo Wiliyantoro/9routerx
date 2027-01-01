@@ -1,7 +1,7 @@
 <!-- 9RouterX — source port and modifications by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import {
     ArrowDown,
     ArrowUp,
@@ -640,7 +640,7 @@
         <div class="mt-2 rounded-lg border border-border bg-surface-2 p-2">
           <div class="flex items-center justify-between mb-1">
             <span class="text-[10px] font-medium text-text-muted">
-              {previewMembers.length} {t("model")}{previewMembers.length === 1 ? '' : 's'} {t("would join")}
+              {tCount(previewMembers.length, '{count} model would join', '{count} models would join')}
             </span>
             <button
               type="button"

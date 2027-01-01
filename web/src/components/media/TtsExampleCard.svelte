@@ -1,6 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, responseErrorMessage, type APIKey, type ProviderConnection } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -249,7 +249,7 @@
           {#if activeApiKey}
             {activeApiKey.slice(0, 8)}{'•'.repeat(Math.min(20, Math.max(0, activeApiKey.length - 8)))}
           {:else if connectionCount > 0}
-            <span class="text-text-muted italic">{t("Using stored key(s) ·")} {connectionCount} {t("connection")}{connectionCount > 1 ? 's' : ''}</span>
+            <span class="text-text-muted italic">{t("Using stored key(s) ·")} {tCount(connectionCount, '{count} connection', '{count} connections')}</span>
           {:else}
             <span class="text-text-muted italic">{t('No key configured')}</span>
           {/if}
@@ -503,7 +503,7 @@
               >
                 <span class="text-sm font-medium">{c.name}</span>
                 <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs text-text-muted">{c.voices?.length || 0} {t("voices")}</span>
+                  <span class="text-xs text-text-muted">{tCount(c.voices?.length || 0, '{count} voices')}</span>
                   {#if selectedLang === c.code}
                     <span class="material-symbols-outlined text-[16px] text-primary">check</span>
                   {/if}

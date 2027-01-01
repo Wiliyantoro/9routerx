@@ -1,6 +1,6 @@
 <!-- 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { notifications } from '../../lib/notifications'
   import {
@@ -3364,7 +3364,7 @@
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <p class="text-text-muted">
-              {providerConnections.length} {t("connection")}{providerConnections.length === 1 ? '' : 's'}
+              {tCount(providerConnections.length, '{count} connection', '{count} connections')}
             </p>
             {#if isProviderAllDisabled}
               <Badge variant="default" size="sm">
@@ -5280,7 +5280,7 @@
     <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
       <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-3 border-b border-border-subtle">
         <h2 class="text-lg font-semibold text-text-main">
-          {t("Apply Proxy (")}{providerConnections.length} {t("connections)")}
+          {tCount(providerConnections.length, 'Apply Proxy ({count} connections)')}
         </h2>
         <button
           type="button"
@@ -5392,7 +5392,7 @@
             </div>
           </button>
         {:else}
-          <p class="py-6 text-center text-xs text-text-muted">{t("No proxy pool matches “")}{proxyPoolSearch}”.</p>
+          <p class="py-6 text-center text-xs text-text-muted">{t('No proxy pool matches “{query}”.').replace('{query}', () => proxyPoolSearch)}</p>
         {/each}
       </div>
 

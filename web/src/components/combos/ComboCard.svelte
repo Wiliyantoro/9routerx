@@ -1,6 +1,6 @@
 <!-- 9RouterX — all source code port and modification by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { t, tCount } from '../../lib/i18n.svelte'
   import {
     Check,
     Copy,
@@ -142,7 +142,7 @@
             title="{ruleCount} smart rule{ruleCount === 1 ? '' : 's'} keep this combo in step with the catalog"
           >
             <Wand2 class="w-2.5 h-2.5" />
-            {ruleCount} {t("smart rule")}{ruleCount === 1 ? '' : 's'}
+            {tCount(ruleCount, '{count} smart rule', '{count} smart rules')}
           </span>
         {/if}
         <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
