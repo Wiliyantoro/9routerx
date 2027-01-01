@@ -96,6 +96,7 @@ func cinfForwardResponses(w http.ResponseWriter, req *Request, cfg *providers.Pr
 		_ = resp.Body.Close()
 		return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: errBody}
 	}
+	defer func() { _ = resp.Body.Close() }()
 	guard.MarkOK()
 	if req.IsStream {
 		stallReader := proxy.NewStallReaderWithContext(reqCtx(req), resp.Body, sendCfg.ResolveStallTimeout(proxy.ResolveDefaultStallTimeout()), "cheaperinference-responses")
