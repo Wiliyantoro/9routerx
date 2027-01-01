@@ -129,9 +129,9 @@ type geminiWebEndpoints struct {
 // else.
 //
 // It exists so a test can serve the upload from a second server, which is the
-// only way to prove that the session's cookies travel to a host other than
-// the site's — a jar is per-host, and a test whose upload goes to the same
-// host would pass whether the copy happened or not.
+// only way to prove that the session's cookies are not carried to a host
+// outside Google: a jar is per-host, and a test whose upload went to the
+// site's own host would carry the cookie whether the copy happened or not.
 var geminiWebUploadEndpointOverride atomic.Pointer[string]
 
 // geminiWebEndpointsFor resolves the endpoints for one connection.
