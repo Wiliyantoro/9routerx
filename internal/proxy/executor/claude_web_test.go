@@ -2,15 +2,18 @@
 package executor
 
 import (
+	stdjson "encoding/json"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
@@ -21,6 +24,8 @@ import (
 func claudeTestEnv(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	t.Setenv("CLAUDE_WEB_PLAIN_HTTP", "1")
+	claudeResetTransport()
+	t.Cleanup(claudeResetTransport)
 	site := httptest.NewServer(handler)
 	t.Cleanup(site.Close)
 	prevChat := claudeWebChatURL
@@ -58,6 +63,8 @@ func claudeTestRequest(t *testing.T, body string, apiKey string) (*httptest.Resp
 // request is refused before any network traffic.
 func TestClaudeWebDisabledByDefault(t *testing.T) {
 	t.Setenv("CLAUDE_WEB_PLAIN_HTTP", "1")
+	claudeResetTransport()
+	t.Cleanup(claudeResetTransport)
 	prevChat := claudeWebChatURL
 	claudeWebChatURL = "http://127.0.0.1:1/never-called"
 	t.Cleanup(func() { claudeWebChatURL = prevChat })
@@ -224,10 +231,52 @@ func TestForwardClaudeWebRefusals(t *testing.T) {
 	}
 }
 
+// TestForwardClaudeWebErrorLeavesOneJSONBody pins the writer contract on a
+// failed turn: the fallback ladder retries on the same ResponseWriter, so the
+// executor must not write a body the caller's terminal error would be appended
+// to. One upstream 401 must leave exactly one JSON document on the recorder.
+func TestForwardClaudeWebErrorLeavesOneJSONBody(t *testing.T) {
+	claudeTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"unauthenticated"}`))
+	})
+	rec, req := claudeTestRequest(t, `{"messages":[{"role":"user","content":"hi"}],"stream":false}`, "sk-test")
+
+	// Two attempts model the ladder failing over to the next connection.
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		lastErr = ForwardClaudeWeb(rec, req)
+		if rec.Body.Len() != 0 {
+			t.Fatalf("attempt %d: executor wrote %q; the caller owns the response", attempt, rec.Body.String())
+		}
+	}
+	var ue *proxy.UpstreamError
+	if !errors.As(lastErr, &ue) {
+		t.Fatalf("err = %v, want *proxy.UpstreamError", lastErr)
+	}
+	if ue.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", ue.StatusCode)
+	}
+
+	// The caller writes the terminal body exactly once.
+	handlerutil.WriteJSONError(rec, ue.StatusCode, string(ue.Body))
+
+	dec := stdjson.NewDecoder(rec.Body)
+	var first map[string]any
+	if err := dec.Decode(&first); err != nil {
+		t.Fatalf("decode first body: %v", err)
+	}
+	var second map[string]any
+	if err := dec.Decode(&second); !errors.Is(err, io.EOF) {
+		t.Fatalf("second JSON body on the recorder (err = %v): %s", err, rec.Body.String())
+	}
+}
+
 // TestClaudeWebConversationRetiredAfterTurn pins the lifecycle: a completed
 // turn queues its conversation for deletion, so the next turn creates a fresh
 // one instead of appending to a thread that is about to disappear.
 func TestClaudeWebConversationRetiredAfterTurn(t *testing.T) {
+
 	var creations int
 	site := claudeTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/chat_conversations") && r.Method == http.MethodPost {

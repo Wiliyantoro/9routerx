@@ -59,3 +59,26 @@ func TestUnsafeForCompression_Extreme(t *testing.T) {
 		}
 	}
 }
+
+// TestHasUnsafeToolResult_FunctionRole pins that legacy role:"function"
+// messages are checked against the protected/unknown tool rules like
+// role:"tool" messages, including when their content is a plain string.
+func TestHasUnsafeToolResult_FunctionRole(t *testing.T) {
+	cases := []struct {
+		name string
+		msg  map[string]any
+		want bool
+	}{
+		{"protected tool", map[string]any{"role": "function", "name": "Read", "content": "file body"}, true},
+		{"unknown tool", map[string]any{"role": "function", "name": "search", "content": "results"}, true},
+		{"known tool", map[string]any{"role": "function", "name": "bash", "content": "ok"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := map[string]any{"messages": []any{tc.msg}}
+			if got := hasUnsafeToolResult(req); got != tc.want {
+				t.Fatalf("hasUnsafeToolResult() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
