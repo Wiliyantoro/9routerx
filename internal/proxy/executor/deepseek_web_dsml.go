@@ -315,6 +315,9 @@ func (s *deepSeekDSMLScrubber) scrub(tail string) (string, int) {
 			// the markup leak through as text while the rest is skipped. The
 			// next fragment decides whether it was markup or prose.
 			if cut := dsmlTagPrefixCut(tail[off:]); cut >= 0 {
+				// Only the undecided `<` prefix is held; the prose in front
+				// of it is decided, so emit it before reporting it consumed.
+				out.WriteString(tail[off : off+cut])
 				return out.String(), off + cut
 			}
 			out.WriteString(tail[off:])

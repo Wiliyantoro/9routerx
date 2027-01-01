@@ -462,3 +462,22 @@ func TestDeepSeekScrubberHoldsPartialTagFrames(t *testing.T) {
 		t.Fatalf("scrubbed = %q, want %q", got, "Awal\n\nAkhir")
 	}
 }
+
+// TestDeepSeekScrubberEmitsProseBeforeHeldTag covers a fragment that ends in a
+// bare `<`: only that `<` is undecided, so the prose in front of it must be
+// emitted and counted as consumed. Counting it consumed without emitting it
+// makes the caller advance past text the client never saw.
+func TestDeepSeekScrubberEmitsProseBeforeHeldTag(t *testing.T) {
+	var scrubber deepSeekDSMLScrubber
+	var out strings.Builder
+	var buf string
+	for _, part := range []string{"cost <", "> cheap"} {
+		buf += part
+		clean, n := scrubber.scrub(buf)
+		out.WriteString(clean)
+		buf = buf[n:]
+	}
+	if got := out.String(); got != "cost <> cheap" {
+		t.Fatalf("scrubbed = %q, want %q", got, "cost <> cheap")
+	}
+}
