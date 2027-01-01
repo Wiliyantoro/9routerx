@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yanstd888/9routerx/internal/providers"
 )
@@ -328,6 +329,39 @@ func TestCinfNormalizeMixedMedia(t *testing.T) {
 	file := first["file"].(map[string]any)
 	if file["filename"] != "audio-1.mp3" || file["file_data"] != "data:audio/mpeg;base64,aGk=" {
 		t.Fatalf("file carrier = %v", file)
+	}
+}
+
+func TestCinfNormalizeMixedMediaStopsAtDepthCap(t *testing.T) {
+	// A body nested far past cinfMaxDepth must not drive the rewrite walk (and
+	// its per-level re-marshal) to quadratic cost, and carriers beyond the cap
+	// must be left untouched.
+	const levels = 5000
+	var body strings.Builder
+	body.WriteString(`{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"aGk=","format":"wav"}},{"type":"file","file":{"filename":"doc.pdf","file_data":"data:application/pdf;base64,aGk="}},`)
+	for i := 0; i < levels; i++ {
+		body.WriteString(`{"nested":`)
+	}
+	body.WriteString(`{"type":"input_audio","input_audio":{"data":"ZGVlcA==","format":"mp3"}}`)
+	for i := 0; i < levels; i++ {
+		body.WriteString(`}`)
+	}
+	body.WriteString(`]}]}`)
+
+	start := time.Now()
+	got := cinfNormalizeMixedMedia([]byte(body.String()))
+	elapsed := time.Since(start)
+	if elapsed > 5*time.Second {
+		t.Fatalf("rewrite took %v for %d nested levels, want bounded work", elapsed, levels)
+	}
+	if n := strings.Count(string(got), `"filename":"audio-`); n != 1 {
+		t.Fatalf("rewrote %d audio carriers, want only the one inside cinfMaxDepth", n)
+	}
+	if !strings.Contains(string(got), `"audio-1.wav"`) {
+		t.Fatalf("carrier inside cinfMaxDepth was not rewritten: %.200s", got)
+	}
+	if !strings.Contains(string(got), `"ZGVlcA=="`) {
+		t.Fatal("carrier beyond cinfMaxDepth was rewritten")
 	}
 }
 
