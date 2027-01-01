@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yanstd888/9routerx/internal/proxy"
 )
@@ -212,7 +213,7 @@ type traeErr struct {
 type traeTextState struct {
 	order    []string
 	thoughts map[string]string
-	sent     int
+	sent     string
 }
 
 func (s *traeTextState) render(id, thought string) string {
@@ -226,11 +227,19 @@ func (s *traeTextState) render(id, thought string) string {
 		s.thoughts[id] = thought
 	}
 	full := s.join()
-	if s.sent > len(full) {
-		s.sent = len(full)
+	// A longer revision of an earlier item shifts everything after it, so what
+	// was sent is only a prefix of full by luck. Emit from the longest common
+	// prefix, backed up to a rune boundary, so the client's concatenation of
+	// pieces still equals full.
+	n := 0
+	for n < len(s.sent) && n < len(full) && s.sent[n] == full[n] {
+		n++
 	}
-	piece := full[s.sent:]
-	s.sent = len(full)
+	for n > 0 && n < len(full) && !utf8.RuneStart(full[n]) {
+		n--
+	}
+	piece := full[n:]
+	s.sent = full
 	return piece
 }
 
