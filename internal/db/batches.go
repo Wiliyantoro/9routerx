@@ -126,11 +126,14 @@ func (r *Repo) ListBatches(ctx context.Context, filter BatchFilter) ([]*Batch, e
 	}
 
 	if filter.After != "" {
-		query += " AND id > ?"
-		args = append(args, filter.After)
+		// Keyset cursor on the same composite order as the page below: the id
+		// alone is not chronological and created_at has second resolution, so
+		// comparing only one column repeats or skips rows between pages.
+		query += " AND (created_at, id) < (SELECT created_at, id FROM batches WHERE id = ? AND api_key_id = ?)"
+		args = append(args, filter.After, filter.APIKeyID)
 	}
 
-	query += " ORDER BY created_at DESC"
+	query += " ORDER BY created_at DESC, id DESC"
 
 	// The page size is a query parameter: clamp it like ListAuditLogs so one
 	// request cannot materialise the whole table in memory.

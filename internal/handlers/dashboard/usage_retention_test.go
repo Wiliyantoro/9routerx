@@ -2,6 +2,7 @@
 package dashboard
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +34,9 @@ func TestRequestedLedgerDays(t *testing.T) {
 		{name: "empty body defers to setting", target: "/x", want: 0},
 		{name: "shared body with other keys defers", target: "/x", body: `{}`, want: 0},
 		{name: "query wins over body", target: "/x?days=10", body: `{"days":99}`, want: 10},
-		{name: "malformed body leaves days unset", target: "/x", body: `not json`, want: 0},
+		{name: "malformed body is refused", target: "/x", body: `not json`, wantErr: true},
+		{name: "wrongly typed days is refused", target: "/x", body: `{"days":"thirty"}`, wantErr: true},
+		{name: "truncated body is refused", target: "/x", body: `{"days":`, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -66,56 +69,72 @@ func TestRequestedLedgerDays(t *testing.T) {
 
 // An explicit cutoff is converted into the day window the repository takes, and
 // the derived value answers the same ceilings and refusals as a literal count.
+// The clock is injected so the day-boundary cases are exact: the repository
+// prunes rows older than now-days*24h, so the window must round UP to the
+// elapsed time and never shrink the keep-range below the requested instant.
 func TestDaysFromBefore(t *testing.T) {
-	now := time.Now().UTC()
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
-	t.Run("a past date yields the equivalent window", func(t *testing.T) {
-		got, err := daysFromBefore(now.AddDate(0, 0, -40).Format("2006-01-02"))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 40 {
-			t.Errorf("days = %d, want 40", got)
-		}
-	})
+	tests := []struct {
+		name    string
+		before  string
+		want    int
+		wantErr error
+	}{
+		{
+			name:   "a date-only cutoff keeps the whole elapsed day",
+			before: "2026-06-14", // midnight UTC, 36h before now
+			want:   2,
+		},
+		{
+			name:   "1.9 days rounds up to 2",
+			before: now.Add(-45*time.Hour - 36*time.Minute).Format(time.RFC3339),
+			want:   2,
+		},
+		{
+			name:   "an exact multiple of a day stays exact",
+			before: now.Add(-72 * time.Hour).Format(time.RFC3339),
+			want:   3,
+		},
+		{
+			name:   "less than a day rounds up to one, never zero",
+			before: now.Add(-1 * time.Hour).Format(time.RFC3339),
+			want:   1,
+		},
+		{
+			name:    "a future instant is refused",
+			before:  now.Add(48 * time.Hour).Format(time.RFC3339),
+			wantErr: errLedgerBeforeFuture,
+		},
+		{
+			name:    "an unparseable cutoff is refused",
+			before:  "last tuesday",
+			wantErr: errBadLedgerBefore,
+		},
+		{
+			name:    "an ancient cutoff is refused by the ceiling",
+			before:  "1800-01-01",
+			wantErr: errLedgerDaysTooWide,
+		},
+	}
 
-	t.Run("an RFC3339 instant is accepted", func(t *testing.T) {
-		got, err := daysFromBefore(now.Add(-72 * time.Hour).Format(time.RFC3339))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 3 {
-			t.Errorf("days = %d, want 3", got)
-		}
-	})
-
-	t.Run("the same day rounds up to one day, never zero", func(t *testing.T) {
-		got, err := daysFromBefore(now.Add(-1 * time.Hour).Format(time.RFC3339))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 1 {
-			t.Errorf("days = %d, want 1 (a window must never round to the 'not configured' zero)", got)
-		}
-	})
-
-	t.Run("a future instant is refused", func(t *testing.T) {
-		if _, err := daysFromBefore(now.Add(48 * time.Hour).Format(time.RFC3339)); err == nil {
-			t.Error("daysFromBefore accepted an instant in the future")
-		}
-	})
-
-	t.Run("an unparseable cutoff is refused", func(t *testing.T) {
-		if _, err := daysFromBefore("last tuesday"); err == nil {
-			t.Error("daysFromBefore accepted an unparseable cutoff")
-		}
-	})
-
-	t.Run("an ancient cutoff is refused by the ceiling", func(t *testing.T) {
-		if _, err := daysFromBefore("1800-01-01"); err == nil {
-			t.Error("daysFromBefore accepted a date far beyond the ceiling")
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := daysFromBefore(tt.before, now)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("daysFromBefore(%q) error = %v, want %v", tt.before, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("daysFromBefore: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("daysFromBefore(%q) = %d, want %d", tt.before, got, tt.want)
+			}
+		})
+	}
 }
 
 // ?dryRun= only accepts the affirmative spellings; anything else must be read as
@@ -137,5 +156,58 @@ func TestIsDryRun(t *testing.T) {
 		if got := isDryRun(r); got != tt.want {
 			t.Errorf("isDryRun(%q) = %v, want %v", tt.query, got, tt.want)
 		}
+	}
+}
+
+// A prune body that cannot be read or decoded must not be mistaken for an
+// absent one: the fallback would delete with the configured window, which the
+// caller never asked for. The seeded old row is what a fallback would prune, so
+// its survival is the assertion that PruneUsageHistory never ran.
+func TestHandlePruneUsageHistoryRejectsUnreadableBody(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		limit      int64
+		wantStatus int
+	}{
+		{name: "wrongly typed days", body: `{"days":"thirty"}`, wantStatus: http.StatusBadRequest},
+		{name: "truncated JSON", body: `{"days":`, wantStatus: http.StatusBadRequest},
+		{name: "over the body limit", body: `{"days":30}`, limit: 4, wantStatus: http.StatusRequestEntityTooLarge},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, cleanup := setupTestDB(t)
+			defer cleanup()
+
+			if _, err := repo.RawDB().Exec(
+				`INSERT INTO settings (id, data) VALUES (1, '{"usageHistoryRetentionDays":1}')`); err != nil {
+				t.Fatalf("seed settings: %v", err)
+			}
+			if _, err := repo.RawDB().Exec(
+				`INSERT INTO usageHistory (timestamp, provider, apiKey, clientKey, promptTokens, completionTokens)
+				 VALUES ('2000-01-01T00:00:00Z', 'openai', '', '', 10, 5)`); err != nil {
+				t.Fatalf("seed usageHistory: %v", err)
+			}
+
+			h := &DashboardHandler{Repo: repo}
+			req := httptest.NewRequest(http.MethodPost, "/api/settings/database/prune-usage", strings.NewReader(tt.body))
+			if tt.limit > 0 {
+				req.Body = http.MaxBytesReader(httptest.NewRecorder(), req.Body, tt.limit)
+			}
+			rec := httptest.NewRecorder()
+			h.HandlePruneUsageHistory(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			var rows int
+			if err := repo.RawDB().QueryRow(`SELECT COUNT(*) FROM usageHistory`).Scan(&rows); err != nil {
+				t.Fatalf("count usageHistory: %v", err)
+			}
+			if rows != 1 {
+				t.Errorf("usageHistory rows = %d, want 1: an unreadable body pruned with the fallback window", rows)
+			}
+		})
 	}
 }

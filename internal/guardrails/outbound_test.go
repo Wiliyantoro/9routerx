@@ -387,3 +387,86 @@ func TestOutboundRelaysFramingIntact(t *testing.T) {
 		t.Errorf("clean stream was altered:\n got %d bytes\nwant %d bytes", len(got), len(want))
 	}
 }
+
+// outboundPayloads decodes every data event a tap wrote, in order.
+func outboundPayloads(t *testing.T, body string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, event := range strings.Split(body, "\n\n") {
+		payload, ok := ssePayload([]byte(event + "\n\n"))
+		if !ok || string(payload) == "[DONE]" {
+			continue
+		}
+		decoded, ok := decodePayload(payload)
+		if !ok {
+			t.Fatalf("tap wrote a payload that is not a JSON object: %q", payload)
+		}
+		out = append(out, decoded)
+	}
+	return out
+}
+
+// secretEngine masks the literal "secret" as a custom detector, so these tests
+// do not depend on what the built-in patterns happen to match.
+func secretEngine(t *testing.T) *Engine {
+	t.Helper()
+	return NewEngineWithCustom(nil, ActionMask, []CustomPattern{{Name: "secret_value", Regex: "secret"}})
+}
+
+// TestOutboundMasksSeparateRedactionsInTheirOwnSlots is the regression for a
+// frame carrying two judged slots with one match in each. Treating everything
+// between the first and last change as a single replacement moved argument text
+// into the content slot and left the arguments as invalid JSON.
+func TestOutboundMasksSeparateRedactionsInTheirOwnSlots(t *testing.T) {
+	rec := httptest.NewRecorder()
+	out := NewOutboundFor(rec, secretEngine(t), nil, FormatOpenAI)
+
+	out.Write([]byte(`data: {"choices":[{"index":0,"delta":{"content":"secret ","tool_calls":[{"index":0,"function":{"arguments":"{\"cmd\":\"secret\"}"}}]}}]}` + "\n\n"))
+	out.Close()
+
+	payloads := outboundPayloads(t, rec.Body.String())
+	if len(payloads) != 1 {
+		t.Fatalf("payloads = %d, want 1", len(payloads))
+	}
+	delta := payloads[0]["choices"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	if got := delta["content"]; got != "[REDACTED] " {
+		t.Errorf("content = %q, want %q", got, "[REDACTED] ")
+	}
+	args := delta["tool_calls"].([]any)[0].(map[string]any)["function"].(map[string]any)["arguments"].(string)
+	if strings.Contains(args, "secret") {
+		t.Errorf("arguments kept the secret: %q", args)
+	}
+	decoded, ok := decodePayload([]byte(args))
+	if !ok {
+		t.Fatalf("arguments are not valid JSON after masking: %q", args)
+	}
+	if decoded["cmd"] != "[REDACTED]" {
+		t.Errorf("arguments = %q, want the command redacted", args)
+	}
+}
+
+// TestOutboundBoundaryReplacementBelongsToStartingSlot is the regression for a
+// match starting exactly on a slot boundary. The preceding slot did not match
+// anything and must be relayed unchanged, and the replacement must land in the
+// slot it starts in rather than the one before it.
+func TestOutboundBoundaryReplacementBelongsToStartingSlot(t *testing.T) {
+	rec := httptest.NewRecorder()
+	out := NewOutboundFor(rec, secretEngine(t), nil, FormatOpenAI)
+
+	out.Write([]byte(`data: {"choices":[{"index":0,"delta":{"content":"hello "}},{"index":1,"delta":{"content":"secret suffix"}}]}` + "\n\n"))
+	out.Close()
+
+	payloads := outboundPayloads(t, rec.Body.String())
+	if len(payloads) != 1 {
+		t.Fatalf("payloads = %d, want 1", len(payloads))
+	}
+	choices := payloads[0]["choices"].([]any)
+	first := choices[0].(map[string]any)["delta"].(map[string]any)["content"]
+	second := choices[1].(map[string]any)["delta"].(map[string]any)["content"]
+	if first != "hello " {
+		t.Errorf("first choice content = %q, want %q: it matched nothing", first, "hello ")
+	}
+	if second != "[REDACTED] suffix" {
+		t.Errorf("second choice content = %q, want %q", second, "[REDACTED] suffix")
+	}
+}

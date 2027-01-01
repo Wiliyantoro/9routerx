@@ -108,7 +108,7 @@ func (r *Repo) GetAutoBackupConfig(ctx context.Context) (AutoBackupConfig, error
 		return cfg, fmt.Errorf("read auto backup config: %w", err)
 	}
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
-		return DefaultAutoBackupConfig(), nil
+		return DefaultAutoBackupConfig(), fmt.Errorf("parse auto backup config: %w", err)
 	}
 	if cfg.IntervalHours <= 0 {
 		cfg.IntervalHours = 24

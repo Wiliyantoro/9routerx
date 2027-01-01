@@ -258,6 +258,15 @@ func (r *Repo) SetApiKeyBillingTeam(apiKeyID, teamID string) error {
 		return fmt.Errorf("teams: set for key %s: close interval: %w", apiKeyID, err)
 	}
 	if teamID != "" {
+		var status string
+		if err := tx.QueryRowContext(context.Background(),
+			`SELECT status FROM teams WHERE id = ?`, teamID,
+		).Scan(&status); err != nil {
+			return fmt.Errorf("teams: set for key %s: lookup team %s: %w", apiKeyID, teamID, err)
+		}
+		if status != TeamStatusActive {
+			return fmt.Errorf("teams: set for key %s: team %s is %s", apiKeyID, teamID, status)
+		}
 		if _, err := tx.ExecContext(context.Background(),
 			`INSERT INTO apiKeyBillingTeams (id, apiKeyId, teamId, validFrom, validTo)
 			 VALUES (?, ?, ?, ?, '')`,
@@ -266,10 +275,14 @@ func (r *Repo) SetApiKeyBillingTeam(apiKeyID, teamID string) error {
 			return fmt.Errorf("teams: set for key %s: open interval: %w", apiKeyID, err)
 		}
 	}
-	if _, err := tx.ExecContext(context.Background(),
+	res, err := tx.ExecContext(context.Background(),
 		`UPDATE apiKeys SET billingTeamId = ? WHERE id = ?`, teamID, apiKeyID,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("teams: set for key %s: write column: %w", apiKeyID, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("teams: set for key %s: %w", apiKeyID, sql.ErrNoRows)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("teams: set for key %s: commit: %w", apiKeyID, err)

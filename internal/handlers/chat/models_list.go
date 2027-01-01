@@ -383,9 +383,13 @@ func activeConnections(conns []*models.ProviderConnection) []*models.ProviderCon
 }
 
 // buildModelsList is the upstream-faithful entry point used by model lookup.
+//
+// usable is the connected set even though the mode is modeListAll: the
+// all-rows-inactive branch in buildModelsListForMode narrows the catalog dump to
+// the noAuth subset, and a nil map there filtered every id out (#103).
 func (h *ChatHandler) buildModelsList(ctx context.Context) []ModelInfoObject {
 	conns := h.allConnections()
-	return h.buildModelsListForMode(ctx, modeListAll, conns, activeConnections(conns), nil)
+	return h.buildModelsListForMode(ctx, modeListAll, conns, activeConnections(conns), h.connectedProviderIDs(conns))
 }
 
 // allConnections returns every provider connection row, or nil without a Repo.

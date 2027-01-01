@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 	"github.com/yanstd888/9routerx/internal/providers"
 )
 
@@ -184,6 +185,37 @@ func TestHandleImages_Codex_NoImageIsAnErrorAndRecordsNothing(t *testing.T) {
 	}
 	if got := codexUsageRowOrNil(repo, "gpt-5.6-sol"); got != nil {
 		t.Errorf("no usage row may be written when no image came back, got %+v", got)
+	}
+}
+
+// A pinned attempt that is refused locally must still surface its error: a
+// probe that had already recorded a reached failure made KeepPreviousFailure
+// return true, lastErr stayed nil and the client saw an empty 200.
+func TestHandleImages_Codex_PinnedFailureIsNotReportedAsSuccess(t *testing.T) {
+	database, cleanup := setupMultimodalTestDB(t)
+	t.Cleanup(cleanup)
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('conn-codex-nokey', 'codex', 'apikey', 'Codex No Key', 1, 1, '{}', '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	handler := newTestMediaHandler(db.NewRepo(database))
+
+	recorder := &handlerutil.ProbeConnectionRecorder{}
+	recorder.Set("conn-earlier")
+	recorder.KeepPreviousFailure() // an earlier account was reached and failed
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-5.6-sol-image","prompt":"a red fox"}`))
+	req.Header.Set("x-connection-id", "conn-codex-nokey")
+	req = req.WithContext(handlerutil.WithProbeConnectionRecorder(req.Context(), recorder))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for a failed pinned attempt, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "no API key") {
+		t.Fatalf("expected the failure reason in the body, got %s", rec.Body.String())
 	}
 }
 

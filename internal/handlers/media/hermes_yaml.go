@@ -239,6 +239,9 @@ func upsertHermesAuxRole(yaml, role, roleBlock string) string {
 	if re.MatchString(body) {
 		body = re.ReplaceAllLiteralString(body, roleBlock)
 	} else {
+		if !strings.HasSuffix(body, "\n") {
+			body += "\n"
+		}
 		body += roleBlock
 	}
 	return auxBlockRE.ReplaceAllLiteralString(yaml, "auxiliary:\n"+body)

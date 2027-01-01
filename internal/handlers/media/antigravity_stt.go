@@ -146,7 +146,11 @@ func (h *MediaHandler) tryAntigravitySTTConn(w http.ResponseWriter, r *http.Requ
 	}
 
 	refreshedKey, pid, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshedKey != "" {
+	if err != nil {
+		log.Warn("media", "antigravity OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshedKey != "" {
 		apiKey = refreshedKey
 	}
 

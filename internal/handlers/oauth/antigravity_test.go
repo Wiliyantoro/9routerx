@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,6 +56,8 @@ func TestHandleAntigravityAuthorize(t *testing.T) {
 		t.Errorf("access_type = %q", authURL.Query().Get("access_type"))
 	}
 	expectedScopes := []string{
+		"openid",
+		"email",
 		"https://www.googleapis.com/auth/cloud-platform",
 		"https://www.googleapis.com/auth/userinfo.email",
 		"https://www.googleapis.com/auth/userinfo.profile",
@@ -403,6 +406,79 @@ func TestHandleAntigravityExchange_TwoAccountsGetDistinctIDs(t *testing.T) {
 	}
 }
 
+// TestHandleAntigravityExchange_NoIDTokenKeysByAccountNotRefreshToken pins that
+// a token response without id_token (Google omits it when openid is not
+// granted) still resolves the account identity from userinfo, so a rotated
+// refresh token cannot mint a duplicate connection for the same account.
+func TestHandleAntigravityExchange_NoIDTokenKeysByAccountNotRefreshToken(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	const redirectURI = "http://localhost:20130/callback"
+
+	userinfo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ya29.antigravity" {
+			http.Error(w, `{"error":"invalid_token"}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"email":"stable@gmail.com"}`))
+	}))
+	defer userinfo.Close()
+
+	exchanges := 0
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		exchanges++
+		// Google rotates the refresh token on every consent.
+		_, _ = w.Write([]byte(`{"access_token":"ya29.antigravity","refresh_token":"1//rotated-` +
+			strconv.Itoa(exchanges) + `","expires_in":3600,"token_type":"Bearer"}`))
+	}))
+	defer tokenSrv.Close()
+
+	oldTokenURL, oldUserInfoURL := googleOAuthTokenURL, googleOAuthUserInfoURL
+	googleOAuthTokenURL, googleOAuthUserInfoURL = tokenSrv.URL+"/token", userinfo.URL
+	defer func() { googleOAuthTokenURL, googleOAuthUserInfoURL = oldTokenURL, oldUserInfoURL }()
+
+	handler := NewOAuthHandler(db.NewRepo(database))
+	exchange := func() string {
+		t.Helper()
+		body := `{"code":"code-1","redirectUri":"` + redirectURI + `"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/oauth/antigravity/exchange", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.HandleAntigravityExchange(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("exchange: status %d: %s", rec.Code, rec.Body.String())
+		}
+		var res struct {
+			Connection struct {
+				ID    string `json:"id"`
+				Email string `json:"email"`
+			} `json:"connection"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+			t.Fatalf("decode exchange response: %v", err)
+		}
+		if res.Connection.Email != "stable@gmail.com" {
+			t.Fatalf("email = %q, want stable@gmail.com", res.Connection.Email)
+		}
+		return res.Connection.ID
+	}
+
+	first := exchange()
+	second := exchange()
+	if first != second {
+		t.Fatalf("rotated refresh token changed the connection id: %q then %q", first, second)
+	}
+	if want := "ag-" + shortHash("stable@gmail.com"); first != want {
+		t.Errorf("connection id = %q, want the account-derived %q", first, want)
+	}
+	var rows int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM providerConnections WHERE provider = 'antigravity'`).Scan(&rows); err != nil {
+		t.Fatalf("count antigravity rows: %v", err)
+	}
+	if rows != 1 {
+		t.Errorf("antigravity rows = %d, want 1 (no duplicate per consent)", rows)
+	}
+}
+
 // TestAntigravityAuthorize_RejectsForeignRedirectURI pins S1: a redirect_uri
 // naming a foreign domain must NOT be honored — the authorization code would
 // otherwise be delivered to the attacker's host.
@@ -504,5 +580,78 @@ func TestOAuthImport_RequiresDashboardSession(t *testing.T) {
 		if rec.Code != http.StatusOK && rec.Code < 400 {
 			t.Errorf("%s %s status = %d, want a 4xx refusal", tc.method, tc.path, rec.Code)
 		}
+	}
+}
+
+// Mixed-case emails from the id_token and userinfo paths must derive the same
+// connection id: both resolve one account, regardless of which source answered.
+func TestHandleAntigravityExchange_NormalizesEmailAcrossIdentitySources(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	const redirectURI = "http://localhost:20130/callback"
+
+	idToken := func(email string) string {
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"email":"` + email + `"}`))
+		return "eyJhbG...lIn0." + payload + "."
+	}
+	userinfo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"email":"user@example.com"}`))
+	}))
+	defer userinfo.Close()
+
+	exchanges := 0
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		exchanges++
+		if exchanges == 1 {
+			_, _ = w.Write([]byte(`{"access_token":"ya29.1","refresh_token":"1//1","expires_in":3600,"token_type":"Bearer","id_token":"` + idToken("User@Example.COM") + `"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"ya29.2","refresh_token":"1//2","expires_in":3600,"token_type":"Bearer"}`))
+	}))
+	defer tokenSrv.Close()
+
+	oldTokenURL, oldUserInfoURL := googleOAuthTokenURL, googleOAuthUserInfoURL
+	googleOAuthTokenURL, googleOAuthUserInfoURL = tokenSrv.URL+"/token", userinfo.URL
+	defer func() { googleOAuthTokenURL, googleOAuthUserInfoURL = oldTokenURL, oldUserInfoURL }()
+
+	handler := NewOAuthHandler(db.NewRepo(database))
+	exchange := func() (string, string) {
+		t.Helper()
+		body := `{"code":"code-1","redirectUri":"` + redirectURI + `"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/oauth/antigravity/exchange", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.HandleAntigravityExchange(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("exchange: status %d: %s", rec.Code, rec.Body.String())
+		}
+		var res struct {
+			Connection struct {
+				ID    string `json:"id"`
+				Email string `json:"email"`
+			} `json:"connection"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+			t.Fatalf("decode exchange response: %v", err)
+		}
+		return res.Connection.ID, res.Connection.Email
+	}
+
+	firstID, firstEmail := exchange()
+	secondID, secondEmail := exchange()
+	if firstEmail != "user@example.com" || secondEmail != "user@example.com" {
+		t.Fatalf("emails = %q, %q, want user@example.com", firstEmail, secondEmail)
+	}
+	if firstID != secondID {
+		t.Fatalf("identity source changed the connection id: %q then %q", firstID, secondID)
+	}
+	if want := "ag-" + shortHash("user@example.com"); firstID != want {
+		t.Errorf("connection id = %q, want %q", firstID, want)
+	}
+	var rows int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM providerConnections WHERE provider = 'antigravity'`).Scan(&rows); err != nil {
+		t.Fatalf("count antigravity rows: %v", err)
+	}
+	if rows != 1 {
+		t.Errorf("antigravity rows = %d, want 1", rows)
 	}
 }

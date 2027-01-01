@@ -32,6 +32,37 @@ func TestSanitizeProviderConnection_ProxyURLUserInfo(t *testing.T) {
 	}
 }
 
+// Other URL-bearing providerSpecificData fields (baseUrl, resourceUrl,
+// gheUrl, azureEndpoint) can embed userinfo too; none may leave the server.
+func TestSanitizeProviderConnection_ProviderSpecificURLUserInfo(t *testing.T) {
+	conn := &models.ProviderConnection{
+		ID:       "test-conn",
+		Provider: "openai",
+		AuthType: "apikey",
+		IsActive: 1,
+		Data: `{"providerSpecificData":{` +
+			`"baseUrl":"https://user:s3cr3t@api.example.com/v1",` +
+			`"resourceUrl":"https://user:s3cr3t@resource.example.com",` +
+			`"gheUrl":"https://user:s3cr3t@ghe.example.com",` +
+			`"azureEndpoint":"https://user:s3cr3t@azure.example.com"}}`,
+	}
+	psd, _ := sanitizeProviderConnection(conn)["providerSpecificData"].(map[string]any)
+	for field, host := range map[string]string{
+		"baseUrl":       "api.example.com",
+		"resourceUrl":   "resource.example.com",
+		"gheUrl":        "ghe.example.com",
+		"azureEndpoint": "azure.example.com",
+	} {
+		got, _ := psd[field].(string)
+		if strings.Contains(got, "s3cr3t") || strings.Contains(got, "user:") {
+			t.Errorf("%s credentials left the server: %q", field, got)
+		}
+		if !strings.Contains(got, host) {
+			t.Errorf("%s host lost: %q", field, got)
+		}
+	}
+}
+
 // The reorder response lists the provider's connections; it must carry the
 // same sanitized shape as every other connection read, not the raw rows.
 func TestReorderConnectionDoesNotReturnSecrets(t *testing.T) {

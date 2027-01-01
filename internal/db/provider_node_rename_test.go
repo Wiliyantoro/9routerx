@@ -3,9 +3,40 @@ package db
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"slices"
 	"testing"
 )
+
+func TestRenameProviderNodeRejectsSettingsCollision(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	if _, err := repo.CreateProviderNode("old", "openai-compatible", "Test old",
+		`{"prefix":"old","apiType":"openai-compatible","baseUrl":"https://example.test"}`); err != nil {
+		t.Fatalf("setup node: %v", err)
+	}
+	const settingsData = `{"providerStrategies":{"old":{"mode":"a"},"new":{"mode":"b"}}}`
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, settingsData,
+	); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+
+	_, err := repo.RenameProviderNode("old", "new")
+	if err == nil {
+		t.Fatal("RenameProviderNode(old, new) succeeded despite settings collision")
+	}
+	if !errors.Is(err, ErrProviderNodeRenameConflict) {
+		t.Fatalf("RenameProviderNode(old, new) error = %v, want ErrProviderNodeRenameConflict", err)
+	}
+
+	var got string
+	if err := repo.RawDB().QueryRow(`SELECT data FROM settings WHERE id = 1`).Scan(&got); err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	if got != settingsData {
+		t.Errorf("settings changed after rejected rename: got %s, want %s", got, settingsData)
+	}
+}
 
 // A combo member spells out "<nodeID>/<model>" for any model the node serves,
 // including models that only came from upstream discovery and were never

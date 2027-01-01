@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -54,6 +56,19 @@ type LedgerPruneResult struct {
 // readers cache totals folded from those rows and cannot see a delete at the
 // old end through a MAX(timestamp) watermark, so they rebuild when it moves.
 var ledgerPruneEpoch atomic.Uint64
+
+// ledgerPruneMu serialises PruneUsageHistory within the process. The chunk a
+// prune folds is read outside the write transaction that banks and deletes it,
+// so two overlapping prunes could hold the same chunk and bank its spend twice.
+// One prune at a time costs nothing (pruning runs on a timer or an operator
+// click) and covers every caller: the retention loop and the dashboard handler.
+var ledgerPruneMu sync.Mutex
+
+// errLedgerChunkStale reports that a chunk's rows were already deleted by a
+// concurrent prune between the read and the delete. The carryover folded from
+// them was rolled back rather than committed, so the caller may re-read from
+// the same cursor.
+var errLedgerChunkStale = errors.New("usageHistory chunk already pruned")
 
 // LedgerPruneEpoch returns the current prune epoch. A cached aggregate is
 // valid only for the epoch it was folded at.
@@ -110,6 +125,11 @@ func (r *Repo) PruneUsageHistory(ctx context.Context, retention time.Duration) (
 		return result, fmt.Errorf("prune usageHistory: retention must be positive, got %v", retention)
 	}
 
+	// Serialise prunes: the chunk is read outside the write transaction that
+	// banks it, so two overlapping prunes could fold the same rows twice.
+	ledgerPruneMu.Lock()
+	defer ledgerPruneMu.Unlock()
+
 	cutoff := ledgerCutoff(retention)
 	result.Cutoff = cutoff
 
@@ -131,6 +151,13 @@ func (r *Repo) PruneUsageHistory(ctx context.Context, retention time.Duration) (
 			break
 		}
 		carried, err := r.deleteLedgerChunk(ctx, chunk, watched)
+		if errors.Is(err, errLedgerChunkStale) {
+			// A concurrent prune deleted part of this chunk after it was read.
+			// Nothing was banked (its transaction rolled back), so re-read
+			// from the same cursor: the deleted rows are gone and whatever
+			// remains is folded against fresh marks.
+			continue
+		}
 		if err != nil {
 			return result, err
 		}
@@ -589,10 +616,22 @@ func (r *Repo) deleteLedgerChunk(ctx context.Context, chunk []ledgerRow, watched
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		`DELETE FROM usageHistory WHERE rowid IN (SELECT value FROM json_each(?))`, string(encoded),
-	); err != nil {
+	)
+	if err != nil {
 		return ledgerCarry{}, fmt.Errorf("delete usageHistory chunk: %w", err)
+	}
+	deleted, err := res.RowsAffected()
+	if err != nil {
+		return ledgerCarry{}, fmt.Errorf("delete usageHistory chunk: rows affected: %w", err)
+	}
+	if deleted != int64(len(rowids)) {
+		// Another prune deleted rows of this chunk after it was read. The
+		// carryover above was folded from rows this transaction did not
+		// delete, so committing would bank the same spend twice: roll back
+		// (the deferred Rollback does it) and let the caller re-read.
+		return ledgerCarry{}, errLedgerChunkStale
 	}
 
 	if err := tx.Commit(); err != nil {

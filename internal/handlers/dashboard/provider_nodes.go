@@ -369,25 +369,29 @@ func (h *DashboardHandler) HandleUpdateProviderNode(w http.ResponseWriter, r *ht
 	if !ok {
 		return
 	}
-	renamedID, ok := h.applyProviderNodeRename(w, id, newID)
-	if !ok {
-		return
-	}
-
+	// The data update runs before the rename. Renaming first committed the new
+	// id as its own write, so a failed update left the node under an id the
+	// dashboard shows while its blob and connections still described the old
+	// one, and the old URL stopped resolving. Updating first means a failure
+	// leaves the node exactly where the user's URL still points.
 	dataBytes, _ := json.Marshal(map[string]string{
 		"prefix":  prefix,
 		"apiType": apiType,
 		"baseUrl": baseURL,
 	})
-	updated, err := h.Repo.UpdateProviderNode(renamedID, name, string(dataBytes))
+	updated, err := h.Repo.UpdateProviderNode(id, name, string(dataBytes))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	renamedID, ok := h.applyProviderNodeRename(w, id, newID)
+	if !ok {
 		return
 	}
 	syncNodeConnections(h, renamedID, prefix, apiType, nodeType, baseURL, name)
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"node": ProviderNodeResponse{
-			ID:                 updated.ID,
+			ID:                 renamedID,
 			Type:               nodeType,
 			Name:               name,
 			Prefix:             prefix,

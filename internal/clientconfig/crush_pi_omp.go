@@ -52,14 +52,21 @@ func (a crushAdapter) Plan(opts Options) ([]FilePlan, error) {
 	return []FilePlan{{File: paths.Files[0], Edits: edits}}, nil
 }
 
-// crushMCPEdits writes each library definition under mcp.<name>, the section
-// crush reads its MCP servers from. "type" is what tells crush the entry is a
-// local command rather than a URL.
+// crushMCPEdits writes each library definition under mcp.<prefix><name>, the
+// section crush reads its MCP servers from. The prefix keeps library entries
+// from overwriting or being deleted with the operator's own servers. "type" is
+// what tells crush the entry is a local command rather than a URL.
+const crushMCPKeyPrefix = "9router-"
+
+func crushMCPKey(name string) string {
+	return crushMCPKeyPrefix + name
+}
+
 func crushMCPEdits(servers []MCPServer) []Edit {
 	edits := make([]Edit, 0, len(servers))
 	for _, s := range servers {
 		edits = append(edits, Edit{
-			KeyPath:         []string{"mcp", s.Name},
+			KeyPath:         []string{"mcp", crushMCPKey(s.Name)},
 			ValueJSON:       `{"type": "stdio", ` + mcpFields(s) + `}`,
 			CreateIfMissing: true,
 		})
@@ -86,7 +93,7 @@ func (a crushAdapter) Reset(opts Options) (Result, error) {
 		{KeyPath: []string{"providers", providerTableKey}, Delete: true},
 	}
 	for _, s := range opts.MCPServers {
-		edits = append(edits, Edit{KeyPath: []string{"mcp", s.Name}, Delete: true})
+		edits = append(edits, Edit{KeyPath: []string{"mcp", crushMCPKey(s.Name)}, Delete: true})
 	}
 	return applyPlans([]FilePlan{{File: paths.Files[0], Edits: edits}}, nil)
 }

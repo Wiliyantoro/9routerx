@@ -356,9 +356,10 @@ func (r *Repo) sealConnectionDataOn(t sealTarget, id, data string) (string, erro
 				if !ok {
 					return data, fmt.Errorf("seal connection %s/nested: existing secret is not a JSON object", id)
 				}
-				for k, v := range existingDecoded {
-					nestedPayload[k] = v
+				for k, v := range nestedPayload {
+					existingDecoded[k] = v
 				}
+				nestedPayload = existingDecoded
 			}
 			encoded, err := json.Marshal(nestedPayload)
 			if err != nil {

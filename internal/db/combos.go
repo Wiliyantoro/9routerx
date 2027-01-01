@@ -45,9 +45,11 @@ func (r *Repo) combosBudgetPresent() bool {
 	})
 }
 
-// comboColumnList is the projection the combos reads select from.
-func (r *Repo) comboColumnList() string {
-	if r.combosBudgetPresent() {
+// comboColumnList is the projection the combos reads select from. The caller
+// passes the probe result it will also give scanCombo, so projection and scan
+// shape can never disagree.
+func comboColumnList(withBudget bool) string {
+	if withBudget {
 		return comboColumnsFull
 	}
 	return comboColumnsLegacy
@@ -73,10 +75,11 @@ func resolveComboStrategy(combo *models.Combo, s *SettingsData) {
 // GetComboByName retrieves a combo configuration by its name.
 func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 	var combo models.Combo
+	withBudget := r.combosBudgetPresent()
 	err := scanCombo(r.db.QueryRowContext(context.Background(),
-		"SELECT "+r.comboColumnList()+" FROM combos WHERE name = ? LIMIT 1",
+		"SELECT "+comboColumnList(withBudget)+" FROM combos WHERE name = ? LIMIT 1",
 		name,
-	).Scan, &combo, r.combosBudgetPresent())
+	).Scan, &combo, withBudget)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -92,10 +95,11 @@ func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 // GetComboById retrieves a combo configuration by its ID.
 func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 	var combo models.Combo
+	withBudget := r.combosBudgetPresent()
 	err := scanCombo(r.db.QueryRowContext(context.Background(),
-		"SELECT "+r.comboColumnList()+" FROM combos WHERE id = ? LIMIT 1",
+		"SELECT "+comboColumnList(withBudget)+" FROM combos WHERE id = ? LIMIT 1",
 		id,
-	).Scan, &combo, r.combosBudgetPresent())
+	).Scan, &combo, withBudget)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -110,7 +114,8 @@ func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 
 // GetCombos retrieves all combos from the database.
 func (r *Repo) GetCombos() ([]*models.Combo, error) {
-	rows, err := r.db.QueryContext(context.Background(), "SELECT "+r.comboColumnList()+" FROM combos ORDER BY createdAt ASC")
+	withBudget := r.combosBudgetPresent()
+	rows, err := r.db.QueryContext(context.Background(), "SELECT "+comboColumnList(withBudget)+" FROM combos ORDER BY createdAt ASC")
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +126,7 @@ func (r *Repo) GetCombos() ([]*models.Combo, error) {
 	var combos []*models.Combo
 	for rows.Next() {
 		var combo models.Combo
-		if err := scanCombo(rows.Scan, &combo, r.combosBudgetPresent()); err != nil {
+		if err := scanCombo(rows.Scan, &combo, withBudget); err != nil {
 			return nil, err
 		}
 		combos = append(combos, &combo)

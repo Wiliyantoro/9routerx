@@ -85,7 +85,12 @@ func (h *MediaHandler) handleCodexSTT(w http.ResponseWriter, r *http.Request, bo
 		if attemptErr == nil {
 			return nil
 		}
-		if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
+		// Keep the previous failure when the probe policy asks for it, but
+		// never drop the only error we have: a nil lastErr would end the loop
+		// reporting success after a failed attempt. The decision is always
+		// evaluated so the recorder still pairs the failure with its account.
+		keepPrevious := handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure()
+		if lastErr == nil || !keepPrevious {
 			lastErr = attemptErr
 		}
 		if usePinned {
@@ -116,7 +121,11 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
 	}
 	refreshed, _, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshed != "" {
+	if err != nil {
+		log.Warn("media", "codex OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 
@@ -168,7 +177,11 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		_ = resp.Body.Close()
 		cancel()
 		forced, _, ferr := h.ChatH.ForceRefreshOAuthToken(conn.ID)
-		if ferr == nil && forced != "" && forced != apiKey {
+		if ferr != nil {
+			log.Warn("media", "codex OAuth forced refresh error", "conn", conn.ID, "error", ferr)
+		}
+		// A failed persist still returns the rotated token.
+		if forced != "" && forced != apiKey {
 			apiKey = forced
 			resp, cancel, err = h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
 			if err != nil {

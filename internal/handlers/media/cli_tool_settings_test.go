@@ -133,6 +133,64 @@ func TestCLIToolPostRequiresBaseURL(t *testing.T) {
 	}
 }
 
+// A POST that the caller can fix must answer 400: a missing model or a config
+// shape the patcher refuses used to surface as 500, which reads as a gateway
+// fault and hides the field the user has to change.
+func TestCLIToolPostMapsInputErrorsToBadRequest(t *testing.T) {
+	setupHome := func(t *testing.T) string {
+		t.Helper()
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("XDG_CONFIG_HOME", "")
+		return home
+	}
+	post := func(t *testing.T, tool, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/cli-tools/"+tool+"-settings", strings.NewReader(body))
+		req.URL.Path = "/api/cli-tools/" + tool + "-settings"
+		rec := httptest.NewRecorder()
+		NewCLIToolHandler(nil).HandleCLIToolPost(rec, req)
+		return rec
+	}
+
+	t.Run("missing model", func(t *testing.T) {
+		setupHome(t)
+		rec := post(t, "opencode", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test"}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("malformed toml target", func(t *testing.T) {
+		home := setupHome(t)
+		dir := filepath.Join(home, ".codex")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("model_providers = \"not a table\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := post(t, "codex", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test","model":"gpt-5"}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("io failure", func(t *testing.T) {
+		home := setupHome(t)
+		// A directory where the config file belongs makes the read fail with
+		// an I/O error, which is a real server fault.
+		if err := os.MkdirAll(filepath.Join(home, ".config", "opencode", "opencode.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec := post(t, "opencode", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test","model":"claude-sonnet-5"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500; body = %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
 // The GET response must not carry the credential: it is served to a reader that
 // only asked what would be written.
 func TestCLIToolGetDoesNotLeakTheAPIKey(t *testing.T) {

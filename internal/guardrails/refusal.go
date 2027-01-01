@@ -104,6 +104,7 @@ func splitRefusalSegments(text string) []string {
 
 // fencedCodeRe isolates fenced code blocks so their contents are never scrubbed.
 var fencedCodeRe = regexp.MustCompile("(?s)```.*?```")
+var codePlaceholderRe = regexp.MustCompile("\x00CB[0-9]+\x00")
 
 // SanitizeRefusalOutput removes refusal / soft-pivot sentences from a full
 // response buffer while leaving fenced code untouched. Returns the input
@@ -122,6 +123,12 @@ func SanitizeRefusalOutput(text string) string {
 	for _, seg := range splitRefusalSegments(body) {
 		if !isRefusalSegment(seg) {
 			kept.WriteString(seg)
+			continue
+		}
+		// A fenced code block can share one segment with a refusal sentence.
+		// Keep the code placeholder even when the surrounding prose is dropped.
+		for _, placeholder := range codePlaceholderRe.FindAllString(seg, -1) {
+			kept.WriteString(placeholder)
 		}
 	}
 	restored := kept.String()

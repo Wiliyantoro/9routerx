@@ -154,10 +154,14 @@ func maskFindings(text string, findings []Finding) string {
 	b.Grow(len(text))
 	cursor := 0
 	for _, f := range sorted {
-		if f.Start < cursor || f.End > len(text) || f.Start >= f.End {
+		if f.Start >= f.End || f.End > len(text) || f.End <= cursor {
 			continue
 		}
-		b.WriteString(text[cursor:f.Start])
+		start := f.Start
+		if start < cursor {
+			start = cursor
+		}
+		b.WriteString(text[cursor:start])
 		b.WriteString(f.Redacted)
 		cursor = f.End
 	}

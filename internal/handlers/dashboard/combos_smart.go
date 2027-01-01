@@ -97,6 +97,10 @@ func (h *DashboardHandler) HandleComboSmartPreview(w http.ResponseWriter, r *htt
 	})
 }
 
+// smartLoadBeforeReconcile is a test seam for the window between the handler's
+// initial read and ReconcileCombo's transaction. Production leaves it nil.
+var smartLoadBeforeReconcile func()
+
 // HandleComboSmartLoad handles POST /api/combos/{id}/smart/load.
 //
 // It is the write half of the preview: the operator has a rule list in the
@@ -125,15 +129,22 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "combo not found")
 		return
 	}
+	storedRulesRaw, err := h.Repo.GetComboRules(r.Context(), id)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	body, err := readJSONBody(w, r)
 	if err != nil {
 		return
 	}
 	var rules []smart.Rule
+	rulesFromBody := false
 	if _, ok := body["matchRules"]; ok {
+		rulesFromBody = true
 		rules, err = smart.DecodeRules(body["matchRules"])
 	} else {
-		rules, err = smart.ParseRules(combo.MatchRules)
+		rules, err = smart.ParseRules(storedRulesRaw)
 	}
 	if err != nil {
 		writeSmartRuleError(w, "INVALID_RULE", err.Error())
@@ -153,29 +164,77 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	res, err := smart.Preview(members, rules, candidates)
+	newModels, newRules, dirty, err := smart.Reconcile(members, rules, candidates)
+	if err != nil {
+		writeSmartRuleError(w, "INVALID_RULE", err.Error())
+		return
+	}
+	// A rule-only edit (a changed pattern that selects the same models, or a
+	// deleted rule whose models are already gone) leaves the membership delta
+	// empty, but the rule list itself still has to be persisted.
+	ruleChanged, err := smartRulesChanged(storedRulesRaw, newRules)
 	if err != nil {
 		writeSmartRuleError(w, "INVALID_RULE", err.Error())
 		return
 	}
 	// Nothing to do is not an error: the operator pressed the button and the
 	// rules already describe the membership.
-	if len(res.Added) == 0 && len(res.Removed) == 0 {
+	if !dirty && !ruleChanged {
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"combo": combo.Name, "added": []string{}, "removed": []string{},
-			"models": res.Models, "changed": false,
+			"models": newModels, "changed": false,
 		})
 		return
 	}
+	added, removed := stringDiff(members, newModels)
 	// The write goes through ReconcileCombo so the membership and the rule
 	// snapshots land in one transaction, the same way the automatic half does
 	// it: a read-modify-write racing an operator edit would otherwise drop the
-	// edit. The rules travel with the models because the snapshot each rule
-	// carries is what a later reconcile reads to know which members it owns.
+	// edit. The plan is recomputed from the row the transaction reads so a
+	// concurrent edit is merged rather than overwritten, and so the snapshot
+	// each rule carries is the one the plan refreshed.
+	if smartLoadBeforeReconcile != nil {
+		smartLoadBeforeReconcile()
+	}
+	var reconcileErr error
 	changed, err := h.Repo.ReconcileCombo(r.Context(), id,
-		func(models []string, _ []smart.Rule) ([]string, []smart.Rule, bool) {
-			return res.Models, rules, true
+		func(models []string, storedRules []smart.Rule) ([]string, []smart.Rule, bool) {
+			planRules := rules
+			if !rulesFromBody {
+				planRules = storedRules
+			}
+			plannedModels, plannedRules, dirty, err := smart.Reconcile(models, planRules, candidates)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
+			// A concurrent edit may already have added every model the rules
+			// claim, leaving membership untouched: Reconcile then reports no
+			// change, but the submitted rules and their refreshed snapshots
+			// still have to be stored. Compare the encoded lists so a
+			// rules-only change is written too.
+			storedEncoded, err := smart.EncodeRules(storedRules)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
+			newEncoded, err := smart.EncodeRules(newRules)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
+			newModels, newRules = plannedModels, plannedRules
+			if dirty {
+				added, removed = stringDiff(models, plannedModels)
+			} else {
+				added, removed = nil, nil
+			}
+			return plannedModels, plannedRules, dirty || storedEncoded != newEncoded
 		})
+	if reconcileErr != nil {
+		writeSmartRuleError(w, "INVALID_RULE", reconcileErr.Error())
+		return
+	}
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -185,17 +244,37 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		// written, and saying so beats reporting a delta that never landed.
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"combo": combo.Name, "added": []string{}, "removed": []string{},
-			"models": res.Models, "changed": false,
+			"models": newModels, "changed": false,
 		})
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"combo":   combo.Name,
-		"added":   res.Added,
-		"removed": res.Removed,
-		"models":  res.Models,
+		"added":   added,
+		"removed": removed,
+		"models":  newModels,
 		"changed": true,
 	})
+}
+
+// smartRulesChanged reports whether the rule list that would be stored differs
+// from the one already on the row. Both sides are compared in canonical encoded
+// form because the stored column may be blank or "null" for a combo with no
+// rules.
+func smartRulesChanged(storedRaw string, next []smart.Rule) (bool, error) {
+	stored, err := smart.ParseRules(storedRaw)
+	if err != nil {
+		return false, err
+	}
+	storedEnc, err := smart.EncodeRules(stored)
+	if err != nil {
+		return false, err
+	}
+	nextEnc, err := smart.EncodeRules(next)
+	if err != nil {
+		return false, err
+	}
+	return storedEnc != nextEnc, nil
 }
 
 // decodeComboRules reads the matchRules field of a combo write.

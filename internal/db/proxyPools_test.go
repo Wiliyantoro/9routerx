@@ -272,6 +272,34 @@ func TestGetProxyPool_KeepsRotationAcrossReads(t *testing.T) {
 	}
 }
 
+// testStatus is nullable in the shared schema; updating a pool whose status was
+// never probed must not fail on the NULL scan.
+func TestUpdateProxyPoolAcceptsNullTestStatus(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	proxyPoolsTable(t, database)
+	repo := NewRepo(database)
+
+	pool, err := repo.InsertProxyPool(ProxyPoolData{Name: "p", ProxyURL: "http://a:8080", Type: "http"})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	id := pool["id"].(string)
+	if _, err := database.Exec(`UPDATE proxyPools SET testStatus = NULL WHERE id = ?`, id); err != nil {
+		t.Fatalf("null status: %v", err)
+	}
+	if err := repo.UpdateProxyPool(id, map[string]any{"name": "renamed"}); err != nil {
+		t.Fatalf("update with NULL testStatus: %v", err)
+	}
+	got, err := repo.GetProxyPool(id)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got.Name != "renamed" || got.TestStatus != "" {
+		t.Fatalf("pool = %+v, want renamed with empty status", got)
+	}
+}
+
 // The dashboard reads a fresh pool row per probe; its cursor must survive that
 // read like the production cursor does, or every probe tests the first URL.
 func TestGetProxyPool_ProbeCursorSurvivesReads(t *testing.T) {

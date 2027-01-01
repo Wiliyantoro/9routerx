@@ -300,11 +300,40 @@ func connectionSecretHint(data map[string]any) string {
 // secret material, and a proxy URL's userinfo is exactly that.
 func maskURLUserInfo(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
+	if err != nil {
+		return stripUserInfo(raw)
+	}
+	if u.User == nil {
 		return raw
 	}
 	u.User = url.User("***")
 	return u.String()
+}
+
+// stripUserInfo drops the userinfo section of a URL the parser rejected.
+// url.Parse returns a nil URL on malformed input, so the raw value is all
+// there is; cut everything between the scheme separator and the last '@'
+// before the first '/', '?' or '#'. A value with no scheme separator but an
+// '@' collapses to a constant marker, since its userinfo cannot be located.
+func stripUserInfo(raw string) string {
+	sep := strings.Index(raw, "://")
+	if sep < 0 {
+		if strings.Contains(raw, "@") {
+			return "***"
+		}
+		return raw
+	}
+	rest := raw[sep+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority := rest[:end]
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return raw
+	}
+	return raw[:sep+3] + authority[at+1:] + rest[end:]
 }
 
 // sanitizeProviderConnection mirrors upstream sanitize(): only safe fields,
@@ -391,13 +420,15 @@ func sanitizeProviderConnection(c *models.ProviderConnection) map[string]any {
 			"profileArn", "accessKeyId", "profile",
 		} {
 			if v, ok := psd[f]; ok && v != nil {
-				if f == "connectionProxyUrl" {
-					if s, isStr := v.(string); isStr {
-						out[f] = maskURLUserInfo(s)
-						continue
-					}
+				// Any of these can carry a URL with userinfo (baseUrl,
+				// azureEndpoint, resourceUrl, gheUrl, connectionProxyUrl, ...).
+				// Mask every string instead of keeping a field list that the
+				// next URL field would silently fall out of.
+				if s, isStr := v.(string); isStr {
+					out[f] = maskURLUserInfo(s)
+				} else {
+					out[f] = v
 				}
-				out[f] = v
 			}
 		}
 		if len(out) > 0 {
@@ -996,6 +1027,10 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	}
 
 	dataStr := existing.Data
+	// dataOpaque marks a submitted `data` payload that is not a JSON object.
+	// Like create, the update stores such a legacy payload verbatim, so the
+	// dataMap re-encode below must not overwrite it.
+	dataOpaque := false
 	if hasData || hasPSD || hasAssignedModel || hasProxyPool || hasAPIKey || hasScheduleWeight {
 		dataMap := make(map[string]any)
 		if existing.Data != "" {
@@ -1018,6 +1053,7 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 					}
 				} else {
 					dataStr = d
+					dataOpaque = true
 				}
 			case map[string]any:
 				for k, v := range d {
@@ -1090,8 +1126,10 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 			}
 		}
 
-		if b, err := json.Marshal(dataMap); err == nil {
-			dataStr = string(b)
+		if !dataOpaque {
+			if b, err := json.Marshal(dataMap); err == nil {
+				dataStr = string(b)
+			}
 		}
 	}
 

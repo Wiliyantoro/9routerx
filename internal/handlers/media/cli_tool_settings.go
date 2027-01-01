@@ -221,6 +221,13 @@ func (h *CLIToolHandler) HandleCLIToolPost(w http.ResponseWriter, r *http.Reques
 	h.attachModelLimits(r.Context(), &opts, opts.Model, req.Tiers["fable"], req.Tiers["opus"], req.Tiers["sonnet"], req.Tiers["haiku"])
 	result, err := adapter.Apply(opts)
 	if err != nil {
+		// Input the caller can fix is a 400, not a server fault: a missing
+		// model or a config shape the patcher refuses would otherwise reach
+		// the dashboard as a 500 and read as a gateway bug.
+		if errors.Is(err, clientconfig.ErrModelRequired) || errors.Is(err, clientconfig.ErrUnsupportedStructure) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

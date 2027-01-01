@@ -302,6 +302,11 @@ func TestTeamUsageAttributionFollowsTheKey(t *testing.T) {
 	createTeamRow(t, repo, "alpha", "Alpha", 0, "")
 	createTeamRow(t, repo, "beta", "Beta", 0, "")
 
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO apiKeys (id, key, createdAt) VALUES ('key-1', 'sk-key-1', '2026-11-01T00:00:00Z')`,
+	); err != nil {
+		t.Fatalf("seed api key: %v", err)
+	}
 	if err := repo.SetApiKeyBillingTeam("key-1", "alpha"); err != nil {
 		t.Fatalf("assign alpha: %v", err)
 	}
@@ -377,6 +382,23 @@ func TestTeamUsageReportAggregation(t *testing.T) {
 	}
 	if empty.Summary.Requests != 0 || len(empty.ByAPIKey) != 0 {
 		t.Errorf("empty window = %+v, want zeroed report", empty)
+	}
+
+	// Empty bounds are unbounded, matching the MCP all-time report. All five
+	// acme rows (4 in the window above plus the older one) must be counted.
+	all, err := repo.TeamUsageReport(context.Background(), "acme", "", "")
+	if err != nil {
+		t.Fatalf("all-time report: %v", err)
+	}
+	if all.Summary.Requests != 5 {
+		t.Errorf("all-time requests = %d, want 5", all.Summary.Requests)
+	}
+	explicit, err := repo.TeamUsageReport(context.Background(), "acme", "1970-01-01T00:00:00Z", "2999-12-31T23:59:59Z")
+	if err != nil {
+		t.Fatalf("explicit all-time report: %v", err)
+	}
+	if all.Summary != explicit.Summary || len(all.ByAPIKey) != len(explicit.ByAPIKey) {
+		t.Errorf("empty bounds = %+v, explicit bounds = %+v, want identical", all, explicit)
 	}
 }
 

@@ -117,6 +117,13 @@ func (c *compressingResponseWriter) Flush() {
 }
 
 func (c *compressingResponseWriter) finish() {
+	if !c.wroteHeader {
+		c.wroteHeader = true
+		c.status = http.StatusOK
+	}
+	if c.status == 0 {
+		c.status = http.StatusOK
+	}
 	if c.passthrough {
 		c.flushBuffered()
 		return

@@ -603,7 +603,9 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	var dataStr string
 	var isActive int
 	var testStatus string
-	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
+	// testStatus is nullable in the shared schema: scan NULL as empty instead
+	// of failing the whole update.
+	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, COALESCE(testStatus, '') FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
 	if err != nil {
 		return err
 	}

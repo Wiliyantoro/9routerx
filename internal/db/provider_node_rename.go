@@ -35,6 +35,10 @@ var ErrProviderNodeNotFound = errors.New("provider node not found")
 // suffix.
 var ErrProviderNodeIDTaken = errors.New("provider node id already in use")
 
+// ErrProviderNodeRenameConflict is returned when re-keying the provider-keyed
+// settings maps would overwrite an existing entry for the new id.
+var ErrProviderNodeRenameConflict = errors.New("provider node rename conflicts with existing settings")
+
 // tableExists reports whether a table is present in this database. The rename
 // probes the schema instead of inspecting a driver error, so "nothing to move"
 // does not depend on a message string the driver is free to reword.
@@ -407,10 +411,11 @@ func renameSettingsProviderKeys(tx *sql.Tx, oldID, newID string) error {
 		if !ok {
 			continue
 		}
-		delete(entries, oldID)
-		if _, taken := entries[newID]; !taken {
-			entries[newID] = entry
+		if _, taken := entries[newID]; taken {
+			return fmt.Errorf("%w: %s already has an entry", ErrProviderNodeRenameConflict, key)
 		}
+		entries[newID] = entry
+		delete(entries, oldID)
 		changed = true
 	}
 	if !changed {

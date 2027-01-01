@@ -23,6 +23,10 @@ import (
 // because the stored half is what carries a schedule the payload does not
 // mention: a client that knows only the connections map must not wipe the
 // schedules on its way through.
+//
+// A stored value that cannot be read fails the whole write: merging against an
+// empty map would persist only the payload half and delete everything the
+// payload did not mention.
 func (h *DashboardHandler) mergeAutoPingSchedules(updates map[string]any) error {
 	var stored map[string]any
 	for _, provider := range schedule.Providers {
@@ -34,7 +38,7 @@ func (h *DashboardHandler) mergeAutoPingSchedules(updates map[string]any) error 
 		if stored == nil {
 			var err error
 			if stored, err = h.Repo.GetSettingsRaw(); err != nil {
-				stored = map[string]any{}
+				return fmt.Errorf("read settings: %w", err)
 			}
 		}
 		merged, err := schedule.MergeConfig(stored[key], payload)

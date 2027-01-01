@@ -191,10 +191,13 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 		discovered := fetch(flightCtx, accessToken)
 		if len(discovered) == 0 && liveCatalogRefreshToken(conn) != "" {
 			// Upstream refreshes the credential on 401/403 and retries once.
-			if refreshed, _, rErr := h.forceRefreshOAuthToken(conn.ID); rErr == nil && refreshed != "" {
-				discovered = fetch(flightCtx, refreshed)
-			} else if rErr != nil {
+			refreshed, _, rErr := h.forceRefreshOAuthToken(conn.ID)
+			if rErr != nil {
 				log.Warn("models", "live catalog token refresh failed", "provider", providerID, "conn", conn.ID, "error", rErr)
+			}
+			// A failed persist still returns the rotated token.
+			if refreshed != "" {
+				discovered = fetch(flightCtx, refreshed)
 			}
 		}
 		if len(discovered) == 0 {

@@ -416,7 +416,12 @@ func (h *ChatHandler) querySystemOneRouter(ctx context.Context, targetModel, sta
 	if conn != nil {
 		connID = conn.ID
 	}
-	if refreshed, _, rErr := h.RefreshOAuthTokenIfExpired(connID, apiKey); rErr == nil && refreshed != "" {
+	refreshed, _, rErr := h.RefreshOAuthTokenIfExpired(connID, apiKey)
+	if rErr != nil {
+		log.Warn("combo", "smart-router: OAuth token refresh error", "conn", connID, "error", rErr)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 	providerCfg, err := h.GetProviderConfig(modelInfo.Provider, connData)

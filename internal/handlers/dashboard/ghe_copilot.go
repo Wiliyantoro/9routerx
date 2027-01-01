@@ -21,11 +21,22 @@ func (h *DashboardHandler) handleGHEModels(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid GHE connection data")
 		return
 	}
-	client, _, _ := h.probeHTTPClient(data, fields)
-	if injected, ok := r.Context().Value(probeClientKey{}).(*http.Client); ok {
-		client = injected
+	// An injected probe client wins; otherwise the connection's egress is
+	// resolved. A bound pool with no usable URL must abort here: falling
+	// through to ghecopilot's default client would run the stored Copilot
+	// credential from the host's own IP instead of through the pool.
+	client, ok := r.Context().Value(probeClientKey{}).(*http.Client)
+	if !ok || client == nil {
+		var err error
+		client, _, err = h.probeHTTPClient(data, fields)
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 	}
-	client = ghecopilot.Client(client)
+	if client != nil {
+		client = ghecopilot.Client(client)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	fresh, err := oauth.PrepareGHEConnection(ctx, h.Repo, client, id, false, "")

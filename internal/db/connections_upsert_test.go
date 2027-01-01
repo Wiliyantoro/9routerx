@@ -142,3 +142,89 @@ func TestUpsertProviderConnectionFullKeepsStoredRefreshTokenWithVault(t *testing
 		t.Fatalf("new access token not stored: %s", conn.Data)
 	}
 }
+
+// A create used to INSERT and then seal in separate statements: when sealing
+// failed, the plaintext row stayed committed. The insert and the seal must be
+// one transaction, so a seal failure leaves no row at all.
+func TestCreateProviderConnectionRollsBackWhenSealingFails(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+	v, err := vault.New([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo.SetVault(v)
+
+	if _, err := database.Exec(`CREATE TRIGGER fail_seal BEFORE UPDATE OF secretWrappedDEK ON providerConnections
+		BEGIN SELECT RAISE(ABORT, 'seal blocked'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		id     string
+		create func() error
+	}{
+		{"full", "conn-fail-full", func() error {
+			return repo.CreateProviderConnectionFull("conn-fail-full", "p", "apikey", "name", nil, `{"apiKey":"secret"}`)
+		}},
+		{"api-key", "conn-fail-key", func() error {
+			return repo.CreateProviderConnection("conn-fail-key", "p", "apikey", "name", "secret")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.create(); err == nil {
+				t.Fatal("expected sealing failure")
+			}
+			var count int
+			if err := database.QueryRow(`SELECT COUNT(*) FROM providerConnections WHERE id = ?`, tc.id).Scan(&count); err != nil {
+				t.Fatalf("count rows: %v", err)
+			}
+			if count != 0 {
+				t.Fatalf("row committed despite seal failure: %d", count)
+			}
+		})
+	}
+}
+
+// A bundle replace cleared sealed slots and then updated the payload in
+// separate statements: when the update failed, the cleared slots stayed and
+// the credential was gone. The replace must be one transaction.
+func TestReplaceProviderConnectionPayloadFromBundleRollsBackClearedSlots(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+	v, err := vault.New([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo.SetVault(v)
+
+	const id = "conn-bundle"
+	if err := repo.CreateProviderConnection(id, "p", "apikey", "name", "secret"); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	wrapped, ciphertext, ok, err := repo.GetConnectionSealed(id, SlotSecret)
+	if err != nil || !ok {
+		t.Fatalf("read sealed seed: ok=%v err=%v", ok, err)
+	}
+
+	if _, err := database.Exec(`CREATE TRIGGER fail_data_update BEFORE UPDATE OF data ON providerConnections
+		BEGIN SELECT RAISE(ABORT, 'data update blocked'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	if err := repo.ReplaceProviderConnectionPayloadFromBundle(id, "p", "apikey", "renamed", `{"baseUrl":"https://example.com"}`); err == nil {
+		t.Fatal("expected update failure")
+	}
+
+	afterWrapped, afterCiphertext, afterOK, err := repo.GetConnectionSealed(id, SlotSecret)
+	if err != nil {
+		t.Fatalf("read sealed after failure: %v", err)
+	}
+	if !afterOK || afterWrapped != wrapped || afterCiphertext != ciphertext {
+		t.Fatalf("sealed slot cleared by failed replace: ok=%v wrapped_equal=%v ciphertext_equal=%v",
+			afterOK, afterWrapped == wrapped, afterCiphertext == ciphertext)
+	}
+}

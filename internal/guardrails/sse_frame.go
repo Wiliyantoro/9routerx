@@ -175,6 +175,12 @@ func sliceOf(v any) []any {
 func setPayloadText(payload map[string]any, values []string) {
 	i := 0
 	next := func() string {
+		if i >= len(values) {
+			// A caller that supplied fewer values than the payload has judged
+			// slots must not panic mid-stream. Empty is the safe fallback: the
+			// slot's original text may be exactly what a policy redacted.
+			return ""
+		}
 		v := values[i]
 		i++
 		return v
@@ -239,25 +245,149 @@ func decodeOrNil(payload []byte) (map[string]any, bool) {
 	return decoded, ok
 }
 
+// edit is one replacement in the diff between an original string and its
+// masked form: original[start:end] became text, and everything outside the
+// edits is unchanged.
+type edit struct {
+	start, end int
+	text       string
+}
+
 // remap distributes a masked window back across the frames that produced it.
 //
 // Each frame contributed a known span of the original text, and only the frames
-// the redaction actually touched may change. So the change is located once —
-// the common prefix, the replacement, the common suffix — and the replacement
-// is given whole to the one frame the change begins in. Splitting the masked
-// text back by the original span lengths would chop a replacement in half
+// the redaction actually touched may change. A redaction is a list of separate
+// replacements, not one region: two matches in one window leave unchanged text
+// between them that belongs to its own frame or slot. So the individual edits
+// are recovered first, and each is given whole to the slot it starts in.
+// Splitting a replacement by the original span lengths would chop it in half
 // across two frames ("[REDACT" then "ED]"), which is exactly the artefact the
 // redaction was supposed to prevent.
 func remap(original, masked string, spans []int) []string {
-	prefix := commonPrefixLen(original, masked)
-	suffix := commonSuffixLen(original, masked, prefix)
-	replacement := masked[prefix : len(masked)-suffix]
-	// Everything after the change is identical in both strings, so it maps one
-	// to one; only the replaced region has to be redistributed.
-	tail := original[len(original)-suffix:]
+	return distribute(original, spans, editsBetween(original, masked))
+}
 
+// editsBetween recovers the individual replacements between original and
+// masked.
+//
+// masked is original with each matched span swapped for its redaction, so the
+// two agree outside those spans. Walking that agreement and resyncing on the
+// longest common run keeps every redaction a separate edit: a single
+// prefix/replacement/suffix triple would swallow the unchanged text between two
+// matches into one replacement and hand it to the first slot.
+func editsBetween(original, masked string) []edit {
+	var edits []edit
+	i, j := 0, 0
+	for {
+		for i < len(original) && j < len(masked) && original[i] == masked[j] {
+			i++
+			j++
+		}
+		if i == len(original) && j == len(masked) {
+			return edits
+		}
+		ai, bj, run := longestCommon(original[i:], masked[j:])
+		if run == 0 {
+			// Nothing agrees any more, so the remainder is one replacement.
+			return append(edits, edit{start: i, end: len(original), text: masked[j:]})
+		}
+		edits = append(edits, edit{start: i, end: i + ai, text: masked[j : j+bj]})
+		i += ai + run
+		j += bj + run
+	}
+}
+
+// longestCommon finds the longest run of bytes shared by a and b, preferring
+// its earliest occurrence in a. It returns where the run starts in each string
+// and its length.
+func longestCommon(a, b string) (ai, bj, length int) {
+	states := suffixAutomaton(b)
+	match, run := 0, 0
+	for p := 0; p < len(a); p++ {
+		c := a[p]
+		for match != 0 {
+			if _, ok := states[match].next[c]; ok {
+				break
+			}
+			match = states[match].link
+			run = states[match].length
+		}
+		if next, ok := states[match].next[c]; ok {
+			match = next
+			run++
+		} else {
+			match, run = 0, 0
+		}
+		if run > length {
+			length = run
+			ai = p - run + 1
+			bj = states[match].end - run + 1
+		}
+	}
+	return ai, bj, length
+}
+
+// samState is one state of a suffix automaton.
+type samState struct {
+	next   map[byte]int
+	link   int
+	length int
+	// end is a position in the source where the state's longest string ends.
+	end int
+}
+
+// suffixAutomaton builds the suffix automaton of s.
+//
+// It is here so the longest common run of two strings is found in linear time:
+// a quadratic comparison would be simpler, but remap runs on every released
+// window and a frame's text is not bounded by anything small.
+func suffixAutomaton(s string) []samState {
+	states := []samState{{next: map[byte]int{}, link: -1}}
+	last := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		cur := len(states)
+		states = append(states, samState{next: map[byte]int{}, length: states[last].length + 1, end: i})
+		p := last
+		for p != -1 {
+			if _, ok := states[p].next[c]; ok {
+				break
+			}
+			states[p].next[c] = cur
+			p = states[p].link
+		}
+		if p == -1 {
+			states[cur].link = 0
+		} else if q := states[p].next[c]; states[p].length+1 == states[q].length {
+			states[cur].link = q
+		} else {
+			clone := len(states)
+			next := make(map[byte]int, len(states[q].next))
+			for k, v := range states[q].next {
+				next[k] = v
+			}
+			states = append(states, samState{next: next, link: states[q].link, length: states[p].length + 1, end: states[q].end})
+			for ; p != -1 && states[p].next[c] == q; p = states[p].link {
+				states[p].next[c] = clone
+			}
+			states[q].link = clone
+			states[cur].link = clone
+		}
+		last = cur
+	}
+	return states
+}
+
+// distribute writes masked back into the slots that produced original.
+//
+// A slot owns its half-open span of original, so an edit that starts exactly on
+// a boundary belongs to the slot it starts in, not to the one before it. An
+// edit spanning slots stays whole where it starts, and the characters it covers
+// in later slots are dropped rather than duplicated. A pure insertion at the
+// very end has no slot after it to own it, so the last slot takes it.
+func distribute(original string, spans []int, edits []edit) []string {
 	out := make([]string, len(spans))
-	pos := 0
+	pos, e := 0, 0
 	for i, size := range spans {
 		// Clamp: a frame whose text is empty must not advance the cursor past
 		// the text, or the slice below runs off the end of the string.
@@ -266,48 +396,33 @@ func remap(original, masked string, spans []int) []string {
 			end = pos
 		}
 		var b strings.Builder
-		// Text before the change keeps its original place.
-		b.WriteString(original[pos:clamp(prefix, pos, end)])
-		// The replacement lands whole in the frame the change begins in, so a
-		// redacted value is never split across two deltas.
-		if pos <= prefix && prefix <= end {
-			b.WriteString(replacement)
+		for p := pos; p < end; {
+			if e >= len(edits) || edits[e].start >= end {
+				b.WriteString(original[p:end])
+				break
+			}
+			ed := edits[e]
+			if ed.start > p {
+				b.WriteString(original[p:ed.start])
+				p = ed.start
+			}
+			// The text is written once, by the slot the edit starts in;
+			// later slots only lose the characters it covers.
+			if p == ed.start {
+				b.WriteString(ed.text)
+			}
+			p = min(ed.end, end)
+			if ed.end <= end {
+				e++
+			}
 		}
-		// Text after the change is unchanged in both strings, so it maps one
-		// to one.
-		tailStart := len(original) - suffix
-		if end > tailStart {
-			from := clamp(pos-tailStart, 0, len(tail))
-			b.WriteString(tail[from:clamp(end-tailStart, 0, len(tail))])
+		if i == len(spans)-1 {
+			for ; e < len(edits) && edits[e].start == len(original); e++ {
+				b.WriteString(edits[e].text)
+			}
 		}
 		out[i] = b.String()
 		pos = end
 	}
 	return out
-}
-
-// clamp bounds n to [lo, hi].
-func clamp(n, lo, hi int) int {
-	return min(max(n, lo), hi)
-}
-
-// commonPrefixLen is how far original and masked agree from the start.
-func commonPrefixLen(a, b string) int {
-	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			return i
-		}
-	}
-	return n
-}
-
-// commonSuffixLen is how far original and masked agree from the end, never
-// counting bytes commonPrefixLen already claimed.
-func commonSuffixLen(a, b string, prefix int) int {
-	n := 0
-	for prefix+n < min(len(a), len(b)) && a[len(a)-1-n] == b[len(b)-1-n] {
-		n++
-	}
-	return n
 }

@@ -86,6 +86,7 @@ type Recorder struct {
 	retention int
 	stopCh    chan struct{}
 	doneCh    chan struct{}
+	closeOnce sync.Once
 	dropped   atomic.Uint64
 	syncCh    chan chan struct{}
 }
@@ -187,8 +188,10 @@ func (r *Recorder) Close() {
 	if r == nil {
 		return
 	}
-	close(r.stopCh)
-	<-r.doneCh
+	r.closeOnce.Do(func() {
+		close(r.stopCh)
+		<-r.doneCh
+	})
 }
 
 func (r *Recorder) worker() {

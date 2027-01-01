@@ -189,3 +189,19 @@ func TestRecorderPersistsCriticalWhenSaturated(t *testing.T) {
 		t.Errorf("queued event = %q, want it untouched", got)
 	}
 }
+
+func TestRecorderCloseIsIdempotentUnderConcurrency(t *testing.T) {
+	repo := openTestRepo(t)
+	rec := NewRecorder(repo, 100)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec.Close()
+		}()
+	}
+	wg.Wait()
+	rec.Close()
+}

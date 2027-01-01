@@ -205,7 +205,9 @@ var modelsListURL = map[string]string{
 	"totu-ai": "https://totu-ai.com/v1/models",
 	// MartLLM publishes its catalogue on the standard OpenAI /v1/models shape
 	// without a key, so Check Latest Models works before a key is pasted.
-	"martllm":             "https://api.martllm.com/v1/models",
+	"martllm": "https://api.martllm.com/v1/models",
+	// AI API (aiapi.network) serves the keyed OpenAI /v1/models catalogue.
+	"aiapi-network":       "https://api.aiapi.network/v1/models",
 	"freepi":              "https://api.freepi.ai/client-version",
 	"cheapllm":            "https://cheapllm.shop/v1/models",
 	"powertokens":         "https://api.powertokens.ai/v1/models",
@@ -563,6 +565,13 @@ var KnownProviders = map[string]ProviderConfig{
 	// many vendors; ids carry the vendor (anthropic/…, google/…, deepseek/…).
 	"martllm": {
 		BaseURL:    "https://api.martllm.com/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	// AI API (aiapi.network) — hosted OpenAI-compatible API; ids are bare
+	// (deepseek-v4.1-flash, gpt-6.1-terra).
+	"aiapi-network": {
+		BaseURL:    "https://api.aiapi.network/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

@@ -39,7 +39,7 @@ func (h *DashboardHandler) HandleGetSavingsSummary(w http.ResponseWriter, r *htt
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	comp, err := h.Repo.GetCompressionAnalyticsSummaryCached(r.Context(), win, raw)
+	comp, err := h.Repo.GetCompressionAnalyticsSummaryCached(r.Context(), win)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

@@ -868,11 +868,26 @@ func htmlToText(s string) string {
 		}
 		tag := strings.ToLower(s[i+1 : i+end])
 		i += end + 1
-		switch {
-		case strings.HasPrefix(tag, "script"), strings.HasPrefix(tag, "style"), strings.HasPrefix(tag, "head"):
+		// The element name is the tag text up to its first attribute.
+		// "<header>" starts with "head" but is not the head element, so a
+		// prefix match on the open paired with an exact match on the close
+		// would leave skip stuck above zero for the rest of the document.
+		name := tag
+		closing := strings.HasPrefix(name, "/")
+		if closing {
+			name = name[1:]
+		}
+		if j := strings.IndexAny(name, " 	\r\n\f/"); j >= 0 {
+			name = name[:j]
+		}
+		if closing {
+			name = "/" + name
+		}
+		switch name {
+		case "script", "style", "head":
 			skip++
 			continue
-		case tag == "/script" || tag == "/style" || tag == "/head":
+		case "/script", "/style", "/head":
 			if skip > 0 {
 				skip--
 			}

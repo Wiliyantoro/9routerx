@@ -2,12 +2,15 @@
 package dashboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	stdlog "log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -401,6 +404,38 @@ func TestRunUsageRefresh_FallsBackToSnapshotWhenRowIsUnreadable(t *testing.T) {
 	}
 	if spent != "rt-snapshot" {
 		t.Errorf("refresh spent %q, want the snapshot token when the row is unreadable", spent)
+	}
+}
+
+// TestPersistUsageTokens_LogsWhenTheRowCannotBeWritten pins the breadcrumb: the
+// exchange already spent the old refresh token, so a failed write leaves a
+// token the provider has invalidated on the row and the account logs itself out
+// on the next refresh. The snapshot must still carry the new token for the read
+// that follows, and the failure must reach the log naming the connection.
+func TestPersistUsageTokens_LogsWhenTheRowCannotBeWritten(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	t.Cleanup(cleanup)
+
+	var logs bytes.Buffer
+	previous := stdlog.Writer()
+	stdlog.SetOutput(&logs)
+	t.Cleanup(func() { stdlog.SetOutput(previous) })
+
+	h := &DashboardHandler{Repo: repo}
+	// No such row: MutateConnectionData fails on the read, which is the same
+	// persistence failure a busy or closed database produces.
+	conn := &models.ProviderConnection{ID: "conn-missing", Provider: "ollama"}
+	snapshot := map[string]any{"accessToken": "old-at", "refreshToken": "old-rt"}
+	h.persistUsageTokens(conn, snapshot, &oauth.TokenResult{AccessToken: "new-at", RefreshToken: "new-rt", ExpiresIn: 3600})
+
+	if snapshot["accessToken"] != "new-at" || snapshot["refreshToken"] != "new-rt" {
+		t.Errorf("snapshot = %v, want the rotated token even when the row write failed", snapshot)
+	}
+	logged := logs.String()
+	for _, want := range []string{"persist rotated credentials failed", "conn-missing", "ollama"} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("log output %q does not contain %q", logged, want)
+		}
 	}
 }
 

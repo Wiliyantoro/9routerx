@@ -61,8 +61,11 @@ func (h *MediaHandler) handleGeminiImage(w http.ResponseWriter, r *http.Request,
 	}
 
 	conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), "gemini", modelInfo.ConnectionID, nil, model)
-	if err != nil || connData == nil {
+	if err != nil {
 		return fmt.Errorf("no active connection for gemini: %w", err)
+	}
+	if conn == nil || connData == nil {
+		return fmt.Errorf("no active connection for gemini")
 	}
 	apiKey := chat.ExtractAPIKey(connData)
 	providerCfg, err := h.ChatH.GetProviderConfig("gemini", connData)
@@ -124,7 +127,7 @@ func (h *MediaHandler) handleGeminiImage(w http.ResponseWriter, r *http.Request,
 		if !handlerutil.IsProbeContext(r.Context()) {
 			cooldownSec, ok := geminiQuotaResetSeconds(respBody)
 			// (int seconds; LockConnectionModel takes an int)
-			if ok {
+			if ok && conn != nil {
 				_ = h.Repo.LockConnectionModel(conn.ID, model, int(cooldownSec), 0)
 			}
 		}

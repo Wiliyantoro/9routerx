@@ -949,6 +949,40 @@ func TestJailbreakImportTextStripsHTML(t *testing.T) {
 	}
 }
 
+// A tag whose name only starts with "head" must not open the skipped region:
+// <header> is not <head>, and </header> left the old prefix-matched skip depth
+// stuck, so everything after it was dropped.
+func TestJailbreakImportTextKeepsContentAfterHeader(t *testing.T) {
+	body := []byte(`<html><body><header>Nav</header><p>keep me</p></body></html>`)
+	got := jailbreakImportText(body, "text/html")
+	for _, want := range []string{"Nav", "keep me"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("text %q is missing %q", got, want)
+		}
+	}
+}
+
+// HTML also ends a tag name at a form feed or a slash. Missing either boundary
+// made "<script\fsrc=x>" and "<script/>" open no skipped region, so script text
+// leaked into the imported prompt.
+func TestJailbreakImportTextTagNameBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"form feed", "<script\fsrc=x>hidden</script><p>keep</p>"},
+		{"self closing slash", "<script/>hidden</script><p>keep</p>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := jailbreakImportText([]byte(tt.body), "text/html")
+			if strings.Contains(got, "hidden") || !strings.Contains(got, "keep") {
+				t.Fatalf("text %q should drop %q and keep %q", got, "hidden", "keep")
+			}
+		})
+	}
+}
+
 // A URL with no file name still names its preset, from the host.
 func TestJailbreakURLName(t *testing.T) {
 	tests := []struct {

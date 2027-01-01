@@ -310,15 +310,14 @@ func (h *DashboardHandler) HandleDuplicateJailbreakPreset(w http.ResponseWriter,
 		}
 		newID = base + "-copy"
 		for n := 2; ; n++ {
-			existing, err := h.Repo.GetJailbreakPreset(newID)
+			// Existence is a stored row, not a non-empty prompt: a
+			// rules-only preset has no prompt but its id is still taken.
+			taken, err := h.Repo.JailbreakPresetExists(newID)
 			if err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			// An absent preset comes back as an empty doc, not nil, so the
-			// "is this id free?" test is an empty prompt rather than a nil
-			// pointer — checking for nil looped forever.
-			if existing == nil || existing.Prompt == "" {
+			if !taken {
 				break
 			}
 			newID = fmt.Sprintf("%s-copy-%d", base, n)
@@ -326,6 +325,15 @@ func (h *DashboardHandler) HandleDuplicateJailbreakPreset(w http.ResponseWriter,
 	}
 	if newID == src.ID {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "duplicate id must differ from the source")
+		return
+	}
+	// SaveJailbreakPreset upserts by id, so a caller-supplied id that already
+	// exists would silently replace that preset; refuse it instead.
+	if taken, err := h.Repo.JailbreakPresetExists(newID); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	} else if taken {
+		handlerutil.WriteJSONError(w, http.StatusConflict, "preset id already exists")
 		return
 	}
 	clone := &db.JailbreakDoc{

@@ -147,8 +147,16 @@ func (h *DashboardHandler) HandleClearAuditLogs(w http.ResponseWriter, r *http.R
 		n   int64
 		err error
 	)
-	before := strings.TrimSpace(r.URL.Query().Get("before"))
-	if before != "" {
+	q := r.URL.Query()
+	before := strings.TrimSpace(q.Get("before"))
+	if q.Has("before") {
+		// A present but blank cutoff is the caller's mistake, not "no
+		// cutoff": clearing the whole trail on `?before=` would turn a typo
+		// into a full compliance wipe.
+		if before == "" {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid before timestamp: want RFC3339")
+			return
+		}
 		// A malformed cutoff is the caller's mistake, not a server failure:
 		// answer 400 here so the repo error below can stay a generic 500.
 		if _, perr := time.Parse(time.RFC3339, before); perr != nil {

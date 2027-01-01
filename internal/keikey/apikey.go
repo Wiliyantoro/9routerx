@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/yanstd888/9routerx/internal/handlerutil"
@@ -124,6 +125,11 @@ func decodeVerifier(encoded string) (memory uint32, iterations uint32, paralleli
 	var mem, t uint64
 	var p uint64
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &t, &p); err != nil {
+		return 0, 0, 0, nil, nil, false
+	}
+	// A tampered verifier must not reach argon2 with a zero cost (it panics)
+	// or with a value that truncates when narrowed to uint32/uint8.
+	if mem == 0 || mem > math.MaxUint32 || t == 0 || t > math.MaxUint32 || p == 0 || p > math.MaxUint8 {
 		return 0, 0, 0, nil, nil, false
 	}
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])

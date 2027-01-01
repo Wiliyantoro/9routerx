@@ -100,7 +100,7 @@ func TestResetFreeTierPeriodsDue(t *testing.T) {
 	stamp := func(provider, ts string) {
 		t.Helper()
 		if _, err := repo.db.Exec(
-			`UPDATE freeTierBudget SET usedThisPeriod = 900, lastUpdated = ? WHERE provider = ?`, ts, provider,
+			`UPDATE freeTierBudget SET usedThisPeriod = 900, lastUpdated = ?, periodStart = ? WHERE provider = ?`, ts, ts, provider,
 		); err != nil {
 			t.Fatalf("stamp %s: %v", provider, err)
 		}

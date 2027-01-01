@@ -98,6 +98,8 @@ func (h *DashboardHandler) HandleTOTPStatus(w http.ResponseWriter, r *http.Reque
 // secret + otpauth URI and stages it (not enabled yet) until the first code
 // verifies.
 func (h *DashboardHandler) HandleTOTPEnrollStart(w http.ResponseWriter, r *http.Request) {
+	totpMu.Lock()
+	defer totpMu.Unlock()
 	if _, err := h.readTOTPConfig(); err != nil {
 		log.Error("auth", "totp enroll read failed", "error", err)
 		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "two-factor configuration unreadable; fix the stored TOTP settings")
@@ -130,6 +132,8 @@ func (h *DashboardHandler) HandleTOTPEnrollVerify(w http.ResponseWriter, r *http
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
+	totpMu.Lock()
+	defer totpMu.Unlock()
 	cfg, err := h.readTOTPConfig()
 	if err != nil {
 		log.Error("auth", "totp verify read failed", "error", err)
@@ -167,6 +171,8 @@ func (h *DashboardHandler) HandleTOTPEnrollVerify(w http.ResponseWriter, r *http
 // HandleTOTPDisable serves POST /api/auth/totp/disable: clears the enrollment
 // (the operator's dashboard session already passed the step-up auth gate).
 func (h *DashboardHandler) HandleTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	totpMu.Lock()
+	defer totpMu.Unlock()
 	if err := h.writeTOTPConfig(auth.TOTPConfig{}); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -175,16 +181,15 @@ func (h *DashboardHandler) HandleTOTPDisable(w http.ResponseWriter, r *http.Requ
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"disabled": true})
 }
 
-// backupCodeMu serializes the match-and-burn of the backup-code list. Without
-// it two concurrent logins match the same snapshot and both mint a session,
-// losing the one-time property. One gateway process is covered; a deployment
-// sharing the data directory across processes would still need a conditional
-// update in the database.
-var backupCodeMu sync.Mutex
-
-// totpUseMu serializes the check-and-record of the last accepted TOTP step,
-// the same way backupCodeMu protects the backup codes.
-var totpUseMu sync.Mutex
+// totpMu serializes every read-modify-write of the TOTP settings blob:
+// enroll-start, enroll-verify, disable, and the login gate's two paths (the
+// LastUsedStep record and the backup-code burn). Two separate locks (or
+// unlocked writers) let each writer persist a stale full snapshot and undo the
+// other one: a burned backup code comes back and a used TOTP step is reset and
+// replayable. One gateway process is covered; a deployment sharing the data
+// directory across processes would still need a conditional update in the
+// database.
+var totpMu sync.Mutex
 
 // totpLoginGate is the login handler's second factor: when the enrollment is
 // enabled, a correct password alone is not enough. The code may be a TOTP
@@ -210,47 +215,36 @@ func (h *DashboardHandler) totpLoginGate(w http.ResponseWriter, r *http.Request,
 	if code == "" {
 		return true, false, nil
 	}
-	totpUseMu.Lock()
-	// Re-read under the lock: a concurrent login may already have used this code.
+	totpMu.Lock()
+	defer totpMu.Unlock()
+	// Re-read under the lock: a concurrent login may already have used this code
+	// or burned it as a backup code.
 	cfg, err = h.readTOTPConfig()
 	if err != nil {
-		totpUseMu.Unlock()
 		return false, false, err
 	}
 	step, ok := auth.VerifyTOTPCodeStep(cfg.Secret, code, time.Now())
 	if ok && step > cfg.LastUsedStep {
-		cfg.LastUsedStep = step
-		if err := h.writeTOTPConfig(cfg); err != nil {
+		next := cfg
+		next.LastUsedStep = step
+		if err := h.writeTOTPConfig(next); err != nil {
 			log.Warn("auth", "totp used step could not be recorded", "error", err)
 			ok = false
 		}
 	} else {
 		ok = false
 	}
-	totpUseMu.Unlock()
 	if ok {
 		return false, true, nil
 	}
-	backupCodeMu.Lock()
-	// Re-read under the lock: a concurrent login may already have burned it.
-	cfg, err = h.readTOTPConfig()
-	if err != nil {
-		backupCodeMu.Unlock()
-		return false, false, err
-	}
 	idx, matched := auth.MatchBackupCode(cfg.BackupCodes, code)
-	var burnErr error
-	if matched {
-		cfg.BackupCodes = auth.BurnBackupCode(cfg.BackupCodes, idx)
-		burnErr = h.writeTOTPConfig(cfg)
+	if !matched {
+		return false, false, nil
 	}
-	backupCodeMu.Unlock()
-	if matched {
-		if burnErr != nil {
-			log.Warn("auth", "totp backup code could not be burned", "error", burnErr)
-			return false, false, nil
-		}
-		return false, true, nil
+	cfg.BackupCodes = auth.BurnBackupCode(cfg.BackupCodes, idx)
+	if err := h.writeTOTPConfig(cfg); err != nil {
+		log.Warn("auth", "totp backup code could not be burned", "error", err)
+		return false, false, nil
 	}
-	return false, false, nil
+	return false, true, nil
 }

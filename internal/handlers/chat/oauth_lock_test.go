@@ -22,7 +22,8 @@ import (
 const oauthLockTestProvider = "oauth-lock-test"
 
 type oauthRefresherStub struct {
-	status int // 0 = succeed
+	status int    // 0 = succeed
+	body   string // token endpoint body; defaults to invalid_grant
 	calls  atomic.Int32
 }
 
@@ -32,7 +33,11 @@ func (s *oauthRefresherStub) refresher() oauth.Refresher {
 		if s.status == 0 {
 			return &oauth.TokenResult{AccessToken: "fresh-token", RefreshToken: "fresh-refresh", ExpiresIn: 3600}, nil
 		}
-		return nil, &providers.OAuthRefreshError{Status: s.status, Body: "invalid_grant"}
+		body := s.body
+		if body == "" {
+			body = "invalid_grant"
+		}
+		return nil, &providers.OAuthRefreshError{Status: s.status, Body: body}
 	}
 }
 
@@ -113,11 +118,13 @@ func TestRejectedOAuthRefreshParksAccount(t *testing.T) {
 	tests := []struct {
 		name       string
 		status     int
+		body       string
 		wantParked bool
 	}{
-		{"revoked grant is parked", http.StatusUnauthorized, true},
-		{"invalid request is not parked", http.StatusBadRequest, false},
-		{"token endpoint down is not parked", http.StatusInternalServerError, false},
+		{"revoked grant is parked", http.StatusUnauthorized, "", true},
+		{"dead grant on 400 is parked", http.StatusBadRequest, "invalid_grant", true},
+		{"unrelated 400 is not parked", http.StatusBadRequest, "invalid scope", false},
+		{"token endpoint down is not parked", http.StatusInternalServerError, "", false},
 	}
 
 	for _, entry := range entryPoints {
@@ -126,7 +133,7 @@ func TestRejectedOAuthRefreshParksAccount(t *testing.T) {
 				database, cleanup := setupChatTestDB(t)
 				defer cleanup()
 				dropSeededConn(t, database)
-				installRefresher(t, &oauthRefresherStub{status: tt.status})
+				installRefresher(t, &oauthRefresherStub{status: tt.status, body: tt.body})
 				insertOAuthConn(t, database, "conn-broken", 1, expiredOAuthData(t))
 
 				handler := NewChatHandler(db.NewRepo(database))
@@ -134,9 +141,21 @@ func TestRejectedOAuthRefreshParksAccount(t *testing.T) {
 					t.Fatal("expected the rejected refresh to report an error")
 				}
 
-				_, parked := db.ConnectionOAuthLockUntil(string(mustConnData(t, database, "conn-broken")))
+				data := mustConnData(t, database, "conn-broken")
+				_, parked := db.ConnectionOAuthLockUntil(string(data))
 				if parked != tt.wantParked {
 					t.Errorf("account parked = %v, want %v", parked, tt.wantParked)
+				}
+				if !tt.wantParked {
+					return
+				}
+				var stored map[string]any
+				if err := json.Unmarshal(data, &stored); err != nil {
+					t.Fatalf("unmarshal connection data: %v", err)
+				}
+				lastError, _ := stored["lastError"].(map[string]any)
+				if got, _ := lastError["status"].(float64); int(got) != tt.status {
+					t.Errorf("lastError.status = %v, want %d", lastError["status"], tt.status)
 				}
 			})
 		}

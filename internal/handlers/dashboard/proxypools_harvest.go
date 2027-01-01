@@ -144,6 +144,14 @@ func (h *DashboardHandler) HandleHarvestProxyPool(w http.ResponseWriter, r *http
 		}
 	}
 
+	// Before writing anything, make sure the caller is still there. A
+	// cancelled request context makes in-flight probes fail for the wrong
+	// reason, and treating those as dead would prune live candidates.
+	if err := r.Context().Err(); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "proxy probe aborted; pool not updated")
+		return
+	}
+
 	if err := h.Repo.UpdateProxyPool(id, map[string]any{"urls": final}); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -195,15 +203,19 @@ func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []stri
 	var mu sync.Mutex
 	jobs := make(chan string, len(candidates))
 	var wg sync.WaitGroup
-	workerCtx, cancel := context.WithTimeout(ctx, harvestProbeTimeout)
-	defer cancel()
+	// One deadline per candidate inside the worker, not one deadline for
+	// the whole batch: a 500-entry batch with 8 workers can outlast a single
+	// batch-wide deadline, and a probe cancelled by that deadline scores
+	// false, indistinguishable from a dead proxy.
 	for i := 0; i < harvestProbeWorkers; i++ {
 		wg.Add(1)
 		go func() {
 			defer handlerutil.RecoverWorker("proxy-harvest-probe")
 			defer wg.Done()
 			for candidate := range jobs {
-				ok := probeOneCandidate(workerCtx, h, candidate)
+				candidateCtx, cancel := context.WithTimeout(ctx, harvestProbeTimeout)
+				ok := probeOneCandidate(candidateCtx, h, candidate)
+				cancel()
 				mu.Lock()
 				out[candidate] = ok
 				mu.Unlock()
@@ -215,6 +227,12 @@ func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []stri
 	}
 	close(jobs)
 	wg.Wait()
+	// A cancelled parent context (client disconnect, server shutdown) is
+	// not a verdict: refuse to score the batch instead of returning false
+	// for every probe it interrupted.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("proxy probe aborted: %w", err)
+	}
 	if len(out) != len(candidates) {
 		return nil, fmt.Errorf("proxy probe incomplete: %d of %d candidates scored", len(out), len(candidates))
 	}

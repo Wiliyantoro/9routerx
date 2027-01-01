@@ -86,6 +86,19 @@ func (h *ChatHandler) comboBudgetGate(ctx context.Context, w http.ResponseWriter
 	}
 	if budget.BreachMode() == budget.BreachModeDowngrade {
 		if restricted, ok := cheapestComboMembers(comboModels); ok {
+			if d.Spend.Micros < limits.LimitMicros {
+				rel, reserved := reserveComboSpend(comboName, limits.LimitMicros, d.Spend.Micros, estimateComboRequestCost(body, restricted))
+				if !reserved {
+					rejectComboBudget(w, d, comboName)
+					return comboModels, true, nil
+				}
+				log.Warn("combo-budget", "downgrade",
+					"combo", comboName,
+					"spent", budget.FormatMicros(d.Spend.Micros),
+					"limit", budget.FormatMicros(d.Limits.LimitMicros))
+				w.Header().Set("X-Budget-Downgraded", "combo:"+comboName)
+				return restricted, false, rel
+			}
 			log.Warn("combo-budget", "downgrade",
 				"combo", comboName,
 				"spent", budget.FormatMicros(d.Spend.Micros),

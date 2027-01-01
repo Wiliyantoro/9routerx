@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yanstd888/9routerx/internal/fastjson"
 	"github.com/yanstd888/9routerx/internal/handlerutil"
 	"github.com/yanstd888/9routerx/internal/middleware"
 )
@@ -133,7 +134,7 @@ func Inbound(store PolicyStore, audit Audit, sw Switch) func(http.Handler) http.
 			_ = r.Body.Close()
 
 			var payload map[string]any
-			if err := json.Unmarshal(body, &payload); err != nil {
+			if err := fastjson.UnmarshalNumbered(body, &payload); err != nil {
 				// Non-JSON body (a proxy relay, a raw upload) has no text
 				// structure to walk. Without a policy the handler owns it;
 				// with one, an uninspectable body must not be delivered.

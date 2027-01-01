@@ -40,8 +40,15 @@ func NewFileHandler(repo *db.Repo) *FileHandler {
 func (h *FileHandler) HandleCreateFile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	err := r.ParseMultipartForm(32 << 20) // 32 MB max
+	const maxUpload = 32 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	err := r.ParseMultipartForm(maxUpload)
 	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			handlerutil.WriteJSONError(w, http.StatusRequestEntityTooLarge, "Upload exceeds 32 MB limit")
+			return
+		}
 		// Parse errors can name the temp file it spilled to, so the detail
 		// stays in the log. The two sentinel causes are fixed sentences and
 		// tell the client what to change, so they are safe to keep.

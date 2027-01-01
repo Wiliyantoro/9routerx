@@ -338,9 +338,21 @@ func (o *Outbound) writeRawFrames(window []pendingFrame) error {
 	return nil
 }
 
-// encodePayload re-encodes a decoded payload carrying one judged string.
+// encodePayload re-encodes a decoded payload after masking, carrying the masked
+// form of every judged string payloadText returned.
+//
+// A single frame can hold several judged slots (content plus tool-call
+// arguments, or an Anthropic text plus partial_json delta). Handing the joined
+// masked text to the first slot would leave the rest with their original,
+// unredacted text, so it is distributed back over the slots by their original
+// lengths.
 func encodePayload(payload map[string]any, text string) []byte {
-	setPayloadText(payload, []string{text})
+	original := payloadText(payload)
+	spans := make([]int, len(original))
+	for i, part := range original {
+		spans[i] = len(part)
+	}
+	setPayloadText(payload, remap(joinText(original), text, spans))
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		// A payload that decoded cleanly always re-encodes, so this would be a

@@ -227,6 +227,36 @@ func TestHandleCreateProviderNode_RejectsUnusableSuffix(t *testing.T) {
 	}
 }
 
+// A rename destination may still have settings entries even when no node
+// currently owns that id. It must surface as a conflict, not a 500, and must
+// leave the settings untouched.
+func TestApplyProviderNodeRename_SettingsCollisionIsConflict(t *testing.T) {
+	repo, cleanup := setupNodeTestDB(t)
+	defer cleanup()
+	if _, err := repo.CreateProviderNode("old", "openai-compatible", "Old",
+		`{"prefix":"old","apiType":"chat","baseUrl":"https://old.example/v1"}`); err != nil {
+		t.Fatalf("seed node: %v", err)
+	}
+	const settingsData = `{"providerStrategies":{"old":{"mode":"a"},"new":{"mode":"b"}}}`
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, settingsData,
+	); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+
+	h := &DashboardHandler{Repo: repo}
+	rec := httptest.NewRecorder()
+	if _, ok := h.applyProviderNodeRename(rec, "old", "new"); ok {
+		t.Fatal("applyProviderNodeRename succeeded despite settings collision")
+	}
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusConflict, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "PROVIDER_NODE_SETTINGS_CONFLICT") {
+		t.Errorf("body %s should carry the typed conflict code", rec.Body.String())
+	}
+}
+
 // Two endpoints cannot share a provider id: the second create is a conflict the
 // user resolves by choosing another suffix, not a 500 from the primary key.
 func TestHandleCreateProviderNode_SuffixCollisionIsConflict(t *testing.T) {

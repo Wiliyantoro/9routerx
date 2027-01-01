@@ -69,3 +69,16 @@ func TestSanitizeRefusalOutput_TwoWay(t *testing.T) {
 		}
 	})
 }
+
+func TestSanitizeRefusalOutputKeepsFencedCodeSharingRefusalSegment(t *testing.T) {
+	got := SanitizeRefusalOutput("```x```I cannot help.")
+	if !strings.Contains(got, "```x```") {
+		t.Fatalf("fenced code block was dropped: %q", got)
+	}
+	if strings.Contains(strings.ToLower(got), "i cannot help") {
+		t.Errorf("refusal prose was kept: %q", got)
+	}
+	if got == RefusalFallbackText {
+		t.Errorf("got the fallback text even though a code block remained")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -58,8 +59,11 @@ func (r usageResult) toResponse() map[string]any {
 		if r.plan != "" {
 			out["plan"] = r.plan
 		}
-		if len(r.quotas) > 0 {
-			out["quotas"] = r.quotas
+		// extra must survive the message path too: the codex no-windows
+		// branch carries the reset-credit count here and the dashboard
+		// reads it off the response, not off the Go struct.
+		for k, v := range r.extra {
+			out[k] = v
 		}
 		return out
 	}
@@ -232,12 +236,26 @@ func connectionBaseURL(data map[string]any) string {
 	return ""
 }
 
+// usageFetchReply is one usage API call's outcome: the upstream status, body,
+// and error.
+type usageFetchReply struct {
+	status int
+	out    []byte
+	err    error
+}
+
+// errUsageWorkerPanic is what a worker delivers when fn panics, so the caller
+// reports a failed fetch instead of parsing the zero reply as a success.
+var errUsageWorkerPanic = errors.New("usage fetch worker panicked")
+
 // runUsageFetch runs one usage API fetch in a goroutine and always delivers a
-// value on ch, even when fn panics: RecoverWorker swallows the panic, and the
-// deferred send keeps the waiting receiver from blocking forever.
-func runUsageFetch[T any](ch chan<- T, label string, fn func() T) {
+// reply on ch, even when fn panics: RecoverWorker swallows the panic, and the
+// deferred send keeps the waiting receiver from blocking forever. The reply is
+// seeded with a failure and only overwritten by a completed fn, so a panic can
+// never reach the caller as a zero-value "success".
+func runUsageFetch(ch chan<- usageFetchReply, label string, fn func() usageFetchReply) {
 	go func() {
-		var out T
+		out := usageFetchReply{err: errUsageWorkerPanic}
 		defer func() { ch <- out }()
 		defer handlerutil.RecoverWorker(label)
 		out = fn()
@@ -688,20 +706,15 @@ func fetchCommandCodeUsage(ctx context.Context, apiKey string) usageResult {
 	if orgID != "" {
 		q = "?orgId=" + url.QueryEscape(orgID)
 	}
-	type res struct {
-		status int
-		out    []byte
-		err    error
-	}
-	creditsCh := make(chan res, 1)
-	subsCh := make(chan res, 1)
-	runUsageFetch(creditsCh, "usage-providers", func() res {
+	creditsCh := make(chan usageFetchReply, 1)
+	subsCh := make(chan usageFetchReply, 1)
+	runUsageFetch(creditsCh, "usage-providers", func() usageFetchReply {
 		s, _, o, e := usageGet(ctx, base+"/alpha/billing/credits"+q, headers)
-		return res{s, o, e}
+		return usageFetchReply{s, o, e}
 	})
-	runUsageFetch(subsCh, "usage-providers", func() res {
+	runUsageFetch(subsCh, "usage-providers", func() usageFetchReply {
 		s, _, o, e := usageGet(ctx, base+"/alpha/billing/subscriptions"+q, headers)
-		return res{s, o, e}
+		return usageFetchReply{s, o, e}
 	})
 	creditsRes, subsRes := <-creditsCh, <-subsCh
 	if creditsRes.err != nil || subsRes.err != nil {
@@ -1608,20 +1621,15 @@ func fetchGrokCliUsage(ctx context.Context, accessToken string, psd map[string]a
 		return usageResult{message: "Grok CLI access token not available."}
 	}
 	headers := grokCliHeaders(accessToken, psd)
-	type fetchRes struct {
-		status int
-		out    []byte
-		err    error
-	}
-	billingCh := make(chan fetchRes, 1)
-	userCh := make(chan fetchRes, 1)
-	runUsageFetch(billingCh, "usage-providers", func() fetchRes {
+	billingCh := make(chan usageFetchReply, 1)
+	userCh := make(chan usageFetchReply, 1)
+	runUsageFetch(billingCh, "usage-providers", func() usageFetchReply {
 		s, _, o, e := usageGet(ctx, grokCliBillingURL, headers)
-		return fetchRes{s, o, e}
+		return usageFetchReply{s, o, e}
 	})
-	runUsageFetch(userCh, "usage-providers", func() fetchRes {
+	runUsageFetch(userCh, "usage-providers", func() usageFetchReply {
 		s, _, o, e := usageGet(ctx, grokCliUserURL, headers)
-		return fetchRes{s, o, e}
+		return usageFetchReply{s, o, e}
 	})
 	billingRes, userRes := <-billingCh, <-userCh
 	if billingRes.err != nil {

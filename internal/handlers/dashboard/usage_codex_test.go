@@ -188,4 +188,15 @@ func TestFetchCodexUsage_KeepsResetCreditsWhenNoWindowsParse(t *testing.T) {
 	if got, _ := credits["availableCount"].(int); got != 3 {
 		t.Errorf("availableCount = %v, want 3", credits["availableCount"])
 	}
+
+	// The dashboard reads the count off the serialized response, so the
+	// message branch of toResponse must carry it too.
+	resp := res.toResponse()
+	respCredits, ok := resp["resetCredits"].(map[string]any)
+	if !ok {
+		t.Fatalf("resetCredits missing from toResponse() on the no-windows path: %v", resp)
+	}
+	if got, _ := respCredits["availableCount"].(int); got != 3 {
+		t.Errorf("response availableCount = %v, want 3", respCredits["availableCount"])
+	}
 }

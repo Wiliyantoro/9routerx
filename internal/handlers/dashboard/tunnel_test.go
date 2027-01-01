@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/yanstd888/9routerx/internal/tunnel"
 )
 
 // stubTailscaleHost pins both tailscale seams for the duration of the test.
@@ -379,5 +382,183 @@ func TestTailscaleInstallRoute_PinsContract(t *testing.T) {
 	}
 	if rec.Code != http.StatusOK && rec.Code != http.StatusBadRequest && rec.Code != http.StatusInternalServerError {
 		t.Fatalf("tailscale-install returned %d, want a contract-fulfilling status", rec.Code)
+	}
+}
+
+func TestTailscaleInstallEmitsNewlineDelimitedJSON(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.UpdateSettingsRaw(map[string]any{
+		"requireLogin":  true,
+		"requireApiKey": true,
+	}); err != nil {
+		t.Fatalf("UpdateSettingsRaw: %v", err)
+	}
+	origInstall := tailscaleInstallFn
+	tailscaleInstallFn = func(ctx context.Context, plan tailscaleInstallPlan) ([]byte, error) {
+		return []byte("installed \"ok\"\nnext"), nil
+	}
+	t.Cleanup(func() {
+		tailscaleInstallFn = origInstall
+	})
+
+	h := NewDashboardHandler(repo)
+	req := httptest.NewRequest(http.MethodPost, "/api/tunnel/tailscale-install", nil)
+	rec := httptest.NewRecorder()
+	h.HandleTailscaleInstall(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.HasSuffix(body, "\n") {
+		t.Fatalf("NDJSON stream does not end with a newline: %q", body)
+	}
+	lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want 3: %q", len(lines), body)
+	}
+	wantSteps := []string{"start", "done", "ready"}
+	for i, line := range lines {
+		var rec struct {
+			Step   string `json:"step"`
+			Output string `json:"output"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("line %d is not valid JSON: %v (%q)", i, err, line)
+		}
+		if rec.Step != wantSteps[i] {
+			t.Errorf("line %d step = %q, want %q", i, rec.Step, wantSteps[i])
+		}
+		if i == 1 && rec.Output != "installed \"ok\"\nnext" {
+			t.Errorf("done output = %q, want original command output", rec.Output)
+		}
+	}
+}
+
+// TestTunnelEnablePersistsCloudflareAccountAndZoneForRepair pins finding 144:
+// the enable request carries the Cloudflare account and zone Auto Setup just
+// resolved, and discarding them made the repair path list /accounts again —
+// failing for a token without Account:Read. Both must be persisted and read
+// back by repair-origin without an /accounts request.
+func TestTunnelEnablePersistsCloudflareAccountAndZoneForRepair(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.UpdateSettingsRaw(map[string]any{
+		"requireLogin":  true,
+		"requireApiKey": true,
+	}); err != nil {
+		t.Fatalf("seed gate settings: %v", err)
+	}
+
+	origEnable := tunnelEnableFn
+	tunnelEnableFn = func(_ context.Context, opts tunnel.Options) (*tunnel.EnableResult, error) {
+		return &tunnel.EnableResult{
+			Success:   true,
+			TunnelURL: "https://router.example.com",
+			ShortID:   "abc123",
+			PublicURL: "https://abc123-tunnel.us",
+			Mode:      tunnel.ModeAuto,
+		}, nil
+	}
+	t.Cleanup(func() { tunnelEnableFn = origEnable })
+
+	h := NewDashboardHandler(repo)
+	body := `{"cfApiToken":"cf-token","cfAccountId":"acc-123","cfZone":"example.com","customDomain":"router.example.com"}`
+	rec := httptest.NewRecorder()
+	h.HandleTunnelEnable(rec, httptest.NewRequest(http.MethodPost, "/api/tunnel/enable", strings.NewReader(body)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	raw, err := repo.GetSettingsRaw()
+	if err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	for key, want := range map[string]string{
+		"tunnelCfApiToken":  "cf-token",
+		"tunnelCfAccountId": "acc-123",
+		"tunnelCfZone":      "example.com",
+	} {
+		if got, _ := raw[key].(string); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/accounts/acc-123/cfd_tunnel":
+			_, _ = w.Write([]byte(`{"success":true,"errors":[],"result":[{"id":"tun-1","name":"router-example-com"}],"result_info":{"page":1,"per_page":100,"total_count":1}}`))
+		case r.Method == http.MethodPut && r.URL.Path == "/accounts/acc-123/cfd_tunnel/tun-1/configurations":
+			_, _ = w.Write([]byte(`{"success":true,"errors":[],"result":{}}`))
+		default:
+			t.Errorf("unexpected Cloudflare API request %s %s", r.Method, r.URL.Path)
+			http.Error(w, "unexpected", http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	t.Cleanup(tunnel.SetCloudflareAPIBaseForTest(srv.URL))
+
+	repairRec := httptest.NewRecorder()
+	h.HandleTunnelRepairOrigin(repairRec, httptest.NewRequest(http.MethodPost, "/api/tunnel/repair-origin", nil))
+	if repairRec.Code != http.StatusOK {
+		t.Fatalf("repair-origin status = %d, body = %s", repairRec.Code, repairRec.Body.String())
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range paths {
+		if strings.HasSuffix(p, "/accounts") {
+			t.Errorf("repair-origin listed accounts instead of using the stored account id: %s", p)
+		}
+	}
+	if len(paths) != 2 {
+		t.Errorf("Cloudflare API requests = %v, want exactly the tunnel lookup and ingress update", paths)
+	}
+}
+
+// TestTunnelEnableKeepsStoredCloudflareAccountAndZoneWhenOmitted pins that an
+// enable request which omits the account or zone does not erase the values
+// already saved from an earlier Auto Setup.
+func TestTunnelEnableKeepsStoredCloudflareAccountAndZoneWhenOmitted(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.UpdateSettingsRaw(map[string]any{
+		"requireLogin":      true,
+		"requireApiKey":     true,
+		"tunnelCfAccountId": "acc-stored",
+		"tunnelCfZone":      "stored.example.com",
+	}); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+
+	origEnable := tunnelEnableFn
+	tunnelEnableFn = func(_ context.Context, _ tunnel.Options) (*tunnel.EnableResult, error) {
+		return &tunnel.EnableResult{Success: true, TunnelURL: "https://stored.example.com", ShortID: "abc123", PublicURL: "https://abc123-tunnel.us", Mode: tunnel.ModeAuto}, nil
+	}
+	t.Cleanup(func() { tunnelEnableFn = origEnable })
+
+	h := NewDashboardHandler(repo)
+	rec := httptest.NewRecorder()
+	h.HandleTunnelEnable(rec, httptest.NewRequest(http.MethodPost, "/api/tunnel/enable", strings.NewReader(`{"cfApiToken":"cf-token"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	raw, err := repo.GetSettingsRaw()
+	if err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	if got, _ := raw["tunnelCfAccountId"].(string); got != "acc-stored" {
+		t.Errorf("tunnelCfAccountId = %q, want stored value preserved", got)
+	}
+	if got, _ := raw["tunnelCfZone"].(string); got != "stored.example.com" {
+		t.Errorf("tunnelCfZone = %q, want stored value preserved", got)
 	}
 }

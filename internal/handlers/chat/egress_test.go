@@ -98,6 +98,28 @@ func TestResolveEgress_ReportsThePathARequestLeftBy(t *testing.T) {
 			cfg:      &providers.ProviderConfig{BaseURL: "https://api.openai.com/v1/chat/completions"},
 			wantKind: "http", wantValue: "http://legacy.proxy:3128",
 		},
+		{
+			// The label lands on every usage row, so a proxy URL with userinfo
+			// would print the password on every request.
+			name: "a legacy proxy URL never prints its credentials",
+			connData: &ConnectionData{
+				ConnectionProxyEnabled: true,
+				ConnectionProxyURL:     "http://user:secret@proxy.example:8080",
+			},
+			cfg:      &providers.ProviderConfig{BaseURL: "https://api.openai.com/v1/chat/completions"},
+			wantKind: "http", wantValue: "http://proxy.example:8080",
+		},
+		{
+			name: "providerSpecificData proxy URL is redacted too",
+			connData: &ConnectionData{
+				ProviderSpecificData: map[string]any{
+					"connectionProxyEnabled": true,
+					"connectionProxyUrl":     "http://user:secret@legacy.proxy:3128",
+				},
+			},
+			cfg:      &providers.ProviderConfig{BaseURL: "https://api.openai.com/v1/chat/completions"},
+			wantKind: "http", wantValue: "http://legacy.proxy:3128",
+		},
 	}
 
 	for _, tt := range tests {

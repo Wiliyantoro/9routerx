@@ -74,7 +74,8 @@ func (h *DashboardHandler) HandlePatchAutoBackup(w http.ResponseWriter, r *http.
 
 	cfg, err := h.Repo.GetAutoBackupConfig(ctx)
 	if err != nil {
-		cfg = db.DefaultAutoBackupConfig()
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 
 	if patch.Enabled != nil {

@@ -291,33 +291,15 @@ func ProvideServer(p ServerParams) *http.Server {
 
 			log.Printf("9RouterX Proxy (%s) starting on port %d", updater.CurrentVersion, p.Config.Port)
 
+			ln, err := listenServer(addr)
+			if err != nil {
+				return fmt.Errorf("listen on %s: %w", addr, err)
+			}
+
 			go func() {
-				// With the handoff opted in, the listener is created here so a
-				// copy can stay open across the next restart; a socket taken
-				// from the process before is served on directly, so the port
-				// never closes between them.
-				var err error
-				switch ln := handoff.ServeListener(); {
-				case ln != nil:
-					if holdErr := handoff.Hold(ln); holdErr != nil {
-						log.Printf("[handoff] cannot keep the taken socket: %v", holdErr)
-					}
-					err = server.Serve(ln)
-				case handoff.Active():
-					var lc net.ListenConfig
-					ln, lerr := lc.Listen(context.Background(), "tcp", addr)
-					if lerr != nil {
-						log.Fatalf("Server failed: %v", lerr)
-					}
-					if holdErr := handoff.Hold(ln); holdErr != nil {
-						log.Printf("[handoff] cannot keep the socket for a restart: %v", holdErr)
-					}
-					err = server.Serve(ln)
-				default:
-					err = server.ListenAndServe()
-				}
-				if err != nil && err != http.ErrServerClosed {
-					log.Fatalf("Server failed: %v", err)
+				if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
+					log.Printf("Server failed: %v", err)
+					shutdown.RequestStop()
 				}
 			}()
 
@@ -369,6 +351,31 @@ func ProvideServer(p ServerParams) *http.Server {
 	})
 
 	return server
+}
+
+// listenServer acquires the listener before the serve goroutine starts, so a
+// bind failure is returned from the Fx OnStart hook instead of terminating the
+// process from a goroutine.
+func listenServer(addr string) (net.Listener, error) {
+	// With the handoff opted in, a socket taken from the previous process is
+	// served on directly, so the port never closes between them.
+	if ln := handoff.ServeListener(); ln != nil {
+		if holdErr := handoff.Hold(ln); holdErr != nil {
+			log.Printf("[handoff] cannot keep the taken socket: %v", holdErr)
+		}
+		return ln, nil
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	if handoff.Active() {
+		if holdErr := handoff.Hold(ln); holdErr != nil {
+			log.Printf("[handoff] cannot keep the socket for a restart: %v", holdErr)
+		}
+	}
+	return ln, nil
 }
 
 // startApiKeyUsageFlush flushes the per-key usage counters on a background

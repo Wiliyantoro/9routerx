@@ -263,6 +263,10 @@ func (h *DashboardHandler) arenaBaseURL(alias string, conn *models.ProviderConne
 // same /v1 handling the connection probe's URL derivation uses: a base that
 // already ends in /v1 gets just the path appended.
 func arenaChatEndpoint(base string) string {
+	base = strings.TrimRight(base, "/")
+	if strings.HasSuffix(base, "/chat/completions") {
+		return base
+	}
 	if strings.HasSuffix(base, "/v1") {
 		return base + "/chat/completions"
 	}

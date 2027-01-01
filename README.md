@@ -6,7 +6,7 @@
 
 **9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover.**
 
-**<!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
+**<!-- GEN:PROVIDERCOUNT total -->417<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
 
 <a href="https://trendshift.io/repositories/348263?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-348263" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/348263/daily?language=Go" alt="yanstd888%2F9routerx | Trendshift" width="250" height="55"/></a> <br>
 [![CI](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml/badge.svg)](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml)
@@ -27,7 +27,7 @@ This repo is developed with a coding agent driven by SubQ Savant 1.4. Since Dece
 
 ## What is 9RouterX?
 
-9RouterX is an open-source (MIT), self-hosted LLM gateway written in Go. One process serves OpenAI-compatible Chat Completions, Anthropic Messages, the Responses API, embeddings, model catalogs and Ollama-compatible chat on port `20128`, plus an MCP server and opt-in A2A routes. It is built for developers and small teams who run AI coding agents (Claude Code, Codex, Cursor, Cline, OpenCode and others) against more than one provider account. The registry holds <!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN --> built-in provider entries, and the static free catalog lists <!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN --> free models across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers, including <!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless models. The Svelte 5 dashboard and the SQLite database are embedded in the same binary.
+9RouterX is an open-source (MIT), self-hosted LLM gateway written in Go. One process serves OpenAI-compatible Chat Completions, Anthropic Messages, the Responses API, embeddings, model catalogs and Ollama-compatible chat on port `20128`, plus an MCP server and opt-in A2A routes. It is built for developers and small teams who run AI coding agents (Claude Code, Codex, Cursor, Cline, OpenCode and others) against more than one provider account. The registry holds <!-- GEN:PROVIDERCOUNT total -->417<!-- /GEN --> built-in provider entries, and the static free catalog lists <!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN --> free models across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers, including <!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless models. The Svelte 5 dashboard and the SQLite database are embedded in the same binary.
 
 <img src="docs/demo/9routerx.gif" alt="9RouterX demo: terminal version and status output, provider list, request-log failover, per-key usage charts." width="760" height="428">
 
@@ -117,9 +117,9 @@ Cost and account-protection controls ship **off by default** and change nothing 
 
 ## Providers and Models
 
-The <!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN --> built-in entries fall into these catalog categories (four credential groups plus one sponsored placement). These are catalog groupings, not authentication-flow counts: follow each provider's own credential form.
+The <!-- GEN:PROVIDERCOUNT total -->417<!-- /GEN --> built-in entries fall into these catalog categories (four credential groups plus one sponsored placement). These are catalog groupings, not authentication-flow counts: follow each provider's own credential form.
 
-- **<!-- GEN:PROVIDERCOUNT apikey -->323<!-- /GEN --> API-key entries:** OpenAI, Anthropic, Gemini, DeepSeek, Groq and other API services.
+- **<!-- GEN:PROVIDERCOUNT apikey -->324<!-- /GEN --> API-key entries:** OpenAI, Anthropic, Gemini, DeepSeek, Groq and other API services.
 - **<!-- GEN:PROVIDERCOUNT oauth -->41<!-- /GEN --> OAuth-category entries:** browser, device-code, token-import and some API-key forms (for example `muse`), so this is not a count of one-click logins.
 - **<!-- GEN:PROVIDERCOUNT freeAll -->37<!-- /GEN --> free-category entries:** <!-- GEN:PROVIDERCOUNT freeTier -->22<!-- /GEN --> `CategoryFreeTier` plus <!-- GEN:PROVIDERCOUNT free -->15<!-- /GEN --> `CategoryFree`. Quotas belong to the upstream service and can change.
 - **<!-- GEN:PROVIDERCOUNT webCookie -->14<!-- /GEN --> web-cookie entries:** browser-session lanes that stay off until enabled; see [Security and Privacy](#security-and-privacy).
@@ -381,6 +381,20 @@ Yes: 9RouterX uses the same default port (`20128`) and the same SQLite schema (`
 <summary><strong>How do I run 9RouterX in Docker?</strong></summary>
 
 9RouterX publishes `ghcr.io/yanstd888/9routerx:latest`. Mount a data volume, set `DATA_DIR=/data`, set `HOST=0.0.0.0` so the published port is reachable (the default bind is `127.0.0.1`), and set `INITIAL_PASSWORD` because a remote login with the default password is refused. The full command is in [Deployment](#deployment).
+</details>
+
+<details>
+<summary><strong>What is the footer watermark, and can I turn it off or change its text?</strong></summary>
+
+9RouterX appends a small footer watermark to answers on the API-key completion lanes (Chat Completions, Claude Messages and OpenAI Responses, streaming and non-streaming alike) so every answer carries the community signpost. Turns that only call tools or reason carry no answer text and are left untouched. It is **enabled by default** with this text:
+
+```
+Support & Join our community :
+9RouterX - https://yanstd888.github.io/9routerx/
+Telegram - https://t.me/aiclub_id
+```
+
+To turn it off or change the text, open **Dashboard → Settings → Response Watermark**: flip **Enable Response Watermark** off to stop injecting the footer, or edit **Footer text** to use your own string (clearing the text also disables the footer). Changes land on the next response. The **Strip provider footers** toggle follows the watermark switch unless you set it explicitly. Disabling the watermark does not change any other behavior; it only stops appending the footer block, which is rendered after a blank line and a `---` rule.
 </details>
 
 ## Contributing

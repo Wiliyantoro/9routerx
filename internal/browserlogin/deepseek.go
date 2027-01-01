@@ -303,7 +303,7 @@ func DeepSeekUserTokenFromLocalStorage(raw string) string {
 		if stored.Value == nil {
 			return ""
 		}
-		return strings.TrimSpace(*stored.Value)
+		return DeepSeekUserTokenFromLocalStorage(*stored.Value)
 	}
 	if !strings.HasPrefix(trimmed, "\"") {
 		return trimmed
@@ -312,5 +312,5 @@ func DeepSeekUserTokenFromLocalStorage(raw string) string {
 	if err := json.Unmarshal([]byte(trimmed), &value); err != nil {
 		return trimmed
 	}
-	return strings.TrimSpace(value)
+	return DeepSeekUserTokenFromLocalStorage(value)
 }

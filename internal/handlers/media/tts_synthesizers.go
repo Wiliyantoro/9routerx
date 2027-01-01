@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -148,11 +149,9 @@ func getBingToken(ctx context.Context, client *http.Client) (string, string, str
 	return bingKey, bingToken, bingCookie, nil
 }
 
-// SynthesizeEdgeTTS synthesizes text to speech using Microsoft Edge / Bing translator.
-func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice string) ([]byte, error) {
-	if strings.TrimSpace(text) == "" {
-		return nil, fmt.Errorf("empty text for TTS")
-	}
+// edgeTTSSSML builds the SSML payload for Edge TTS with every interpolated
+// value XML-escaped so user text cannot break or inject markup.
+func edgeTTSSSML(text, voice string) string {
 	if voice == "" || voice == "default" || voice == "alloy" {
 		voice = "en-US-AriaNeural"
 	}
@@ -165,14 +164,28 @@ func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice str
 	if strings.Contains(strings.ToLower(voice), "male") && !strings.Contains(strings.ToLower(voice), "female") {
 		gender = "Male"
 	}
+	var b strings.Builder
+	escape := func(s string) string {
+		b.Reset()
+		_ = xml.EscapeText(&b, []byte(s))
+		return b.String()
+	}
+	return fmt.Sprintf("<speak version='1.0' xml:lang='%s'><voice xml:lang='%s' xml:gender='%s' name='%s'><prosody rate='0.00%%'>%s</prosody></voice></speak>",
+		escape(lang), escape(lang), escape(gender), escape(voice), escape(text))
+}
+
+// SynthesizeEdgeTTS synthesizes text to speech using Microsoft Edge / Bing translator.
+func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice string) ([]byte, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("empty text for TTS")
+	}
 
 	key, token, cookie, err := getBingToken(ctx, client)
 	if err != nil {
 		return nil, err
 	}
 
-	ssml := fmt.Sprintf("<speak version='1.0' xml:lang='%s'><voice xml:lang='%s' xml:gender='%s' name='%s'><prosody rate='0.00%%'>%s</prosody></voice></speak>",
-		lang, lang, gender, voice, text)
+	ssml := edgeTTSSSML(text, voice)
 
 	form := url.Values{}
 	form.Set("ssml", ssml)

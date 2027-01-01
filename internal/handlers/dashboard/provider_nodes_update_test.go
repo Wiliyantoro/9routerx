@@ -304,3 +304,43 @@ func TestHandleGetConnectionModels_Antigravity(t *testing.T) {
 		t.Fatalf("expected 1 probe call, got %d", len(*calls))
 	}
 }
+
+// A failed data update must not leave the node renamed: the rename is a
+// committed write of its own, so doing it first stranded the node under the
+// new id with the old blob while the old URL stopped resolving.
+func TestHandleUpdateProviderNode_UpdateFailureKeepsOriginalID(t *testing.T) {
+	repo, cleanup := setupNodeTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+
+	const oldID = "openai-compatible-chat-old"
+	const newID = "openai-compatible-chat-new"
+	if _, err := repo.CreateProviderNode(oldID, "openai-compatible", "Old",
+		`{"prefix":"old","apiType":"chat","baseUrl":"https://old.example/v1"}`); err != nil {
+		t.Fatalf("seed node: %v", err)
+	}
+	// Fail only the data update: the rename writes the id column, so a trigger
+	// keyed on the id staying put reproduces a DB error in UpdateProviderNode
+	// alone instead of breaking the rename first.
+	if _, err := repo.RawDB().Exec(`CREATE TRIGGER fail_node_data_update
+		BEFORE UPDATE OF data ON providerNodes WHEN NEW.id = OLD.id
+		BEGIN SELECT RAISE(ABORT, 'injected update failure'); END;`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	rec := putNode(t, router, oldID,
+		`{"name":"New","prefix":"new","apiType":"chat","baseUrl":"https://new.example/v1","urlSuffix":"new"}`)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+	node, _, err := repo.GetProviderNodeByID(oldID)
+	if err != nil || node == nil {
+		t.Fatalf("node must stay under its original id after a failed update: node=%v err=%v", node, err)
+	}
+	if node.Name == nil || *node.Name != "Old" {
+		t.Errorf("node name = %v, want the untouched Old", node.Name)
+	}
+	if moved, _, _ := repo.GetProviderNodeByID(newID); moved != nil {
+		t.Errorf("failed update must not leave the node renamed to %s", newID)
+	}
+}

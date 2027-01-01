@@ -159,3 +159,36 @@ func TestHandleUpdateConnection_AssignedModel(t *testing.T) {
 		t.Errorf("expected apiKey to be preserved, got %v", dataMap["apiKey"])
 	}
 }
+
+// A `data` string that is not a JSON object is legacy opaque state. It must be
+// stored verbatim instead of being replaced by the re-marshaled existing map,
+// which used to lose the submitted payload while still answering 200.
+func TestHandleUpdateConnection_KeepsOpaqueDataString(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+
+	const connID = "conn-opaque-data"
+	const stored = `{"apiKey":"stored-key","authToken":"keep-me"}`
+	if err := repo.CreateProviderConnectionFull(connID, "cline", "oauth", "OAuth Conn", nil, stored); err != nil {
+		t.Fatalf("failed to create connection: %v", err)
+	}
+
+	const submitted = "legacy-opaque-token-pair"
+	req := httptest.NewRequest(http.MethodPut, "/api/connections/"+connID, bytes.NewReader([]byte(`{"data":"`+submitted+`"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	conn, err := repo.GetProviderConnectionByID(connID)
+	if err != nil {
+		t.Fatalf("failed to fetch updated connection: %v", err)
+	}
+	if conn.Data != submitted {
+		t.Errorf("stored data = %q, want the submitted opaque payload %q", conn.Data, submitted)
+	}
+}

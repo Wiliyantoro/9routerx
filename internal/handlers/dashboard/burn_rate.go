@@ -75,6 +75,13 @@ func (c *burnRateCache) totals(repo *db.Repo, now time.Time) (int64, float64, er
 		return c.tokens, c.cost, nil
 	}
 
+	// Accumulate into locals and install them only once every read has
+	// succeeded: an error halfway through must leave the cached window exactly
+	// as it was, or the next call sees an advanced cutoff with a stale
+	// watermark and serves totals that were never reconciled.
+	nextTokens, nextCost := c.tokens, c.cost
+	nextCutoff, nextWatermark := c.cutoff, c.watermark
+
 	if cutoff != c.cutoff {
 		// The rows that aged out of the moved cutoff are read back and
 		// subtracted, newest-first, the reverse of the order they were folded
@@ -87,10 +94,10 @@ func (c *burnRateCache) totals(repo *db.Repo, now time.Time) (int64, float64, er
 			return 0, 0, err
 		}
 		for i := len(rows) - 1; i >= 0; i-- {
-			c.tokens -= int64(rows[i].PromptTokens) + int64(rows[i].CompletionTokens)
-			c.cost -= rows[i].Cost
+			nextTokens -= int64(rows[i].PromptTokens) + int64(rows[i].CompletionTokens)
+			nextCost -= rows[i].Cost
 		}
-		c.cutoff = cutoff
+		nextCutoff = cutoff
 	}
 
 	if watermark != c.watermark {
@@ -104,11 +111,14 @@ func (c *burnRateCache) totals(repo *db.Repo, now time.Time) (int64, float64, er
 			if row.Timestamp < cutoff {
 				continue
 			}
-			c.tokens += int64(row.PromptTokens) + int64(row.CompletionTokens)
-			c.cost += row.Cost
+			nextTokens += int64(row.PromptTokens) + int64(row.CompletionTokens)
+			nextCost += row.Cost
 		}
-		c.watermark = watermark
+		nextWatermark = watermark
 	}
+
+	c.tokens, c.cost = nextTokens, nextCost
+	c.cutoff, c.watermark = nextCutoff, nextWatermark
 
 	return c.tokens, c.cost, nil
 }

@@ -457,7 +457,7 @@ ORDER BY hr ASC`
 	}
 
 	// Real Usage Receipts, bounded by the window alongside their own filter.
-	receiptWhere := "WHERE actualPromptTokens > 0 OR actualTotalTokens > 0"
+	receiptWhere := "WHERE (actualPromptTokens > 0 OR actualTotalTokens > 0)"
 	if !win.Unbounded() {
 		receiptWhere += " AND timestamp >= ?"
 	}

@@ -63,6 +63,7 @@ func handleBypassRequest(w http.ResponseWriter, body []byte, model string, isStr
 	if last.Role == "assistant" {
 		if text := getText(last.Content); strings.TrimSpace(text) == "{" {
 			shouldBypass = true
+			isNaming = true
 		}
 	}
 

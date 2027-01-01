@@ -279,6 +279,10 @@ func (h *DashboardHandler) persistUsageTokens(conn *models.ProviderConnection, s
 	// The exchange already spent the old refresh token, so the caller must read
 	// quota with the new access token even when the row could not be updated.
 	if err != nil {
+		// The row keeps a refresh token the provider has already invalidated:
+		// the next refresh fails and logs the account out. Leave the
+		// breadcrumb naming the connection that needs re-authorizing.
+		log.Error("usage", "persist rotated credentials failed; the stored refresh token is stale", "error", err, "connectionId", conn.ID, "provider", conn.Provider)
 		applyUsageTokenResult(snapshot, conn.Provider, result)
 		return
 	}

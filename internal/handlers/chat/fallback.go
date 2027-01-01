@@ -851,10 +851,13 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 
 	if connectionID != "" && provider != "ghe-copilot" && provider != "freemilk" {
 		rekey, _, err := h.refreshOAuthTokenIfExpired(connectionID, apiKey)
-		if err == nil {
-			apiKey = rekey
-		} else {
+		if err != nil {
 			log.Warn("fallback", "OAuth token refresh error", "conn", connectionID, "error", err)
+		}
+		// A failed persist still returns the rotated token: use it for this
+		// request instead of sending the expired one.
+		if rekey != "" {
+			apiKey = rekey
 		}
 	}
 	apiKey = NormalizeProviderToken(provider, apiKey)
@@ -1356,15 +1359,23 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if errors.As(fwdErr, &ue) && ue.StatusCode == http.StatusUnauthorized && connectionID != "" && provider != "freemilk" {
 		var refreshedKey string
 		var rErr error
+		retryWithRefreshedToken := false
 		if provider == "ghe-copilot" {
 			connData, refreshedKey, rErr = h.prepareGHE(ctx, connectionID, connData, true, apiKey)
 			if rErr == nil {
 				providerCfg, rErr = h.getProviderConfig(provider, connData)
 			}
+			retryWithRefreshedToken = rErr == nil
 		} else {
 			refreshedKey, _, rErr = h.forceRefreshOAuthToken(connectionID)
+			if rErr != nil {
+				log.Warn("fallback", "reactive OAuth token refresh error", "conn", connectionID, "error", rErr)
+			}
+			// The rotated token is usable for this request even when its
+			// write-back failed, so do not discard it on that error.
+			retryWithRefreshedToken = refreshedKey != ""
 		}
-		if rErr == nil && refreshedKey != "" && refreshedKey != apiKey {
+		if retryWithRefreshedToken && refreshedKey != "" && refreshedKey != apiKey {
 			// forceRefreshOAuthToken persisted the refreshed provider fields;
 			// re-read them so the retry does not replay the pre-refresh
 			// ConnData (JetBrains authenticates with the rotated Grazie JWT).

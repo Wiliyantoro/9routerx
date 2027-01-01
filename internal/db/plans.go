@@ -184,14 +184,14 @@ func (r *Repo) SetApiKeyPlan(keyID, planID string) error {
 // SetApiKeyPlanBulk applies one plan to many keys inside a single
 // transaction: any failure rolls the whole batch back, so partial application
 // is impossible. The error names the key that failed.
-func (r *Repo) SetApiKeyPlanBulk(keyIDs []string, planID string) (int, error) {
+func (r *Repo) SetApiKeyPlanBulk(ctx context.Context, keyIDs []string, planID string) (int, error) {
 	if r == nil || r.db == nil {
 		return 0, fmt.Errorf("plans: bulk apply: nil repo")
 	}
 	if len(keyIDs) == 0 {
 		return 0, fmt.Errorf("plans: bulk apply: no keys given")
 	}
-	tx, err := r.db.BeginTx(context.Background(), nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("plans: bulk apply begin: %w", err)
 	}
@@ -202,11 +202,21 @@ func (r *Repo) SetApiKeyPlanBulk(keyIDs []string, planID string) (int, error) {
 		}
 	}()
 	applied := 0
+	if planID != "" {
+		var exists int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM `+planTable+` WHERE id = ?`, planID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, fmt.Errorf("plans: bulk apply: plan %q: %w", planID, sql.ErrNoRows)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("plans: bulk apply plan %q: %w", planID, err)
+		}
+	}
 	for _, keyID := range keyIDs {
 		if keyID == "" {
 			return 0, fmt.Errorf("plans: bulk apply: empty key id in batch")
 		}
-		res, err := tx.Exec(`UPDATE apiKeys SET planId = ? WHERE id = ?`, planID, keyID) //nolint:noctx
+		res, err := tx.ExecContext(ctx, `UPDATE apiKeys SET planId = ? WHERE id = ?`, planID, keyID)
 		if err != nil {
 			return 0, fmt.Errorf("plans: bulk apply key %s: %w", keyID, err)
 		}

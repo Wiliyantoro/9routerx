@@ -428,7 +428,9 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 
 	parsed, err := url.Parse(proxyURLStr)
 	if err != nil {
-		return nil, "", nil
+		// Never echo proxyURLStr: a malformed proxy URL may still carry
+		// userinfo credentials.
+		return nil, "", fmt.Errorf("invalid proxy url")
 	}
 	tr := proxy.NewSafeTransport()
 	tr.Proxy = http.ProxyURL(parsed)

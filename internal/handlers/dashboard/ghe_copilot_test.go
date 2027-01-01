@@ -66,3 +66,59 @@ func TestGHECatalogRejectInvalidJSON(t *testing.T) {
 		t.Fatal("accepted invalid catalog")
 	}
 }
+
+// A bound proxy pool with no usable URL must abort the catalogue fetch. The
+// old code discarded probeHTTPClient's error, so ghecopilot.Client(nil)
+// substituted a direct-egress client and the stored Copilot credential could
+// leave from the host's own IP.
+func TestGHEModelCatalogRefusesBoundPoolWithoutUsableURL(t *testing.T) {
+	repo, cleanup := setupProbeTestDB(t)
+	defer cleanup()
+
+	hits := 0
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer upstream.Close()
+
+	const poolID = "ghe-pool-all-disabled"
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO proxyPools (id, isActive, data, createdAt, updatedAt) VALUES (?, 1, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		poolID, `{"urls":["http://dead:8080"],"health":{"http://dead:8080":{"disabled":true}}}`,
+	); err != nil {
+		t.Fatalf("insert pool: %v", err)
+	}
+	data, _ := json.Marshal(map[string]any{
+		"accessToken": "oauth-fixture",
+		"apiKey":      "independent",
+		"providerSpecificData": map[string]any{
+			"gheUrl":                "https://enterprise.example",
+			"copilotToken":          "cached-derived",
+			"copilotTokenExpiresAt": time.Now().Add(time.Hour).Unix(),
+			"copilotApiUrl":         upstream.URL,
+			"proxyPoolId":           poolID,
+		},
+	})
+	if _, err := repo.RawDB().Exec(`INSERT INTO providerConnections (id,provider,authType,isActive,data,createdAt,updatedAt) VALUES('ghe-pool','ghe-copilot','oauth',1,?,'2026-01-01','2026-01-01')`, string(data)); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewDashboardHandler(repo)
+	router := chi.NewRouter()
+	router.Get("/api/providers/{id}/models", h.HandleGetConnectionModels)
+	req := httptest.NewRequest(http.MethodGet, "/api/providers/ghe-pool/models", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d body=%s, want 502", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), "no usable url") {
+		t.Fatalf("body=%s, want the proxy-pool refusal", rec.Body)
+	}
+	if hits != 0 {
+		t.Fatalf("catalogue fetch reached the upstream %d times, want no egress", hits)
+	}
+}

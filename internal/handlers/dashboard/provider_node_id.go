@@ -208,6 +208,13 @@ func writeNodeIDConflict(w http.ResponseWriter, id string) {
 		"the provider id "+id+" is already used by another custom endpoint; choose a different URL suffix")
 }
 
+// writeNodeSettingsConflict reports a rename destination that still has
+// settings entries for the old id's target, even if no node currently owns it.
+func writeNodeSettingsConflict(w http.ResponseWriter, id string) {
+	writeNameConflict(w, "PROVIDER_NODE_SETTINGS_CONFLICT", id,
+		"settings for the provider id "+id+" already exist; choose a different URL suffix")
+}
+
 // applyProviderNodeRename moves an existing node when the requested suffix
 // composes a different id, carrying its connections, custom models, aliases,
 // disabled-model list, combos and history with it.
@@ -222,6 +229,10 @@ func (h *DashboardHandler) applyProviderNodeRename(w http.ResponseWriter, curren
 	if _, err := h.Repo.RenameProviderNode(currentID, newID); err != nil {
 		if errors.Is(err, db.ErrProviderNodeIDTaken) {
 			writeNodeIDConflict(w, newID)
+			return "", false
+		}
+		if errors.Is(err, db.ErrProviderNodeRenameConflict) {
+			writeNodeSettingsConflict(w, newID)
 			return "", false
 		}
 		if errors.Is(err, db.ErrProviderNodeNotFound) {

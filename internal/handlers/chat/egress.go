@@ -77,7 +77,9 @@ func resolveEgress(connData *ConnectionData, cfg *providers.ProviderConfig) Egre
 		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName}
 	}
 	if enabled, proxyURL := legacyProxyFields(connData); enabled {
-		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName, Target: proxyURL}
+		// The URL can carry user:pass and lands on every usage row, so it is
+		// reduced to scheme://host:port like every other proxy log line.
+		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName, Target: redactProxyURL(proxyURL)}
 	}
 	return Egress{Kind: "direct"}
 }

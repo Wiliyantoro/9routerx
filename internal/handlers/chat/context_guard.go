@@ -97,26 +97,91 @@ func providerContextFits(provider, model string, estimatedTokens int) (window in
 	return window, estimatedTokens <= (window*contextGuardHeadroomPct)/100
 }
 
-// truncateMiddleBody is the real implementation: it rebuilds the request
-// body with the truncated message list while preserving every other field.
-func truncateMiddleBody(body []byte) []byte {
+// messageRole reads the role of one OpenAI-shaped message, "" when absent.
+func messageRole(m any) string {
+	msg, _ := m.(map[string]any)
+	role, _ := msg["role"].(string)
+	return role
+}
+
+// hasToolCalls reports whether the message is an assistant turn carrying
+// tool_calls, i.e. one that must stay glued to the tool replies after it.
+func hasToolCalls(m any) bool {
+	msg, _ := m.(map[string]any)
+	calls, _ := msg["tool_calls"].([]any)
+	return len(calls) > 0
+}
+
+// truncateMiddleBody rebuilds the request body with the middle of the
+// message list dropped while preserving every other field. It keeps every
+// leading system message, then at most contextGuardTruncateHeadN non-system
+// head messages, and a recent tail that starts on a turn boundary: never on
+// a tool reply, and never right after an assistant tool_calls message.
+// ok is false when nothing was dropped, so the caller can skip instead of
+// forwarding the oversized prompt untruncated.
+func truncateMiddleBody(body []byte) (out []byte, ok bool) {
 	var raw map[string]any
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return body
+		return body, false
 	}
 	messages, _ := raw["messages"].([]any)
 	if len(messages) <= contextGuardTruncateHeadN+contextGuardTruncateKeep {
-		return body
+		return body, false
 	}
-	kept := make([]any, 0, contextGuardTruncateHeadN+contextGuardTruncateKeep)
-	kept = append(kept, messages[:contextGuardTruncateHeadN]...)
-	kept = append(kept, messages[len(messages)-contextGuardTruncateKeep:]...)
+	head := 0
+	for head < len(messages) && messageRole(messages[head]) == "system" {
+		head++
+	}
+	head += min(contextGuardTruncateHeadN, len(messages)-head)
+	// A head landing inside a tool reply run would keep the owning assistant
+	// message with only some of its replies: pull the cut back over them.
+	for head > 0 && head < len(messages) && messageRole(messages[head]) == "tool" {
+		head--
+	}
+	// A head ending on an assistant tool_calls message would orphan its
+	// replies: pull the cut back so the whole turn falls in the middle.
+	for head > 0 && hasToolCalls(messages[head-1]) {
+		head--
+	}
+	tail := max(len(messages)-contextGuardTruncateKeep, head)
+	// A tail starting on a tool reply would orphan it from its assistant
+	// tool_calls message: move forward to the next turn boundary.
+	for tail < len(messages) && messageRole(messages[tail]) == "tool" {
+		tail++
+	}
+	if tail >= len(messages) {
+		// The scan ran off the end: everything from the keep window on is
+		// tool replies. Keeping only the head would drop the latest user
+		// request and every tool result, so rewind the tail to the latest
+		// user message before the final tool turn (at worst its owning
+		// assistant), never below the head.
+		tail = len(messages)
+		for tail > 0 && messageRole(messages[tail-1]) == "tool" {
+			tail--
+		}
+		if tail > 0 && hasToolCalls(messages[tail-1]) {
+			tail--
+		}
+		for tail > 0 && messageRole(messages[tail-1]) != "user" {
+			tail--
+		}
+		if tail > 0 && messageRole(messages[tail-1]) == "user" {
+			tail--
+		}
+		tail = max(tail, head)
+	}
+	kept := make([]any, 0, head+len(messages)-tail)
+	kept = append(kept, messages[:head]...)
+	kept = append(kept, messages[tail:]...)
+	if len(kept) >= len(messages) {
+		return body, false
+	}
 	raw["messages"] = kept
 	out, err := json.Marshal(raw, json.Deterministic(true))
 	if err != nil {
-		return body
+		return body, false
 	}
-	return out
+	return out, true
 }
 
 // contextGuardDecision applies the mode for one provider candidate:
@@ -137,7 +202,23 @@ func contextGuardDecision(mode, provider, model string, allConns int, body []byt
 	limit := (window * contextGuardHeadroomPct) / 100
 	reason = fmt.Sprintf("estimated prompt %d tokens exceeds %d-token window for %s", est, limit, model)
 	if mode == "truncate" && allConns == 1 {
-		return truncateMiddleBody(body), "truncate", reason + "; truncated for the only candidate"
+		cur, dropped := body, false
+		for {
+			next, ok := truncateMiddleBody(cur)
+			if !ok {
+				break
+			}
+			cur, dropped = next, true
+			// The retained prompt must fit too: the middle cut alone may
+			// not bring an oversized prompt under the window.
+			if _, fits := providerContextFits(provider, model, estimatePromptTokens(cur)); fits {
+				return cur, "truncate", reason + "; truncated for the only candidate"
+			}
+		}
+		if dropped {
+			return body, "skip", reason + "; truncated prompt still exceeds the window"
+		}
+		return body, "skip", reason + "; nothing to truncate"
 	}
 	return body, "skip", reason
 }
