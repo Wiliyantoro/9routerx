@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/yanstd888/9routerx/internal/providers"
 )
@@ -197,4 +198,62 @@ func TestTraeStreamUpstreamBoundsLine(t *testing.T) {
 	if err == nil {
 		t.Fatal("an oversized line was read without an error")
 	}
+}
+
+// TestTraeTextState_RevisedItemKeepsPrefixAndUTF8 covers finding 338: upstream
+// revises an earlier plan item after later items were already emitted. An
+// append-only stream cannot retract text, but every emitted piece must be valid
+// UTF-8 and the corrected text must be re-emitted instead of silently dropped.
+func TestTraeTextState_RevisedItemKeepsPrefixAndUTF8(t *testing.T) {
+	t.Run("grow earlier item", func(t *testing.T) {
+		s := &traeTextState{thoughts: map[string]string{}}
+		var out strings.Builder
+		feed := func(id, thought string) {
+			piece := s.render(id, thought)
+			if !utf8.ValidString(piece) {
+				t.Fatalf("emitted invalid UTF-8 piece: %q", piece)
+			}
+			out.WriteString(piece)
+		}
+
+		feed("a", "abc")
+		feed("b", "def")
+		feed("a", "abcd") // longer revision of an earlier item
+
+		if !utf8.ValidString(out.String()) {
+			t.Fatalf("emitted invalid UTF-8: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "abcd") {
+			t.Fatalf("corrected revision dropped, emitted %q", out.String())
+		}
+		if !strings.Contains(out.String(), "def") {
+			t.Fatalf("later item dropped, emitted %q", out.String())
+		}
+		if !strings.HasSuffix(out.String(), "def") {
+			t.Fatalf("corrected tail not re-emitted, emitted %q", out.String())
+		}
+	})
+
+	t.Run("revision straddles multibyte rune", func(t *testing.T) {
+		s := &traeTextState{thoughts: map[string]string{}}
+		var out strings.Builder
+		feed := func(id, thought string) {
+			piece := s.render(id, thought)
+			if !utf8.ValidString(piece) {
+				t.Fatalf("emitted invalid UTF-8 piece: %q", piece)
+			}
+			out.WriteString(piece)
+		}
+
+		feed("a", "a")
+		feed("b", "é") // 2 bytes
+		feed("a", "ab")
+
+		if !utf8.ValidString(out.String()) {
+			t.Fatalf("emitted invalid UTF-8: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "bé") {
+			t.Fatalf("corrected revision dropped, emitted %q", out.String())
+		}
+	})
 }
