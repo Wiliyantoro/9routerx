@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yanstd888/9routerx/internal/proxy"
 )
@@ -193,5 +195,57 @@ func TestOpenCodeServerBlockingMessage(t *testing.T) {
 	usage, _ := answer["usage"].(map[string]any)
 	if usage["prompt_tokens"] != float64(16) || usage["completion_tokens"] != float64(10) {
 		t.Fatalf("usage = %+v", usage)
+	}
+}
+
+func TestOpenCodeServerCatalogLockDoesNotBlockCachedReads(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startedOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		startedOnce.Do(func() { close(started) })
+		<-release
+		_, _ = w.Write([]byte(`{"providers":[]}`))
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(unblock)
+
+	cachedBase := "http://cached.invalid"
+	cached := map[string]opencodeServerModel{"cached-model": {ID: "cached-model", ProviderID: "opencode"}}
+	opencodeServerCatalogMu.Lock()
+	opencodeServerCatalogs[cachedBase] = &opencodeServerCatalogEntry{at: time.Now(), models: cached}
+	opencodeServerCatalogMu.Unlock()
+	t.Cleanup(func() {
+		opencodeServerCatalogMu.Lock()
+		delete(opencodeServerCatalogs, cachedBase)
+		delete(opencodeServerCatalogs, server.URL)
+		opencodeServerCatalogMu.Unlock()
+	})
+
+	fetchDone := make(chan error, 1)
+	go func() {
+		_, err := opencodeServerCatalog(context.Background(), server.Client(), server.URL)
+		fetchDone <- err
+	}()
+	<-started
+
+	readDone := make(chan map[string]opencodeServerModel, 1)
+	go func() {
+		models, _ := opencodeServerCatalog(context.Background(), server.Client(), cachedBase)
+		readDone <- models
+	}()
+	select {
+	case models := <-readDone:
+		if models["cached-model"].ID != "cached-model" {
+			t.Fatalf("cached models = %+v", models)
+		}
+	case <-time.After(2 * time.Second):
+		unblock()
+		t.Fatal("cached catalog read waited on an in-flight catalog fetch")
+	}
+	unblock()
+	if err := <-fetchDone; err != nil {
+		t.Fatalf("catalog fetch: %v", err)
 	}
 }
