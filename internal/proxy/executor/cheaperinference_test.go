@@ -354,3 +354,68 @@ func TestCinfPrepareRefusesOversize(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+// cinfTrackingBody records whether the upstream response body was closed.
+type cinfTrackingBody struct {
+	io.ReadCloser
+	closed bool
+}
+
+func (b *cinfTrackingBody) Close() error {
+	b.closed = true
+	return b.ReadCloser.Close()
+}
+
+// cinfTrackingTransport swaps the real response body for a close tracker.
+type cinfTrackingTransport struct {
+	base http.RoundTripper
+	body *cinfTrackingBody
+}
+
+func (t cinfTrackingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(r)
+	if err != nil {
+		return resp, err
+	}
+	t.body.ReadCloser = resp.Body
+	resp.Body = t.body
+	return resp, nil
+}
+
+func TestCinfForwardResponsesClosesUpstreamBody(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stream bool
+	}{{"non-stream", false}, {"stream", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"ci-responses-ok\"}\n\n"))
+				_, _ = w.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n"))
+				_, _ = w.Write([]byte("data: [DONE]\n\n"))
+			}))
+			defer server.Close()
+			tracked := &cinfTrackingBody{}
+			req := &Request{
+				Ctx:       context.Background(),
+				APIKey:    "k",
+				Client:    &http.Client{Transport: cinfTrackingTransport{base: server.Client().Transport, body: tracked}},
+				ModelName: "gpt-5.5",
+				IsStream:  tc.stream,
+				Config: &providers.ProviderConfig{
+					BaseURL:    server.URL + "/v1/responses",
+					AuthHeader: "Authorization",
+					AuthScheme: "bearer",
+					Format:     providers.FormatOpenAI,
+				},
+			}
+			rec := httptest.NewRecorder()
+			if err := cinfForwardResponses(rec, req, req.Config, []byte(`{"model":"gpt-5.5","input":"hi"}`)); err != nil {
+				t.Fatalf("forward responses: %v", err)
+			}
+			if !tracked.closed {
+				t.Fatal("upstream response body was not closed")
+			}
+		})
+	}
+}
