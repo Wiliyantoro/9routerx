@@ -332,3 +332,19 @@ func TestGrokCollectToClientUpstreamError(t *testing.T) {
 		t.Errorf("wrote a completion on upstream error: %s", rec.Body.String())
 	}
 }
+
+// TestGrokScanNDJSONErrorOnlyLine pins that an error-only NDJSON line (no
+// result.response) surfaces as an error chunk and ends the stream, instead of
+// being dropped and leaving an empty answer behind.
+func TestGrokScanNDJSONErrorOnlyLine(t *testing.T) {
+	body := strings.NewReader(`{"error":{"message":"boom"}}
+{"result":{"response":{"token":"after"}}}
+`)
+	var chunks []grokChunk
+	if err := grokScanNDJSON(body, func(c grokChunk) { chunks = append(chunks, c) }); err != nil {
+		t.Fatalf("grokScanNDJSON: %v", err)
+	}
+	if len(chunks) != 1 || chunks[0].err != "boom" {
+		t.Fatalf("chunks = %+v, want exactly one chunk with err %q", chunks, "boom")
+	}
+}
