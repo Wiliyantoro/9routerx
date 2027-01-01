@@ -192,10 +192,17 @@ func StopHeadroomProxy(dataDir string) (StopResult, error) {
 	return StopResult{Stopped: true, PID: pid}, nil
 }
 
+// restartTerminate is a test seam for the restart failure path.
+var restartTerminate = proc.Terminate
+
 // RestartHeadroomProxy stops the managed proxy (up to ~3s), then starts fresh.
 func RestartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (StartResult, error) {
 	if pid := GetManagedPid(dataDir); pid > 0 {
-		proc.Terminate(pid, 3000)
+		if !restartTerminate(pid, 3000) {
+			// Starting a second proxy while the old one holds the port would
+			// leave two processes fighting over it.
+			return StartResult{PID: pid}, fmt.Errorf("%w: pid %d did not exit", ErrStopFailed, pid)
+		}
 		clearPid(dataDir)
 	}
 	return StartHeadroomProxy(dataDir, port, codeAware, kompress)
