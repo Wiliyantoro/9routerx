@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -674,4 +675,42 @@ func gaipUpstreamMessage(err error) string {
 		return ""
 	}
 	return string(ue.Body)
+}
+
+// gaipInfiniteReader never ends: every Read refills from the same SSE event,
+// so the fold always has another frame to write.
+type gaipInfiniteReader struct{ event []byte }
+
+func (r *gaipInfiniteReader) Read(p []byte) (int, error) {
+	return copy(p, r.event), nil
+}
+
+// TestGaipStreamGeminiReleasesFoldOnEarlyReturn proves the fold goroutine is
+// released when the stream writer stops early. The scan ends at the upstream
+// body cap while the fold still has frames to write, so an unclosed pipe
+// reader would leave the fold blocked in io.PipeWriter.Write forever.
+func TestGaipStreamGeminiReleasesFoldOnEarlyReturn(t *testing.T) {
+	start := gaipSSE(map[string]any{"event_type": "step.start", "index": 0,
+		"step": map[string]any{"type": "model_output"}})
+	delta := gaipSSE(map[string]any{"event_type": "step.delta", "index": 0,
+		"delta": map[string]any{"type": "text", "text": strings.Repeat("x", 4096)}})
+	body := io.MultiReader(strings.NewReader(start), &gaipInfiniteReader{event: []byte(delta)})
+
+	rec := httptest.NewRecorder()
+	if err := gaipStreamGemini(rec, body, &Request{Ctx: context.Background()}, "gemini-4-hydrogen"); err != nil {
+		t.Fatalf("stream: %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		buf := make([]byte, 1<<20)
+		stack := string(buf[:runtime.Stack(buf, true)])
+		if !strings.Contains(stack, "gaipFoldSource).run") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fold goroutine still blocked after the stream returned:\n%s", stack)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

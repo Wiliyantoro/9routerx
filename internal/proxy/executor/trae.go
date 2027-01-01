@@ -152,7 +152,9 @@ func ForwardTrae(w http.ResponseWriter, req *Request) error {
 		if errEvent != nil {
 			chunk := base(nil)
 			chunk["error"] = map[string]any{"message": "trae " + errEvent.Code + ": " + errEvent.Message, "type": "api_error"}
-			return emit(chunk)
+			if err := emit(chunk); err != nil {
+				return err
+			}
 		}
 		if err := emit(base([]map[string]any{{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}})); err != nil {
 			return err
