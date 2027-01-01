@@ -65,28 +65,12 @@ func cinfDetectMediaKinds(body []byte) cinfMediaKinds {
 			walk(nested, depth+1)
 		}
 	}
+	// The pin wraps all three carriers in one content array and inspects them
+	// generically (mediaParts.ts inspect), so a message whose content is a
+	// single object, an inline Responses input[] item, or Gemini
+	// contents[].parts[] all count. Walk each field with the same bounded
+	// walker instead of requiring an array-shaped content.
 	for _, field := range []json.RawMessage{probe.Messages, probe.Input, probe.Contents} {
-		var arr []json.RawMessage
-		if json.Unmarshal(field, &arr) == nil {
-			for _, message := range arr {
-				var m struct {
-					Content json.RawMessage `json:"content"`
-				}
-				if json.Unmarshal(message, &m) != nil || len(m.Content) == 0 {
-					continue
-				}
-				var parts []json.RawMessage
-				if json.Unmarshal(m.Content, &parts) != nil {
-					continue
-				}
-				for _, part := range parts {
-					walk(part, 0)
-				}
-			}
-			continue
-		}
-		// input/contents may be single objects or arrays of content parts
-		// (Responses shape) rather than message objects; scan them directly.
 		walk(field, 0)
 	}
 	return kinds

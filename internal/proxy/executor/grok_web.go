@@ -397,10 +397,9 @@ func grokScanNDJSON(body io.Reader, emit func(grokChunk)) error {
 				Response *grokEventResponse `json:"response"`
 			} `json:"result"`
 		}
-		if json.Unmarshal([]byte(line), &event) != nil || event.Result == nil || event.Result.Response == nil {
+		if json.Unmarshal([]byte(line), &event) != nil {
 			continue
 		}
-		resp := event.Result.Response
 		if event.Error != nil {
 			message := event.Error.Message
 			if message == "" {
@@ -409,6 +408,10 @@ func grokScanNDJSON(body io.Reader, emit func(grokChunk)) error {
 			emit(grokChunk{err: message})
 			return nil
 		}
+		if event.Result == nil || event.Result.Response == nil {
+			continue
+		}
+		resp := event.Result.Response
 		chunk := grokChunk{}
 		if resp.ModelResponse != nil {
 			// A modelResponse while the thinking channel is open closes it as
