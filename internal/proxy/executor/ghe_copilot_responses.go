@@ -31,7 +31,7 @@ func gheResponsesResponse(w http.ResponseWriter, req *Request, upstream io.Reade
 			return true
 		}
 		switch event.Type {
-		case "response.completed":
+		case "response.completed", "response.incomplete":
 			completed = append([]byte(nil), event.Response...)
 		case "response.failed", "error":
 			eventErr = codexUpstreamError(ev.Data)

@@ -126,3 +126,20 @@ func TestGHEBodyNativeVisionAndTools(t *testing.T) {
 		t.Fatal("native tools converted twice")
 	}
 }
+func TestGHEResponsesIncompleteIsTerminal(t *testing.T) {
+	upstream := strings.NewReader("event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-fixture\",\"status\":\"in_progress\"}}\n\n" +
+		"event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"resp-fixture\",\"object\":\"response\",\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[{\"id\":\"item-fixture\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"truncated-ok\"}]}]}}\n\n")
+	req := &Request{Ctx: translator.WithClientFormat(t.Context(), translator.ClientFormatResponses)}
+	rec := httptest.NewRecorder()
+	if err := gheResponsesResponse(rec, req, upstream); err != nil {
+		t.Fatalf("gheResponsesResponse: %v", err)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{"resp-fixture", "max_output_tokens", "truncated-ok"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("body missing %q: %s", want, rec.Body.String())
+		}
+	}
+}
