@@ -173,7 +173,7 @@ func (p *peekReader) Read(b []byte) (int, error) {
 	if len(b) > room {
 		b = b[:room]
 	}
-	n, err := p.r.Read(b)
+	n, err := p.read(b)
 	if n > 0 {
 		p.buf.raw.Write(b[:n])
 	}
@@ -185,6 +185,48 @@ func (p *peekReader) Read(b []byte) (int, error) {
 		p.done = true
 	}
 	return n, err
+}
+
+// read pulls one chunk from the upstream, but not past the caller's
+// cancellation. Checking ctx before the read is not enough: once Read is
+// parked inside the upstream, only closing the stream (or a deadline on it)
+// gets it back, and the peek runs before any header is written, so a client
+// that hung up would otherwise pin this goroutine until the upstream or a
+// stall watchdog gave up.
+func (p *peekReader) read(b []byte) (int, error) {
+	if p.ctx.Done() == nil {
+		return p.r.Read(b)
+	}
+	if c, ok := p.r.(io.Closer); ok {
+		// Closing the stream unblocks a parked Read, and every real caller
+		// hands us a closable one (http.Response.Body, behind the stall
+		// reader). context.AfterFunc performs the close on cancellation;
+		// stop() keeps it from firing after a read that already returned, so
+		// no goroutine is left behind.
+		stop := context.AfterFunc(p.ctx, func() { _ = c.Close() })
+		n, err := p.r.Read(b)
+		stop()
+		return n, err
+	}
+	// A plain io.Reader cannot be interrupted from the outside. Read into a
+	// private buffer (the scanner reuses b) and abandon the read on cancel;
+	// the single goroutine stays parked until the reader itself returns.
+	buf := make([]byte, len(b))
+	type readResult struct {
+		n   int
+		err error
+	}
+	done := make(chan readResult, 1)
+	go func() {
+		n, err := p.r.Read(buf)
+		done <- readResult{n: n, err: err}
+	}()
+	select {
+	case res := <-done:
+		return copy(b, buf[:res.n]), res.err
+	case <-p.ctx.Done():
+		return 0, p.ctx.Err()
+	}
 }
 
 // streamEventCarriesAnswer reports whether one event's payload holds something
