@@ -459,6 +459,14 @@ func streamVeniceFreeResponse(w http.ResponseWriter, upstream io.Reader, model s
 		}
 	}
 	if err := scanner.Err(); err != nil {
+		if isStream {
+			// HTTP 200 went out before the body was read, so a read failure is
+			// only reportable in-band: the frame carries the closing [DONE].
+			_, _ = w.Write(proxy.BuildStreamErrorBytes(http.StatusBadGateway, "venice-free: stream read: "+err.Error(), proxy.SSEFormatOpenAI))
+			if isFlusher {
+				flusher.Flush()
+			}
+		}
 		return fmt.Errorf("venice-free: stream read: %w", err)
 	}
 	if isStream {
