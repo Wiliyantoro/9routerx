@@ -3,6 +3,7 @@ package executor
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	json "encoding/json/v2"
+
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // grokTestEnv aims the executor at a fake conversations/new endpoint through
@@ -301,6 +304,32 @@ func TestForwardGrokWebCapsHeldToolCall(t *testing.T) {
 		"sso=abc", true)
 	if err := ForwardGrokWeb(rec, req); err == nil {
 		t.Fatalf("a held tool call past the cap was accepted (%d bytes written)", rec.Body.Len())
+	}
+}
+
+// An upstream error line mid-stream must fail the collect path, not become a
+// 200 chat.completion with finish_reason "stop" and whatever text arrived
+// before the error.
+func TestGrokCollectToClientUpstreamError(t *testing.T) {
+	ndjson := strings.Join([]string{
+		`{"result":{"response":{"token":"Hel"}}}`,
+		`{"result":{"response":{}},"error":{"message":"rate limited","code":429}}`,
+	}, "\n")
+
+	rec := httptest.NewRecorder()
+	err := grokCollectToClient(rec, &Request{Ctx: t.Context()}, strings.NewReader(ndjson), "grok-4", false, "resp-1", grokToolRegistry{})
+	var upstreamErr *proxy.UpstreamError
+	if !errors.As(err, &upstreamErr) {
+		t.Fatalf("err = %v, want *proxy.UpstreamError", err)
+	}
+	if upstreamErr.StatusCode != http.StatusBadGateway {
+		t.Errorf("status = %d, want %d", upstreamErr.StatusCode, http.StatusBadGateway)
+	}
+	if !strings.Contains(string(upstreamErr.Body), "rate limited") {
+		t.Errorf("error body = %s, want the upstream message", upstreamErr.Body)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("wrote a completion on upstream error: %s", rec.Body.String())
 	}
 }
 

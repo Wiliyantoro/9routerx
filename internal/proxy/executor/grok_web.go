@@ -691,12 +691,14 @@ func grokStreamToClient(w http.ResponseWriter, req *Request, upstream io.Reader,
 func grokCollectToClient(w http.ResponseWriter, req *Request, upstream io.Reader, model string, isThinking bool, responseID string, registry grokToolRegistry) error {
 	fullContent := ""
 	var nativeCalls []grokOpenAIToolCall
+	chunkErr := ""
 
 	err := grokScanNDJSON(upstream, func(chunk grokChunk) {
 		switch {
 		case chunk.err != "":
-			// surfaced as the in-band error emit on the stream path; the
-			// collect path has no chunk-level error handling upstream either
+			// The scanner emits the upstream error and returns nil, so the
+			// error must be captured here or it becomes a 200 completion.
+			chunkErr = chunk.err
 		case chunk.toolCard != nil && registry.enabled:
 			if call := grokMapNativeToolCard(chunk.toolCard, chunk.toolCardID, registry); call != nil {
 				nativeCalls = append(nativeCalls, *call)
@@ -712,6 +714,9 @@ func grokCollectToClient(w http.ResponseWriter, req *Request, upstream io.Reader
 	})
 	if err != nil {
 		return proxy.UpstreamFailure(http.StatusBadGateway, "grok-web: "+err.Error())
+	}
+	if chunkErr != "" {
+		return proxy.UpstreamFailure(http.StatusBadGateway, "grok-web: "+chunkErr)
 	}
 
 	message := map[string]any{"role": "assistant", "content": fullContent}
