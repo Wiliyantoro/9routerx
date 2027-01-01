@@ -204,7 +204,7 @@ func TestCapBodyHonorsRequestCeiling(t *testing.T) {
 		want     int
 	}{
 		{name: "default ceiling without middleware", bodySize: DefaultMaxBodySize + 1, want: http.StatusRequestEntityTooLarge},
-		{name: "raised context ceiling is kept", ctxLimit: 4096, bodySize: 2048, want: http.StatusOK},
+		{name: "raised context ceiling is kept", ctxLimit: DefaultMaxBodySize + 2, bodySize: DefaultMaxBodySize + 1, want: http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
