@@ -294,6 +294,23 @@ func (p *StreamContentPeeker) writeHeld(b []byte) (int, error) {
 		return len(b), nil
 	}
 
+	// A split in-band error frame only becomes detectable once assembled: the
+	// scan in Write sees one raw write at a time, so the `error` object may
+	// have been cut in half. Re-run the same detection on the joined bytes
+	// before the zero-content/banner classification drops them as a silent
+	// turn the caller would retry.
+	for _, line := range bytes.Split(chunk, []byte("\n")) {
+		if _, msg, isErr := DetectInbandSSEError(line); isErr {
+			p.heldContent = false
+			p.sawContent = true
+			p.sawInbandError = true
+			p.inbandMsg = msg
+			p.buf.Write(chunk)
+			p.commitLocked()
+			return len(b), nil
+		}
+	}
+
 	text := ExtractSSEText(chunk)
 	switch {
 	case text != "" && IsBannerSuspect(text):
