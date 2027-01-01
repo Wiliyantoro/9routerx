@@ -2,7 +2,7 @@ package executor
 
 import (
 	json "encoding/json/v2"
-	"strings"
+	"reflect"
 	"testing"
 )
 
@@ -100,10 +100,24 @@ func TestSanitizeCommandcodeGoatChatBody_ToolResultBlockArrayContent(t *testing.
 	if len(parts) != 2 {
 		t.Fatalf("expected 2 parts, got %d", len(parts))
 	}
-	if !strings.Contains(parts[0].Text, "out") {
-		t.Errorf("tool_result block array content dropped: part[0] = %+v, want text containing out", parts[0])
+	wantPayloads := []string{
+		`[{"type":"text","text":"out"}]`,
+		`{"stdout":"obj_out"}`,
 	}
-	if !strings.Contains(parts[1].Text, "obj_out") {
-		t.Errorf("tool_result object content dropped: part[1] = %+v, want text containing obj_out", parts[1])
+	for i, part := range parts {
+		if part.Type != "text" {
+			t.Errorf("part[%d].type = %q, want text", i, part.Type)
+		}
+		var got, want any
+		if err := json.Unmarshal([]byte(part.Text), &got); err != nil {
+			t.Errorf("part[%d].text is not valid JSON: %v (text=%q)", i, err, part.Text)
+			continue
+		}
+		if err := json.Unmarshal([]byte(wantPayloads[i]), &want); err != nil {
+			t.Fatalf("unmarshal expected payload %d: %v", i, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("part[%d] payload = %#v, want %#v", i, got, want)
+		}
 	}
 }
