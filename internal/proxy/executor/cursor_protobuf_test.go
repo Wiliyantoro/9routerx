@@ -294,6 +294,23 @@ func TestCursorAgentValueRoundTrip(t *testing.T) {
 	}
 }
 
+// TestCursorAgentValueRoundTripNumberAndEmptyString guards the google.protobuf.Value
+// decoder: a number payload is IEEE-754 bits (not an integer bit pattern), and a
+// present-but-empty string must decode as "" rather than null.
+func TestCursorAgentValueRoundTripNumberAndEmptyString(t *testing.T) {
+	in := map[string]any{"n": 42.5, "s": ""}
+	got, ok := cursorDecodeAgentValue(cursorAgentValue(in)).(map[string]any)
+	if !ok {
+		t.Fatalf("decoded type %T, want map", got)
+	}
+	if n, ok := got["n"].(float64); !ok || n != 42.5 {
+		t.Errorf("n = %T %v, want float64 42.5", got["n"], got["n"])
+	}
+	if s, ok := got["s"].(string); !ok || s != "" {
+		t.Errorf("s = %T %v, want empty string", got["s"], got["s"])
+	}
+}
+
 func TestCursorIsAgentCapable(t *testing.T) {
 	if !cursorIsAgentCapable([]cursorChatMessage{{Role: "user", Content: "hi"}}) {
 		t.Error("plain text request should be agent capable")

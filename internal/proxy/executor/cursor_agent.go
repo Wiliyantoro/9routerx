@@ -667,10 +667,10 @@ func cursorDecodeAgentValueDepth(b []byte, depth int) any {
 		return pbFirstVarint(fields, cursorValueBool) != 0
 	}
 	if f, ok := pbFirst(fields, cursorValueNumber); ok && len(f.Val) == 8 {
-		return binary.LittleEndian.Uint64(f.Val)
+		return math.Float64frombits(binary.LittleEndian.Uint64(f.Val))
 	}
-	if s := pbFirstStr(fields, cursorValueString); s != "" {
-		return s
+	if f, ok := pbFirst(fields, cursorValueString); ok {
+		return f.Str()
 	}
 	if f, ok := pbFirst(fields, cursorValueStruct); ok {
 		out := map[string]any{}
