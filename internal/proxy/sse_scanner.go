@@ -248,7 +248,10 @@ func scanEvents(r io.Reader, w *idleWatch, onEvent func(SSEEvent) bool) error {
 			if len(chunk) > 0 && chunk[0] == ' ' {
 				chunk = chunk[1:]
 			}
-			dataLines = append(dataLines, chunk)
+			// chunk aliases the scanner's buffer, which the next Scan reuses
+			// (it can shift the stream's tail over the line just returned), so
+			// a line held until the event's blank line must own its bytes.
+			dataLines = append(dataLines, append([]byte(nil), chunk...))
 		case bytes.HasPrefix(line, []byte("event:")):
 			event = sseFieldValue(line, "event:")
 		case bytes.HasPrefix(line, []byte("id:")):
