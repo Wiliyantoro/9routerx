@@ -289,10 +289,19 @@ func ParseRefreshResponse(body []byte) (*OAuthTokenResponse, error) {
 	return &resp, nil
 }
 
+// defaultOAuthTokenLifetime bounds a refreshed token whose endpoint omitted
+// expires_in. OAuth 2.0 makes expires_in optional, so a zero value means the
+// lifetime is unknown, not that the token expires now.
+const defaultOAuthTokenLifetime = time.Hour
+
 // BuildConnectionUpdate builds a partial ConnectionData map for DB update.
 func (r *OAuthTokenResponse) BuildConnectionUpdate() map[string]any {
+	lifetime := time.Duration(r.ExpiresIn) * time.Second
+	if r.ExpiresIn <= 0 {
+		lifetime = defaultOAuthTokenLifetime
+	}
 	return map[string]any{
 		"accessToken": r.AccessToken,
-		"expiresAt":   time.Now().Add(time.Duration(r.ExpiresIn) * time.Second).Format(time.RFC3339),
+		"expiresAt":   time.Now().Add(lifetime).Format(time.RFC3339),
 	}
 }
