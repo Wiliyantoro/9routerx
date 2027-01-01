@@ -1397,6 +1397,10 @@ func gaipClassifiedUpstreamError(err error) error {
 // reaches the client as an HTTP error instead of a 200 stream carrying it.
 func gaipStreamGemini(w http.ResponseWriter, body io.Reader, req *Request, model string) error {
 	source := newGaipFoldSource(body, model)
+	// The pipe reader is the fold's only way to learn that nobody will read it
+	// again: closing it makes a blocked pipe write fail so the fold goroutine
+	// (and its upstream body) is released when the stream writer stops early.
+	defer func() { _ = source.reader.Close() }()
 	var head []byte
 	buf := make([]byte, 32*1024)
 	for len(head) == 0 {

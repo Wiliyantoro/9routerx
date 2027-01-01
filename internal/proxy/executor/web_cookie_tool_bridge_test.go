@@ -170,3 +170,38 @@ func TestParseWebCookieToolCallReplyStripsRawBraceCall(t *testing.T) {
 		t.Errorf("unexpected content: %q", content)
 	}
 }
+
+func TestParseWebCookieToolCallReplyMultipleCalls(t *testing.T) {
+	t.Run("marker_two_blocks", func(t *testing.T) {
+		text := "<<TOOL_CALL>> {\"name\": \"run_cmd\", \"arguments\": {\"cmd\": \"pwd\"}} <<TOOL_CALL>>\n" +
+			"<<TOOL_CALL>> {\"name\": \"view_file\", \"arguments\": {\"path\": \"README.md\"}} <<TOOL_CALL>>"
+		_, calls := ParseWebCookieToolCallReply(text)
+		if len(calls) != 2 {
+			t.Fatalf("expected 2 calls, got %d: %+v", len(calls), calls)
+		}
+		if calls[0].Name != "run_cmd" || calls[0].Arguments["cmd"] != "pwd" {
+			t.Errorf("unexpected first call: %+v", calls[0])
+		}
+		if calls[1].Name != "view_file" || calls[1].Arguments["path"] != "README.md" {
+			t.Errorf("unexpected second call: %+v", calls[1])
+		}
+	})
+
+	t.Run("fenced_two_blocks", func(t *testing.T) {
+		text := "```tool_call\n{\"name\": \"a\", \"arguments\": {\"x\": 1}}\n```\n" +
+			"```tool_call\n{\"name\": \"b\", \"arguments\": {\"y\": 2}}\n```"
+		_, calls := ParseWebCookieToolCallReply(text)
+		if len(calls) != 2 || calls[0].Name != "a" || calls[1].Name != "b" {
+			t.Fatalf("expected calls a and b, got %+v", calls)
+		}
+	})
+
+	t.Run("mixed_two_styles", func(t *testing.T) {
+		text := "<<TOOL_CALL>> {\"name\": \"a\", \"arguments\": {\"x\": 1}} <<TOOL_CALL>>\n" +
+			"```tool_call\n{\"name\": \"b\", \"arguments\": {\"y\": 2}}\n```"
+		_, calls := ParseWebCookieToolCallReply(text)
+		if len(calls) != 2 || calls[0].Name != "a" || calls[1].Name != "b" {
+			t.Fatalf("expected calls a and b, got %+v", calls)
+		}
+	})
+}

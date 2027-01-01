@@ -70,6 +70,7 @@ type opencodeServerStreamState struct {
 	claudeSession string
 	id            string
 	model         string
+	toolIndex     int
 }
 
 func opencodeServerStream(ctx context.Context, w http.ResponseWriter, req *Request, client *http.Client, base, sessionID, model string, body opencodeServerMessageBody) error {

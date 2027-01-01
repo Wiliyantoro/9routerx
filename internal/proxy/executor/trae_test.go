@@ -198,3 +198,55 @@ func TestTraeStreamUpstreamBoundsLine(t *testing.T) {
 		t.Fatal("an oversized line was read without an error")
 	}
 }
+
+// TestForwardTrae_StreamErrorEventTerminates: an `error` event from Trae must
+// still close the SSE stream with a finish chunk and the [DONE] sentinel, so a
+// client stops waiting instead of reading the close as a truncated answer.
+func TestForwardTrae_StreamErrorEventTerminates(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/chat_sessions"):
+			w.Header().Set("Content-Type", "application/json")
+			json.MarshalWrite(w, map[string]any{
+				"code": 0,
+				"data": map[string]any{"chat_session_id": "sess-err", "message_id": "msg-err"},
+			})
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/events"):
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "event: error\ndata: {\"code\":\"rate_limited\",\"message\":\"slow down\"}\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+
+	cfg := &providers.ProviderConfig{BaseURL: upstream.URL}
+	body, _ := json.Marshal(map[string]any{
+		"model":    "auto",
+		"stream":   true,
+		"messages": []map[string]any{{"role": "user", "content": "hi"}},
+	})
+	rec := httptest.NewRecorder()
+	err := ForwardTrae(rec, &Request{
+		Ctx:      context.Background(),
+		Client:   upstream.Client(),
+		Config:   cfg,
+		APIKey:   "jwt-token",
+		Body:     body,
+		IsStream: true,
+	})
+	if err != nil {
+		t.Fatalf("ForwardTrae: %v", err)
+	}
+
+	got := rec.Body.String()
+	if !strings.Contains(got, "trae rate_limited: slow down") {
+		t.Errorf("missing error frame in output:\n%s", got)
+	}
+	if !strings.Contains(got, `"finish_reason":"stop"`) {
+		t.Errorf("missing terminal finish chunk in output:\n%s", got)
+	}
+	if !strings.HasSuffix(got, "data: [DONE]\n\n") {
+		t.Errorf("stream does not end with the [DONE] sentinel:\n%s", got)
+	}
+}
