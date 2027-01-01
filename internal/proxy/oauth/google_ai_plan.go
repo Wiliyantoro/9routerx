@@ -172,7 +172,7 @@ func refreshGoogleAiPlan(ctx context.Context, p *Params) (*TokenResult, error) {
 // or a deployment configured only by environment signs in but cannot renew.
 const (
 	GoogleAiPlanClientIDEnv     = "GOOGLE_AI_PLAN_OAUTH_CLIENT_ID"
-	GoogleAiPlanClientSecretEnv = "GOOGLE_AI_PLAN_OAUTH_CLIENT_SECRET"
+	GoogleAiPlanClientSecretEnv = "GOOGLE_AI_PLAN_OAUTH_CLIENT_SECRET" // #nosec G101 -- env var name, not a credential
 )
 
 // googleAiPlanClientConfig carries the public client credentials. The secret
