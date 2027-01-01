@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ErrUnknownSource is returned by Build for anything that is not a preset

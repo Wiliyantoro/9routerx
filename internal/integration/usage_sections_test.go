@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // compressionSummary is the sanitized shape GET /api/analytics/compression

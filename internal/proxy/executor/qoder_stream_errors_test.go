@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // TestQoderFirstFrameErrors ports tests/unit/qoder-stream-errors.test.js:

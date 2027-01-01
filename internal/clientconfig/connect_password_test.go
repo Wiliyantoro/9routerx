@@ -159,6 +159,12 @@ func TestRejectPasswordFlag(t *testing.T) {
 		{"prefix lookalike", []string{"--passwordless=x"}, false},
 		{"short flag that is not a password", []string{"-proxy"}, false},
 		{"short flag with value that is not a password", []string{"-proxy=http://x"}, false},
+		{"port flag", []string{"-port", "8080"}, false},
+		{"profile flag", []string{"-profile", "x"}, false},
+		{"pretty flag", []string{"-pretty"}, false},
+		{"path flag", []string{"-path", "/tmp"}, false},
+		{"pid flag", []string{"-pid", "1234"}, false},
+		{"longer proxy lookalike is a password flag", []string{"-proxySECRET"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

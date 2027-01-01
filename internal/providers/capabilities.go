@@ -49,20 +49,53 @@ func SetCustomModelCaps(provider, model string, caps Capabilities) {
 	if staticCatalogOwnsModel(provider, model) {
 		return
 	}
-	key := provider + "||" + model
-	customCapsMu.Lock()
-	customCaps[key] = caps
+	keys := []string{provider + "||" + model}
 	// also store base model variant
-	base := model
-	if _, after, ok := strings.CutLast(model, "/"); ok {
-		base = after
+	if _, base, ok := strings.CutLast(model, "/"); ok {
+		keys = append(keys, provider+"||"+base)
 	}
-	if base != model {
-		customCaps[provider+"||"+base] = caps
+	changed := false
+	customCapsMu.Lock()
+	for _, key := range keys {
+		if old, ok := customCaps[key]; ok && sameCapabilities(old, caps) {
+			continue
+		}
+		customCaps[key] = caps
+		changed = true
 	}
 	customCapsMu.Unlock()
+	if !changed {
+		// Nothing new to pick up. Invalidating here would throw away every
+		// cached capability for a publisher that only republished rows it did
+		// not change — GET /api/models/caps does exactly that once per custom
+		// row on every request.
+		return
+	}
 	// Invalidate cache so new caps are picked up
 	InvalidateCapabilitiesCache()
+}
+
+// sameCapabilities reports whether two blocks are semantically equal. The
+// pointer fields compare by value: a republish builds fresh pointers from the
+// same saved row, so pointer identity would report every row as changed.
+func sameCapabilities(a, b Capabilities) bool {
+	if a.Vision != b.Vision || a.PDF != b.PDF || a.AudioInput != b.AudioInput ||
+		a.VideoInput != b.VideoInput || a.ImageOutput != b.ImageOutput ||
+		a.AudioOutput != b.AudioOutput || a.Search != b.Search || a.Tools != b.Tools ||
+		a.Reasoning != b.Reasoning || a.Jailbreak != b.Jailbreak ||
+		a.ThinkingFormat != b.ThinkingFormat || a.ThinkingEffortSupported != b.ThinkingEffortSupported ||
+		a.ContextWindow != b.ContextWindow || a.MaxOutput != b.MaxOutput {
+		return false
+	}
+	if a.CanDisableThinking() != b.CanDisableThinking() {
+		return false
+	}
+	switch {
+	case a.ThinkingRange == nil || b.ThinkingRange == nil:
+		return a.ThinkingRange == nil && b.ThinkingRange == nil
+	default:
+		return *a.ThinkingRange == *b.ThinkingRange
+	}
 }
 
 // staticCatalogOwnsModel reports whether the static registry catalog for
@@ -123,9 +156,16 @@ var customThinkingFormats sync.Map // key string -> format string
 // rebuild picks it up. format is "" (auto), "openai", or "none".
 func SetCustomModelThinkingFormat(provider, model, format string) {
 	key := provider + "||" + model
-	if format == "" {
+	prev, had := customThinkingFormats.Load(key)
+	switch {
+	case format == "":
+		if !had {
+			return
+		}
 		customThinkingFormats.Delete(key)
-	} else {
+	case had && prev == format:
+		return
+	default:
 		customThinkingFormats.Store(key, format)
 	}
 	capsCacheMu.Lock()

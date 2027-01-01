@@ -153,6 +153,13 @@ func roundTripCases() []struct {
 			},
 		},
 		{
+			name: "attachment with escaped quote and pipe before another column",
+			rows: []map[string]any{
+				{"blob": []any{map[string]any{"note": `x"|y`}}, "after": "tail"},
+				{"blob": []any{map[string]any{"note": `a\\"|b`}}, "after": "end"},
+			},
+		},
+		{
 			name: "prototype-unsafe keys become attachments",
 			rows: []map[string]any{
 				{"__proto__": map[string]any{"x": int64(1)}, "safe": int64(2)},
@@ -240,6 +247,16 @@ func TestEncodeIsDeterministic(t *testing.T) {
 			t.Fatalf("Encode() is not deterministic:\n%s\n---\n%s", first, again)
 		}
 	}
+}
+
+func TestEncodeDecodePreservesPathSeparatorInKeys(t *testing.T) {
+	rows := []map[string]any{
+		{"a>b": int64(1)},
+		{"a": map[string]any{"b>c": int64(1)}},
+		{`a\b`: int64(2), "a": map[string]any{"b": int64(3)}},
+		{"a": map[string]any{"b": int64(1)}, "a>b": int64(2)},
+	}
+	assertRoundTrip(t, "keys containing the path separator", rows)
 }
 
 func TestEncodeRejectsUnencodableValues(t *testing.T) {

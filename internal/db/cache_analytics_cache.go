@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // The cache analytics read usageHistory with per-row JSON extraction on every
@@ -306,22 +306,21 @@ func (e *promptCacheEntry) advance(r *Repo, cutoff string) error {
 }
 
 // get returns the cached state for cutoff, building it on a miss and advancing
-// it from a delta otherwise.
+// it from a delta otherwise. Entries are immutable once stored: a read takes a
+// snapshot, does its SQL outside the cache lock, and publishes the advanced
+// copy. Holding the lock across those queries serialised every analytics window
+// behind one slow database read.
 func (c *promptCacheWindowCache) get(r *Repo, cutoff string) (*promptCacheEntry, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	entry := c.entries[cutoff]
+	c.mu.Unlock()
 
-	if c.entries == nil || len(c.entries) >= promptCacheMaxEntries {
-		c.entries = make(map[string]*promptCacheEntry, promptCacheMaxEntries)
-	}
-
-	entry, ok := c.entries[cutoff]
-	if !ok || time.Since(entry.fetchedAt) > promptCacheTTL {
+	if entry == nil || time.Since(entry.fetchedAt) > promptCacheTTL {
 		built, err := rebuildPromptCacheEntry(r, cutoff)
 		if err != nil {
 			return nil, err
 		}
-		c.entries[cutoff] = built
+		c.put(cutoff, built, false)
 		return built.clone(), nil
 	}
 
@@ -336,15 +335,36 @@ func (c *promptCacheWindowCache) get(r *Repo, cutoff string) (*promptCacheEntry,
 		if err != nil {
 			return nil, err
 		}
-		c.entries[cutoff] = built
+		c.put(cutoff, built, true)
 		return built.clone(), nil
 	}
 
-	if err := entry.advance(r, cutoff); err != nil {
+	next := entry.clone()
+	if err := next.advance(r, cutoff); err != nil {
 		return nil, err
 	}
-	entry.fetchedAt = time.Now()
-	return entry.clone(), nil
+	next.fetchedAt = time.Now()
+	c.put(cutoff, next, false)
+	return next.clone(), nil
+}
+
+// put publishes a snapshot. A concurrent read may already have stored a newer
+// watermark; without force that newer entry wins, so a slow reader cannot move
+// the cache backwards.
+func (c *promptCacheWindowCache) put(cutoff string, entry *promptCacheEntry, force bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]*promptCacheEntry, promptCacheMaxEntries)
+	}
+	if current, ok := c.entries[cutoff]; ok {
+		if !force && current.watermark > entry.watermark {
+			return
+		}
+	} else if len(c.entries) >= promptCacheMaxEntries {
+		c.entries = make(map[string]*promptCacheEntry, promptCacheMaxEntries)
+	}
+	c.entries[cutoff] = entry
 }
 
 // GetPromptCacheMetricsCached serves the prompt cache metrics from the window

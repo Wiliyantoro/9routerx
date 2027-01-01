@@ -337,3 +337,58 @@ func TestResetHeaderDuration_NilHeader(t *testing.T) {
 		t.Error("empty header must report no duration")
 	}
 }
+
+// blockingSaveStore parks inside SaveFreeProviderHealth so a test can prove
+// the tracker lock is not held across the store write.
+type blockingSaveStore struct {
+	*fakeStore
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSaveStore) SaveFreeProviderHealth(provider string, outcomes []Outcome, now time.Time) error {
+	close(b.entered)
+	<-b.release
+	return b.fakeStore.SaveFreeProviderHealth(provider, outcomes, now)
+}
+
+func TestFlushHealthDoesNotHoldTrackerLockDuringSave(t *testing.T) {
+	store := &blockingSaveStore{
+		fakeStore: &fakeStore{},
+		entered:   make(chan struct{}),
+		release:   make(chan struct{}),
+	}
+	tracker := NewTracker(DefaultFallbackConfig(), store, nil)
+	tracker.RecordOutcome("gemini", "m", 200, nil, 120, nil)
+
+	flushed := make(chan struct{})
+	go func() {
+		tracker.FlushHealth()
+		close(flushed)
+	}()
+	select {
+	case <-store.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("flush never reached the store")
+	}
+
+	read := make(chan struct{})
+	go func() {
+		tracker.IsCooling("gemini")
+		close(read)
+	}()
+	select {
+	case <-read:
+	case <-time.After(2 * time.Second):
+		close(store.release)
+		<-flushed
+		t.Fatal("tracker read blocked while SaveFreeProviderHealth was in flight")
+	}
+
+	close(store.release)
+	select {
+	case <-flushed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("flush did not finish")
+	}
+}

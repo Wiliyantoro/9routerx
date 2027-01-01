@@ -5,10 +5,10 @@ import (
 	"context"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlers/media"
-	"9routerx/proxy/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/media"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
 )
 
 // startModelHealthScheduler starts the automatic model-health loop.

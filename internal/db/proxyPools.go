@@ -16,7 +16,7 @@ import (
 	"time"
 	"weak"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // ProxyPool represents a pool of proxy URLs for routing requests.
@@ -29,6 +29,22 @@ type ProxyPool struct {
 	Type        string   `json:"type"`     // "http", "vercel", "cloudflare", "deno", "netlify"
 	NoProxy     string   `json:"noProxy"`
 	StrictProxy bool     `json:"strictProxy"`
+	// RelaySecret is data.relaySecret: the shared secret a deployed edge relay
+	// requires on every request. Empty for pools deployed before the gate
+	// existed (and for non-relay pools).
+	RelaySecret string `json:"-"`
+	// AllowedHosts is data.allowedHosts: the target-host allowlist baked into
+	// a deployed edge relay. Dashboard probes target an allowed host instead of
+	// a fixed public URL when one is configured.
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
+	// TestStatus is the proxyPools.testStatus column: "failed" marks a pool
+	// whose last probe failed. Rotation never picks a failed pool (a dead
+	// member must be replaced by the healthy ones, not retried forever).
+	TestStatus string `json:"testStatus,omitempty"`
+	// AutoDeactivated reports data.autoDeactivated: the pool was taken out of
+	// rotation by a failed probe (not by the operator). A passing probe later
+	// brings it back automatically; a manual disable never carries the flag.
+	AutoDeactivated bool `json:"-"`
 	// DisabledURLs is data.health's `disabled` flag per URL: the health
 	// sweeper keeps a manually managed URL in the pool but takes it out of
 	// rotation after repeated failures. Never persisted as a struct field.
@@ -149,11 +165,25 @@ func (r *Repo) invalidateActivePoolIDs() {
 
 // GetProxyPool reads a proxy pool from the proxyPools table.
 func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
+	return r.GetProxyPoolContext(context.Background(), poolID)
+}
+
+// GetProxyPoolContext is GetProxyPool bound to the caller's request context so
+// a cancelled request stops waiting on the lookup.
+func (r *Repo) GetProxyPoolContext(ctx context.Context, poolID string) (*ProxyPool, error) {
 	var data string
 	var isActive int
-	err := r.db.QueryRowContext(context.Background(),
-		`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
-	).Scan(&data, &isActive)
+	var testStatus string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT data, isActive, COALESCE(testStatus, '') FROM proxyPools WHERE id = ?`, poolID,
+	).Scan(&data, &isActive, &testStatus)
+	if err != nil && strings.Contains(err.Error(), "no such column") {
+		// A legacy database (or a fixture) predates the testStatus column.
+		err = r.db.QueryRowContext(ctx,
+			`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
+		).Scan(&data, &isActive)
+		testStatus = ""
+	}
 	if err != nil {
 		return nil, fmt.Errorf("proxy pool %s: %w", poolID, err)
 	}
@@ -164,10 +194,12 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	}
 
 	pool := &ProxyPool{
-		ID:       poolID,
-		IsActive: isActive == 1,
-		Name:     handlerutil.GetString(raw, "name"),
-		Strategy: handlerutil.GetString(raw, "strategy"),
+		ID:              poolID,
+		IsActive:        isActive == 1,
+		TestStatus:      testStatus,
+		AutoDeactivated: raw["autoDeactivated"] == true,
+		Name:            handlerutil.GetString(raw, "name"),
+		Strategy:        handlerutil.GetString(raw, "strategy"),
 	}
 
 	if urls, ok := raw["urls"].([]any); ok {
@@ -188,6 +220,14 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 		pool.Type = "http"
 	}
 	pool.NoProxy = handlerutil.GetString(raw, "noProxy")
+	pool.RelaySecret = handlerutil.GetString(raw, "relaySecret")
+	if hosts, ok := raw["allowedHosts"].([]any); ok {
+		for _, h := range hosts {
+			if s, ok := h.(string); ok && s != "" {
+				pool.AllowedHosts = append(pool.AllowedHosts, s)
+			}
+		}
+	}
 	if sp, ok := raw["strictProxy"].(bool); ok {
 		pool.StrictProxy = sp
 	}
@@ -296,6 +336,11 @@ type ProxyPoolData struct {
 	StrictProxy  bool    `json:"strictProxy"`
 	LastTestedAt *string `json:"lastTestedAt"`
 	LastError    *string `json:"lastError"`
+	// RelaySecret is the shared secret baked into a deployed edge relay. It is
+	// last and omitempty so pools written before it existed stay byte
+	// identical (the Next.js dashboard shares this column).
+	RelaySecret  string   `json:"relaySecret,omitempty"`
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
 }
 
 // InsertProxyPool inserts a new proxy pool row and returns the pool object in
@@ -409,12 +454,21 @@ func (r *Repo) ListProxyPools() ([]map[string]any, error) {
 // to one database: two Repos over different handles would otherwise read each
 // other's pools.
 func (r *Repo) ActivePoolIDs() []string {
+	return r.ActivePoolIDsContext(context.Background())
+}
+
+// ActivePoolIDsContext is ActivePoolIDs bound to the caller's context so a
+// cancelled request stops waiting on the candidate lookup.
+func (r *Repo) ActivePoolIDsContext(ctx context.Context) []string {
+	if err := ctx.Err(); err != nil {
+		return nil
+	}
 	// A cached-but-nil pointer means invalidated: dereferencing it would panic,
 	// so both the empty list and the miss fall through to a fresh read.
 	if cached, ok := r.activePoolIDs.Load().(*[]string); ok && cached != nil {
 		return *cached
 	}
-	ids, ok := r.queryActivePoolIDs()
+	ids, ok := r.queryActivePoolIDsContext(ctx)
 	if !ok {
 		// Jangan cache kegagalan: satu error iterasi transient tidak boleh
 		// mengunci daftar pool kosong sampai ada invalidasi.
@@ -424,11 +478,19 @@ func (r *Repo) ActivePoolIDs() []string {
 	return ids
 }
 
-// queryActivePoolIDs reads the candidate list straight from the table. The
+// queryActivePoolIDsContext reads the candidate list straight from the table. The
 // filter runs in SQL and the payload decodes into a typed struct, so a database
 // holding many pools does not pay for rows rotation can never pick.
-func (r *Repo) queryActivePoolIDs() ([]string, bool) {
-	rows, err := r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+func (r *Repo) queryActivePoolIDsContext(ctx context.Context) ([]string, bool) {
+	// A pool whose last probe failed is not a rotation candidate: the dead
+	// member must be skipped so the healthy pools take over (a failed pool that
+	// is pinned by a connection is still used by that connection and reports
+	// its own error).
+	rows, err := r.db.QueryContext(ctx, `SELECT id, data FROM proxyPools WHERE isActive = 1 AND COALESCE(testStatus, '') <> 'failed' ORDER BY createdAt`)
+	if err != nil && strings.Contains(err.Error(), "no such column") {
+		// Legacy table without testStatus: fall back to the active filter only.
+		rows, err = r.db.QueryContext(ctx, `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+	}
 	if err != nil {
 		return nil, false
 	}
@@ -482,6 +544,24 @@ func poolPayloadHasUsableURL(proxyURL string, urls []string, health map[string]p
 	return false
 }
 
+// poolEgressChanged reports whether an update changes the endpoint a relay
+// secret would be sent to. Values are compared as JSON so a []any decoded from
+// the request matches the []string a caller passes in code.
+func poolEgressChanged(existing, updates map[string]any) bool {
+	for _, key := range []string{"proxyUrl", "urls", "type"} {
+		next, ok := updates[key]
+		if !ok {
+			continue
+		}
+		a, _ := json.Marshal(existing[key])
+		b, _ := json.Marshal(next)
+		if string(a) != string(b) {
+			return true
+		}
+	}
+	return false
+}
+
 // normalizePoolStrategy canonicalizes a saved strategy value. IsProxyPoolRotation
 // accepts mixed case and spaces, so NextURL must read the value the same way or
 // a pool rotates but never randomizes.
@@ -523,7 +603,9 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	var dataStr string
 	var isActive int
 	var testStatus string
-	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
+	// testStatus is nullable in the shared schema: scan NULL as empty instead
+	// of failing the whole update.
+	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, COALESCE(testStatus, '') FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
 	if err != nil {
 		return err
 	}
@@ -532,14 +614,36 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	if existing == nil {
 		existing = make(map[string]any)
 	}
+	// A relay secret belongs to the relay URL it was deployed with. Changing
+	// the egress URL (or the relay type) must not carry the old credential to
+	// the new endpoint: clear it unless this same update explicitly supplies a
+	// replacement. The allowlist is baked into the same deployment, so it is
+	// cleared with it.
+	if poolEgressChanged(existing, updates) {
+		if _, ok := updates["relaySecret"]; !ok {
+			delete(existing, "relaySecret")
+		}
+		if _, ok := updates["allowedHosts"]; !ok {
+			delete(existing, "allowedHosts")
+		}
+	}
 	for k, v := range updates {
 		if k == "isActive" {
 			if b, ok := v.(bool); ok {
 				if b {
 					isActive = 1
+					// An explicit re-enable clears the auto-deactivation marker:
+					// the pool is the operator's again, not the probe's.
+					delete(existing, "autoDeactivated")
 				} else {
 					isActive = 0
 				}
+			}
+		} else if k == "autoDeactivated" {
+			if b, ok := v.(bool); ok && b {
+				existing["autoDeactivated"] = true
+			} else {
+				delete(existing, "autoDeactivated")
 			}
 		} else if k == "testStatus" {
 			if s, ok := v.(string); ok {

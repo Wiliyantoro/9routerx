@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // #768: a custom openai-compatible node whose base URL carries a path beyond a

@@ -8,10 +8,11 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/tracing"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/tracing"
 )
 
 // consolePingInterval matches the Next dashboard's 25s keepalive so proxies
@@ -66,9 +67,10 @@ func HandleConsoleLogsLevelGet(w http.ResponseWriter, r *http.Request) {
 // HandleConsoleLogsLevelPut changes the server log level at runtime
 // (no restart needed). Body: {"level": "debug"|"info"|"warn"|"error"}.
 func HandleConsoleLogsLevelPut(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()

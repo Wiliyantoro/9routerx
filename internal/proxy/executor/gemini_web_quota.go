@@ -15,7 +15,7 @@ import (
 
 	fhttp "github.com/bogdanfinn/fhttp"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Quota on Gemini Web.
@@ -291,7 +291,7 @@ func (s *geminiWebSession) usagePools(ctx context.Context) map[string]geminiWebU
 	values := geminiWebCORSValues(s.endpoints.origin, s.endpoints.referer())
 	values["accept"] = "application/json"
 	geminiWebSetOrdered(request.Header, geminiWebCORSOrder, values)
-	response, err := s.stealth.do(request)
+	response, err := s.doStealth(request)
 	if err != nil {
 		return nil
 	}
@@ -386,17 +386,23 @@ func geminiWebNormalizeTimestamp(value string) string {
 func geminiWebSessionForCredential(credential string) *geminiWebSession {
 	credential = strings.TrimSpace(credential)
 	endpoints := geminiWebEndpointsFor(nil)
-	key := credential + "\x00" + endpoints.origin
+	// This path has no request, so it can only build a direct client. Keep it
+	// out of any proxied chat session's slot.
+	key := geminiWebSessionKey(credential, endpoints.origin, "")
+	jarKey := credential + "\x00" + endpoints.origin
 	geminiWebSessionMu.Lock()
 	defer geminiWebSessionMu.Unlock()
 	if session, ok := geminiWebSessions[key]; ok {
 		return session
 	}
-	stealth, err := newGeminiWebStealthClient(nil, endpoints.origin, credential)
+	stealth, err := newGeminiWebStealthClient(nil, endpoints.origin, credential, geminiWebJarFor(jarKey))
 	if err != nil {
+		// Not cached: the next read retries the build, and doStealth reports the
+		// missing client instead of dereferencing nil.
 		log.Error("gemini-web", "could not build TLS client", "error", err)
+		return &geminiWebSession{endpoints: endpoints, cookie: credential}
 	}
-	session := &geminiWebSession{endpoints: endpoints, stealth: stealth, cookie: credential}
+	session := &geminiWebSession{endpoints: endpoints, stealth: stealth, jarKey: jarKey, cookie: credential}
 	geminiWebSessions[key] = session
 	return session
 }

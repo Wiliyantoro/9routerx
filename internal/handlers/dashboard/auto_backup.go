@@ -11,9 +11,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleGetAutoBackup handles GET /api/settings/auto-backup.
@@ -74,13 +74,18 @@ func (h *DashboardHandler) HandlePatchAutoBackup(w http.ResponseWriter, r *http.
 
 	cfg, err := h.Repo.GetAutoBackupConfig(ctx)
 	if err != nil {
-		cfg = db.DefaultAutoBackupConfig()
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 
 	if patch.Enabled != nil {
 		cfg.Enabled = *patch.Enabled
 	}
-	if patch.IntervalHours != nil && *patch.IntervalHours > 0 {
+	if patch.IntervalHours != nil {
+		if *patch.IntervalHours < 1 {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "intervalHours must be at least 1")
+			return
+		}
 		cfg.IntervalHours = *patch.IntervalHours
 	}
 	if patch.Retention != nil && *patch.Retention > 0 {

@@ -7,15 +7,27 @@ import (
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
 )
 
 type CacheConfigResponse struct {
 	SemanticCacheEnabled bool `json:"semanticCacheEnabled"`
 }
+
+const (
+	// maxStaleMs caps ?staleMs at 30 days. The value is parsed as int64 and
+	// scaled into a time.Duration, which overflows past ~292 years: a wrapped
+	// negative duration moves the cutoff into the future and invalidates the
+	// whole cache instead of the stale entries.
+	maxStaleMs = int64(30 * 24 * time.Hour / time.Millisecond)
+	// maxCachePage and maxCachePageLimit keep (page-1)*limit far inside int on
+	// every platform, so ListEntries' slice bounds cannot wrap negative.
+	maxCachePage      = 1_000_000
+	maxCachePageLimit = 200
+)
 
 type IdempotencyStatsResponse struct {
 	ActiveKeys int `json:"activeKeys"`
@@ -115,14 +127,14 @@ func (h *DashboardHandler) HandleGetCache(w http.ResponseWriter, r *http.Request
 	// of a per-row JSON-extracting scan of the whole window per poll.
 	promptMetrics, err := h.Repo.GetPromptCacheMetricsCached(win, raw)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "cache", "failed to load prompt cache metrics", err)
 		return
 	}
 	promptMetrics.Period = win.Label(raw)
 
 	trend, err := h.Repo.GetPromptCacheTrendCached(win)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "cache", "failed to load prompt cache trend", err)
 		return
 	}
 
@@ -184,6 +196,10 @@ func (h *DashboardHandler) HandleDeleteCache(w http.ResponseWriter, r *http.Requ
 			handlerutil.WriteJSONError(w, http.StatusBadRequest, "staleMs must be a positive integer (milliseconds)")
 			return
 		}
+		if ms > maxStaleMs {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "staleMs exceeds the maximum of 30 days")
+			return
+		}
 		count := sc.InvalidateOlderThan(ctx, time.Duration(ms)*time.Millisecond)
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true, "count": count})
 		return
@@ -201,9 +217,15 @@ func (h *DashboardHandler) HandleGetCacheEntries(w http.ResponseWriter, r *http.
 	if page < 1 {
 		page = 1
 	}
+	if page > maxCachePage {
+		page = maxCachePage
+	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit < 1 {
 		limit = 20
+	}
+	if limit > maxCachePageLimit {
+		limit = maxCachePageLimit
 	}
 	search := q.Get("search")
 	model := q.Get("model")

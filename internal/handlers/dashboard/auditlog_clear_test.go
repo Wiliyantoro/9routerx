@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -42,6 +42,19 @@ func TestHandleClearAuditLogs(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Action != "new" {
 		t.Fatalf("after clear-before entries = %+v", entries)
+	}
+	// A present but blank cutoff must not fall through to the full wipe.
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/audit?before=%20", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank before status = %d, want 400", rec.Code)
+	}
+	entries, err = repo.ListAuditLogs(ctx, 100, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("blank before cleared rows: %+v", entries)
 	}
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/audit", nil))

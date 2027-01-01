@@ -2,14 +2,12 @@ package oauth
 
 import (
 	"crypto/subtle"
-	json "encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // ---------- commandcode-go: Command Code CLI OAuth ----------
@@ -132,8 +130,8 @@ func (h *OAuthHandler) HandleCommandCodeGoExchange(w http.ResponseWriter, r *htt
 		State string `json:"state"`
 		Name  string `json:"name"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	raw := strings.TrimSpace(body.Code)
 	if raw == "" {

@@ -2,13 +2,13 @@
 package dashboard
 
 import (
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
 	"io"
 	"net"
 	"net/http"
@@ -501,6 +501,7 @@ func (imp *jailbreakImporter) importSource(ctx context.Context, repo *db.Repo, s
 	for _, f := range files {
 		wg.Add(1)
 		go func(f githubFile) {
+			defer handlerutil.RecoverWorker("jailbreak-import")
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -867,11 +868,26 @@ func htmlToText(s string) string {
 		}
 		tag := strings.ToLower(s[i+1 : i+end])
 		i += end + 1
-		switch {
-		case strings.HasPrefix(tag, "script"), strings.HasPrefix(tag, "style"), strings.HasPrefix(tag, "head"):
+		// The element name is the tag text up to its first attribute.
+		// "<header>" starts with "head" but is not the head element, so a
+		// prefix match on the open paired with an exact match on the close
+		// would leave skip stuck above zero for the rest of the document.
+		name := tag
+		closing := strings.HasPrefix(name, "/")
+		if closing {
+			name = name[1:]
+		}
+		if j := strings.IndexAny(name, " 	\r\n\f/"); j >= 0 {
+			name = name[:j]
+		}
+		if closing {
+			name = "/" + name
+		}
+		switch name {
+		case "script", "style", "head":
 			skip++
 			continue
-		case tag == "/script" || tag == "/style" || tag == "/head":
+		case "/script", "/style", "/head":
 			if skip > 0 {
 				skip--
 			}

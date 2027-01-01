@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestOpenCodeFreeGLMThinkingFormat ports tests/unit/opencode-free-glm-thinking-format.test.js:

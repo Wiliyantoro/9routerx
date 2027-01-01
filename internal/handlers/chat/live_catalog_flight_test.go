@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // TestLiveCatalogFlightSurvivesLeaderCancellation pins that the shared catalog

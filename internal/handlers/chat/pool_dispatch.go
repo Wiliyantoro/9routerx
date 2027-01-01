@@ -2,14 +2,15 @@
 package chat
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
 
-	"9routerx/proxy/internal/db"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // maxProxyPoolsPerConnection bounds providerSpecificData.proxyPoolIds. The
@@ -33,7 +34,7 @@ var multiPoolCursors sync.Map // map[string]*atomic.Uint64
 // resolved per request, so a pool deleted or deactivated between requests
 // drops out of the rotation without rebuilding the client.
 type poolSource interface {
-	GetProxyPool(poolID string) (*db.ProxyPool, error)
+	GetProxyPoolContext(ctx context.Context, poolID string) (*db.ProxyPool, error)
 }
 
 // proxyPoolIDsFromPSD reads the ordered multi-pool binding out of a
@@ -96,14 +97,19 @@ type poolDispatchTransport struct {
 // usablePools resolves the binding now: a pool that was deleted, deactivated
 // or emptied since the client was cached simply drops out of this request's
 // rotation.
-func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
+func (t *poolDispatchTransport) usablePools(ctx context.Context) []*db.ProxyPool {
 	if t.source == nil {
 		return nil
 	}
 	pools := make([]*db.ProxyPool, 0, len(t.ids))
 	for _, id := range t.ids {
-		pool, err := t.source.GetProxyPool(id)
+		pool, err := t.source.GetProxyPoolContext(ctx, id)
 		if err != nil || pool == nil || !pool.IsActive {
+			continue
+		}
+		// A pool whose last probe failed is skipped by rotation so the healthy
+		// pools take over; a pinned single pool still reports its own error.
+		if strings.EqualFold(pool.TestStatus, "failed") {
 			continue
 		}
 		if len(pool.UsableURLs()) == 0 {
@@ -116,28 +122,89 @@ func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
 
 // RoundTrip selects a pool, then a URL inside it, and delegates.
 func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	pools := t.usablePools()
+	// Until a transport takes it, the request body is ours to close on every
+	// early return (the RoundTripper contract).
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
+	pools := t.usablePools(req.Context())
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if len(pools) == 0 {
 		// Never fall back to a direct dial: the binding exists to keep the
 		// request off the host's real IP, and a silent direct call would
 		// publish it while the dashboard still shows the connection proxied.
 		return nil, fmt.Errorf("proxy pools assigned (%d) but none usable", len(t.ids))
 	}
-	idx := t.counter.Add(1) - 1
-	pool := pools[idx%uint64(len(pools))]
-	proxyURLStr := pool.NextUsableURL()
-	if proxyURLStr == "" {
-		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", pool.ID)
+	// Rotation starts at the next pool, then walks the remaining pools and
+	// their members. A pool whose members all failed recently is tried last, so
+	// a dead egress is replaced by a live one instead of failing the request
+	// under a round-robin that looks identical to a one-to-one binding.
+	// The counter starts at 0 and adds 1 per request; it cannot approach
+	// MaxInt64 in any realistic lifetime, and the value is only consumed as
+	// start modulo len(pools) below.
+	start := int(t.counter.Add(1) - 1) //#nosec G115 -- monotonic per-request counter, far below MaxInt64; only used modulo len(pools)
+	var lastErr, strictErr error
+	attempts := 0
+outer:
+	for i := 0; i < len(pools) && attempts < maxPoolFailoverAttempts; i++ {
+		pool := pools[(start+i)%len(pools)]
+		// Claim the member only for a pool this request actually reaches, so
+		// pools skipped by rotation keep their own cursor.
+		first := pool.NextUsableURL()
+		if first == "" {
+			continue
+		}
+		for _, u := range orderPoolCandidates(pool.ID, first, pool.UsableURLs()) {
+			if attempts >= maxPoolFailoverAttempts {
+				break
+			}
+			if ctxErr := req.Context().Err(); ctxErr != nil {
+				lastErr = ctxErr
+				break outer
+			}
+			attempt := req
+			if attempts > 0 {
+				var ok bool
+				attempt, ok = replayRequest(req)
+				if !ok {
+					break outer
+				}
+			}
+			attempts++
+			logProxyOnce(pool.ID, u, pool.Type)
+			bodyHandedOff = true
+			resp, err := t.transportFor(pool, u).RoundTrip(attempt)
+			if err == nil {
+				notePoolURLSuccess(pool.ID, u)
+				return resp, nil
+			}
+			if ctxErr := req.Context().Err(); ctxErr != nil {
+				lastErr = ctxErr
+				break outer
+			}
+			markPoolURLFailed(pool.ID, u)
+			lastErr = err
+			if pool.StrictProxy && strictErr == nil {
+				// In a mixed binding the strict decision follows the pool this
+				// request tried: a lax member may fail open, a strict one never may.
+				// Failover to another member/pool is still proxied, so it keeps
+				// going; only the final verdict becomes the strict error.
+				strictErr = fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, pool.ID, err)
+			}
+		}
 	}
-	logProxyOnce(pool.ID, proxyURLStr, pool.Type)
-	resp, err := t.transportFor(pool, proxyURLStr).RoundTrip(req)
-	if err != nil && pool.StrictProxy {
-		// In a mixed binding the strict decision follows the pool this
-		// request actually used: a lax member may fail open, a strict one
-		// never may.
-		return nil, fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, pool.ID, err)
+	if strictErr != nil {
+		return nil, strictErr
 	}
-	return resp, err
+	if lastErr == nil {
+		lastErr = fmt.Errorf("proxy pools assigned (%d) but none usable", len(t.ids))
+	}
+	return nil, lastErr
 }
 
 // transportFor returns (and caches) the transport for one pool URL. Relays get
@@ -146,7 +213,7 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 func (t *poolDispatchTransport) transportFor(pool *db.ProxyPool, proxyURLStr string) http.RoundTripper {
 	key := proxyURLStr
 	if pool.IsEdgeRelay() {
-		key = relayCachePrefix + proxyURLStr
+		key = relayCachePrefix + proxyURLStr + "\x00" + pool.RelaySecret
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -164,7 +231,7 @@ func (t *poolDispatchTransport) transportFor(pool *db.ProxyPool, proxyURLStr str
 	}
 	var rt http.RoundTripper
 	if pool.IsEdgeRelay() {
-		rt = internalproxy.RelayTransport(proxyURLStr, t.base)
+		rt = internalproxy.RelayTransportWithSecret(proxyURLStr, pool.RelaySecret, t.base)
 	} else {
 		rt = internalproxy.NewSafeTransportForProxy(proxyURLStr)
 	}
@@ -176,7 +243,7 @@ func (t *poolDispatchTransport) transportFor(pool *db.ProxyPool, proxyURLStr str
 // cached under the list's fingerprint. The client is marked no-direct-replay:
 // a multi-pool binding is an assigned egress exactly like a single pool, so a
 // proxy failure must surface instead of answering from the real IP.
-func (h *ChatHandler) multiPoolClient(connData *ConnectionData, strictProxy bool) (*http.Client, error) {
+func (h *ChatHandler) multiPoolClient(ctx context.Context, connData *ConnectionData, strictProxy bool) (*http.Client, error) {
 	ids := connData.ProxyPoolIDs
 	key := multiPoolCachePrefix + strings.Join(ids, "\x00")
 	if strictProxy {
@@ -214,7 +281,10 @@ func (h *ChatHandler) multiPoolClient(connData *ConnectionData, strictProxy bool
 		base:       base,
 		transports: make(map[string]http.RoundTripper),
 	}
-	if len(tr.usablePools()) == 0 {
+	if len(tr.usablePools(ctx)) == 0 {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pools assigned (%d) but none usable", len(ids))
 	}
 	if len(proxyClients) >= maxProxyClients {

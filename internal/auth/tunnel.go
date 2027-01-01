@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/net/idna"
 
-	"9routerx/proxy/internal/tunnel"
+	"github.com/yanstd888/9routerx/internal/tunnel"
 )
 
 // TunnelLoginBlocked mirrors upstream's tunnel gate (login/route.js

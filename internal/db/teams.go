@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -92,6 +94,55 @@ func (r *Repo) GetTeam(id string) (Team, error) {
 		`SELECT `+teamSelectCols+` FROM teams WHERE id = ?`, id,
 	)
 	return scanTeam(row)
+}
+
+// GetTeamsByIDs batch-loads teams by their IDs in a single query, eliminating
+// the per-item SELECT calls that dominated import time for large bundles.
+// Returns a map keyed by team ID. Missing IDs are simply absent from the map.
+// sql.ErrNoRows is never returned for missing ids — they're just absent.
+func (r *Repo) GetTeamsByIDs(ids []string) (map[string]Team, error) {
+	if r == nil || r.db == nil || len(ids) == 0 {
+		return map[string]Team{}, nil
+	}
+	out := make(map[string]Team, len(ids))
+	for _, chunk := range chunkIDs(ids) {
+		got, err := r.getTeamsByIDsChunk(chunk)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, got)
+	}
+	return out, nil
+}
+
+// getTeamsByIDsChunk runs one bounded IN query. Missing IDs are absent.
+func (r *Repo) getTeamsByIDsChunk(ids []string) (map[string]Team, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	//#nosec G202 -- only fixed "?" placeholders are concatenated; ids are bound args
+	query := `SELECT ` + teamSelectCols + ` FROM teams WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	rows, err := r.db.Query( //nolint:noctx
+		query, args...,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("teams: list by ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]Team, len(ids))
+	for rows.Next() {
+		t, err := scanTeam(rows)
+		if err != nil {
+			return nil, fmt.Errorf("teams: list by ids scan: %w", err)
+		}
+		out[t.ID] = t
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("teams: list by ids iterate: %w", err)
+	}
+	return out, nil
 }
 
 // ListTeams returns teams newest first, optionally filtered by status. An
@@ -207,6 +258,15 @@ func (r *Repo) SetApiKeyBillingTeam(apiKeyID, teamID string) error {
 		return fmt.Errorf("teams: set for key %s: close interval: %w", apiKeyID, err)
 	}
 	if teamID != "" {
+		var status string
+		if err := tx.QueryRowContext(context.Background(),
+			`SELECT status FROM teams WHERE id = ?`, teamID,
+		).Scan(&status); err != nil {
+			return fmt.Errorf("teams: set for key %s: lookup team %s: %w", apiKeyID, teamID, err)
+		}
+		if status != TeamStatusActive {
+			return fmt.Errorf("teams: set for key %s: team %s is %s", apiKeyID, teamID, status)
+		}
 		if _, err := tx.ExecContext(context.Background(),
 			`INSERT INTO apiKeyBillingTeams (id, apiKeyId, teamId, validFrom, validTo)
 			 VALUES (?, ?, ?, ?, '')`,
@@ -215,10 +275,14 @@ func (r *Repo) SetApiKeyBillingTeam(apiKeyID, teamID string) error {
 			return fmt.Errorf("teams: set for key %s: open interval: %w", apiKeyID, err)
 		}
 	}
-	if _, err := tx.ExecContext(context.Background(),
+	res, err := tx.ExecContext(context.Background(),
 		`UPDATE apiKeys SET billingTeamId = ? WHERE id = ?`, teamID, apiKeyID,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("teams: set for key %s: write column: %w", apiKeyID, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("teams: set for key %s: %w", apiKeyID, sql.ErrNoRows)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("teams: set for key %s: commit: %w", apiKeyID, err)
@@ -242,4 +306,58 @@ func (r *Repo) BillingTeamIDForKey(apiKeyID string) string {
 		return ""
 	}
 	return teamID
+}
+
+// BillingTeamIDsForKeys batch-returns the billing team for each key ID in a
+// single query. Missing keys and unassigned keys are absent from the map.
+// Best-effort: a query failure degrades to an empty map rather than failing
+// the caller.
+func (r *Repo) BillingTeamIDsForKeys(keyIDs []string) map[string]string {
+	if r == nil || r.db == nil || len(keyIDs) == 0 {
+		return map[string]string{}
+	}
+	out := make(map[string]string, len(keyIDs))
+	// Chunk the IN list to stay well under SQLite's bound-variable limit; the
+	// result is identical to one query over the whole slice.
+	const chunkSize = 500
+	for start := 0; start < len(keyIDs); start += chunkSize {
+		end := min(start+chunkSize, len(keyIDs))
+		chunk, err := r.billingTeamIDsForKeysChunk(keyIDs[start:end])
+		if err != nil {
+			return map[string]string{}
+		}
+		maps.Copy(out, chunk)
+	}
+	return out
+}
+
+// billingTeamIDsForKeysChunk runs one bounded IN query. Missing keys are
+// absent from the result; unassigned keys map to the empty string.
+func (r *Repo) billingTeamIDsForKeysChunk(keyIDs []string) (map[string]string, error) {
+	args := make([]any, len(keyIDs))
+	for i, id := range keyIDs {
+		args[i] = id
+	}
+	//#nosec G202 -- only fixed "?" placeholders are concatenated; ids are bound args
+	query := `SELECT id, COALESCE(billingTeamId, '') FROM apiKeys WHERE id IN (?` + strings.Repeat(",?", len(keyIDs)-1) + `)`
+	rows, err := r.db.Query( //nolint:noctx
+		query, args...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]string, len(keyIDs))
+	for rows.Next() {
+		var id, teamID string
+		if err := rows.Scan(&id, &teamID); err != nil {
+			continue
+		}
+		out[id] = teamID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

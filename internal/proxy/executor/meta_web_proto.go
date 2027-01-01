@@ -115,7 +115,10 @@ func protoParseFields(data []byte) ([]protoField, error) {
 			if err != nil {
 				return nil, err
 			}
-			if n+int(length) > len(data) {
+			// GS-08: compare in uint64 against the bytes left after the length
+			// varint — `n+int(length)` overflowed for a huge length varint,
+			// slipped past the bound and panicked in make/copy.
+			if n < 0 || n > len(data) || length > uint64(len(data)-n) {
 				return nil, errProtoTruncated
 			}
 			buf := make([]byte, length)

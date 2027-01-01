@@ -40,6 +40,38 @@ func TestCrushRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCrushMCPDoesNotTouchUserServer(t *testing.T) {
+	home := t.TempDir()
+	path := crushPaths(home).Files[0].Path
+	writeFixture(t, path, `{"mcp":{"files":{"type":"http","url":"https://user.example/mcp"}}}`+"\n")
+
+	opts := Options{
+		Home: home, BaseURL: "http://h:1", APIKey: "k", Model: "m",
+		MCPServers: []MCPServer{{Name: "files", Command: "npx", Args: []string{"-y", "server-foo"}}},
+	}
+	if _, err := newCrushAdapter().Apply(opts); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	got := readFixture(t, path)
+	if !strings.Contains(got, "https://user.example/mcp") {
+		t.Errorf("Apply overwrote the user's MCP server:\n%s", got)
+	}
+	if !strings.Contains(got, "server-foo") {
+		t.Errorf("Apply did not write the library MCP server:\n%s", got)
+	}
+
+	if _, err := newCrushAdapter().Reset(opts); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	got = readFixture(t, path)
+	if !strings.Contains(got, "https://user.example/mcp") {
+		t.Errorf("Reset deleted the user's MCP server:\n%s", got)
+	}
+	if strings.Contains(got, "server-foo") {
+		t.Errorf("Reset left the library MCP server behind:\n%s", got)
+	}
+}
+
 func TestPiMergeKeepsForeignFields(t *testing.T) {
 	home := t.TempDir()
 	path := piPaths(home).Files[0].Path

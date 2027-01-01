@@ -3,6 +3,8 @@
   import { t } from '../../lib/i18n.svelte'
   import { api, type Plan, type PlanInput, type PlanPeriod } from '../../api/client'
   import { Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-svelte'
+  import { KeyRound } from 'lucide-svelte'
+  import PlanApplyModal from './PlanApplyModal.svelte'
 
   const PERIODS: { id: PlanPeriod; label: string; hint: string }[] = [
     { id: 'daily', label: 'Daily', hint: 'Resets every day (UTC)' },
@@ -19,6 +21,8 @@
 
   // Editor state. `editingId` is null for a new plan, which is the only
   // difference between create and update in the form below.
+  // Plan whose bulk apply-to-keys dialog is open (null = closed).
+  let applyPlan = $state<Plan | null>(null)
   let isEditorOpen = $state(false)
   let editingId = $state<string | null>(null)
   let isSaving = $state(false)
@@ -271,6 +275,13 @@
               <td data-label={t('Actions')} class="px-4 py-3">
                 <div class="flex items-center justify-end gap-1">
                   <button
+                    onclick={() => (applyPlan = plan)}
+                    title={t('Apply plan to API keys')}
+                    class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2"
+                  >
+                    <KeyRound size={15} />
+                  </button>
+                  <button
                     onclick={() => openEdit(plan)}
                     title={t('Edit plan')}
                     class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2"
@@ -435,3 +446,5 @@
     </form>
   {/if}
 </div>
+
+<PlanApplyModal plan={applyPlan} onClose={() => (applyPlan = null)} onApplied={load} />

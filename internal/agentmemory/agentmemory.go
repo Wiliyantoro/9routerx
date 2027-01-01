@@ -16,11 +16,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
-	"9routerx/proxy/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
 )
 
 // Memory is one distilled record: the topics a stored session carried, never
@@ -62,7 +61,7 @@ const dedupeAt = 0.8
 // written whole through a temporary file.
 type Store struct {
 	path string
-	mu   sync.Mutex
+	sem  chan struct{}
 }
 
 // Path is where the memory file lives under a data directory.
@@ -70,12 +69,32 @@ func Path(dataDir string) string { return filepath.Join(dataDir, "agentmemory.js
 
 // Open points a store at one memory file. Nothing is created until a distill
 // writes.
-func Open(path string) *Store { return &Store{path: path} }
+func Open(path string) *Store { return &Store{path: path, sem: make(chan struct{}, 1)} }
+
+// lock takes the store for one read-modify-write, giving up when ctx is
+// cancelled so a waiting request does not outlive its client.
+func (s *Store) lock(ctx context.Context) error {
+	select {
+	case s.sem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Store) unlock() { <-s.sem }
 
 // All answers the memories on file, none when the file does not exist.
 func (s *Store) All() ([]Memory, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.AllContext(context.Background())
+}
+
+// AllContext is All with a cancellable wait for the store.
+func (s *Store) AllContext(ctx context.Context) ([]Memory, error) {
+	if err := s.lock(ctx); err != nil {
+		return nil, err
+	}
+	defer s.unlock()
 	st, err := s.read()
 	if err != nil {
 		return nil, err
@@ -88,8 +107,10 @@ func (s *Store) All() ([]Memory, error) {
 // and keeps one memory per subject. Records that fail to read are left for
 // the next run: their cursor does not move.
 func (s *Store) Distill(ctx context.Context, sessions *sessionvault.Store, now time.Time) (Result, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if err := s.lock(ctx); err != nil {
+		return Result{}, err
+	}
+	defer s.unlock()
 	var res Result
 	st, err := s.read()
 	if err != nil {

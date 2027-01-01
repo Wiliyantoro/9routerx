@@ -54,7 +54,7 @@ export interface Dashboard {
  * each file in its own process: two suites booting on one port would race, and
  * the loser's `afterAll` would close a browser the winner was still driving.
  */
-export async function startDashboard(port: number): Promise<Dashboard> {
+export async function startDashboard(port: number, startupTimeoutMs = 30_000): Promise<Dashboard> {
   if (!existsSync(BINARY)) {
     throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
   }
@@ -91,7 +91,7 @@ export async function startDashboard(port: number): Promise<Dashboard> {
   }
 
   const baseURL = `http://127.0.0.1:${port}`
-  await waitForServer(baseURL, server)
+  await waitForServer(baseURL, server, startupTimeoutMs)
 
   const browser: Browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -112,7 +112,7 @@ export async function startDashboard(port: number): Promise<Dashboard> {
     restart: async () => {
       await stopServer()
       server = startServer()
-      await waitForServer(baseURL, server)
+      await waitForServer(baseURL, server, startupTimeoutMs)
     },
     stop: async () => {
       await browser.close()
@@ -127,8 +127,8 @@ export async function startDashboard(port: number): Promise<Dashboard> {
 }
 
 /** Resolves once the gateway answers, and fails fast if the process died. */
-async function waitForServer(baseURL: string, server: ChildProcess): Promise<void> {
-  const deadline = Date.now() + 30_000
+async function waitForServer(baseURL: string, server: ChildProcess, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (server.exitCode !== null) {
       throw new Error(`gateway exited during boot with code ${server.exitCode}`)

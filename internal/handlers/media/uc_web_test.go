@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // ucTestEnv points every persona endpoint at fakes and shortens the poll

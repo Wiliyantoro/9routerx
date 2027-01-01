@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // grok.com's web chat, ported from upstream open-sse/executors/grok-web.js
@@ -381,7 +381,7 @@ type grokChunk struct {
 // grokScanNDJSON walks the NDJSON body and hands each decoded chunk to emit.
 // Partial or unparsable lines are skipped the way upstream's reader does.
 func grokScanNDJSON(body io.Reader, emit func(grokChunk)) error {
-	scanner := bufio.NewScanner(body)
+	scanner := bufio.NewScanner(cappedStream(body))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16<<20)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())

@@ -2,15 +2,16 @@
 package usagetracker
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 const (
@@ -191,7 +192,14 @@ func (t *Tracker) TrackPendingRequested(requested, combo, model, provider, conne
 
 // PushRecent adds a completed request to the ring buffer and notifies subscribers.
 func (t *Tracker) PushRecent(req RecentRequest, repo *db.Repo) {
-	t.ensureRingInitialized(repo)
+	t.PushRecentContext(context.Background(), req, repo)
+}
+
+// PushRecentContext is PushRecent bound to the caller's context: seeding the
+// ring from history must stop when the request is gone, and a cancelled seed
+// must stay retryable instead of marking the ring initialized forever.
+func (t *Tracker) PushRecentContext(ctx context.Context, req RecentRequest, repo *db.Repo) {
+	t.ensureRingInitializedContext(ctx, repo)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -217,6 +225,14 @@ func (t *Tracker) GetRecent() []RecentRequest {
 
 // ensureRingInitialized seeds the in-memory ring from DB history once under a write lock.
 func (t *Tracker) ensureRingInitialized(repo *db.Repo) {
+	t.ensureRingInitializedContext(context.Background(), repo)
+}
+
+// ensureRingInitializedContext bounds the seed read by ctx. A seed cancelled by
+// the request leaves ringInitialized false so the next live request retries it;
+// a genuine database error is logged once and marks the ring initialized to
+// avoid retrying it on every request.
+func (t *Tracker) ensureRingInitializedContext(ctx context.Context, repo *db.Repo) {
 	if repo == nil {
 		return
 	}
@@ -232,21 +248,26 @@ func (t *Tracker) ensureRingInitialized(repo *db.Repo) {
 	if t.ringInitialized {
 		return
 	}
-	t.ringInitialized = true
-	// The ring is a best-effort seed: a failed read leaves it empty and live
-	// pushes refill it. That is the right behaviour, but it must not be silent
-	// — an empty ring is otherwise indistinguishable from a fresh install.
-	if rows, err := repo.GetRecentUsageHistory(ringCap); err != nil {
+	rows, err := repo.GetRecentUsageHistoryContext(ctx, ringCap)
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		t.ringInitialized = true
+		// The ring is a best-effort seed: a failed read leaves it empty and live
+		// pushes refill it. That is the right behaviour, but it must not be silent
+		// — an empty ring is otherwise indistinguishable from a fresh install.
 		log.Warn("usage ring seed failed", "err", err)
-	} else {
-		seeded := make([]RecentRequest, 0, len(rows))
-		for _, rh := range rows {
-			seeded = append(seeded, recentFromHistoryRow(rh))
-		}
-		t.recentRing = append(t.recentRing, seeded...)
-		if len(t.recentRing) > ringCap {
-			t.recentRing = t.recentRing[:ringCap]
-		}
+		return
+	}
+	t.ringInitialized = true
+	seeded := make([]RecentRequest, 0, len(rows))
+	for _, rh := range rows {
+		seeded = append(seeded, recentFromHistoryRow(rh))
+	}
+	t.recentRing = append(t.recentRing, seeded...)
+	if len(t.recentRing) > ringCap {
+		t.recentRing = t.recentRing[:ringCap]
 	}
 }
 

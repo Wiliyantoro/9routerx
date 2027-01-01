@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // The PKCE exchange persists access and refresh tokens; with the vault enabled
@@ -35,7 +35,7 @@ func TestPersistConnectionSealsCredentials(t *testing.T) {
 		"apiKey":       "pkce-access-secret",
 		"accessToken":  "pkce-access-secret",
 		"refreshToken": "pkce-refresh-secret",
-	}, "pkce-refresh-secret"); err != nil {
+	}); err != nil {
 		t.Fatalf("persist insert: %v", err)
 	}
 	assertNoCleartext(t, sqlDB, "conn-pkce", "pkce-access-secret", "pkce-refresh-secret")
@@ -43,7 +43,7 @@ func TestPersistConnectionSealsCredentials(t *testing.T) {
 	// The update branch (an existing row) has the same rule.
 	if err := h.persistConnection("conn-pkce", "test-provider", "PKCE", map[string]any{
 		"accessToken": "pkce-second-access-secret",
-	}, ""); err != nil {
+	}); err != nil {
 		t.Fatalf("persist update: %v", err)
 	}
 	assertNoCleartext(t, sqlDB, "conn-pkce", "pkce-second-access-secret")

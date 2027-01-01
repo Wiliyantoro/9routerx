@@ -19,11 +19,11 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/singleflight"
 
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Live model discovery for /v1/models, ported from the upstream
@@ -191,10 +191,13 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 		discovered := fetch(flightCtx, accessToken)
 		if len(discovered) == 0 && liveCatalogRefreshToken(conn) != "" {
 			// Upstream refreshes the credential on 401/403 and retries once.
-			if refreshed, _, rErr := h.forceRefreshOAuthToken(conn.ID); rErr == nil && refreshed != "" {
-				discovered = fetch(flightCtx, refreshed)
-			} else if rErr != nil {
+			refreshed, _, rErr := h.forceRefreshOAuthToken(conn.ID)
+			if rErr != nil {
 				log.Warn("models", "live catalog token refresh failed", "provider", providerID, "conn", conn.ID, "error", rErr)
+			}
+			// A failed persist still returns the rotated token.
+			if refreshed != "" {
+				discovered = fetch(flightCtx, refreshed)
 			}
 		}
 		if len(discovered) == 0 {
@@ -225,9 +228,37 @@ func liveCatalogKey(providerID string, conn *models.ProviderConnection, connData
 		}
 	}
 	if seed == providerID {
-		seed += "|" + conn.ID + "|" + liveCatalogRefreshToken(conn) + "|" + connData.AccessToken + "|" + connData.APIKey
+		// conn.ID identifies the connection, but an operator can replace the
+		// credential in place without changing it. Bind the cache and the
+		// in-flight group to the credential generation too: the refresh token
+		// is stable across access-token rotation, and an API key is itself the
+		// stable generation, so replacing either starts a fresh entry instead of
+		// reusing the retired account's catalog.
+		seed += "|" + conn.ID
+		if generation := liveCatalogCredentialGeneration(conn, connData); generation != "" {
+			seed += "|" + generation
+		}
 	}
-	return seed
+	// Hash the seed. It derives from credentials and is used as a
+	// process-global map key, so the raw material must not be retained.
+	sum := sha256.Sum256([]byte(seed))
+	return hex.EncodeToString(sum[:])
+}
+
+// liveCatalogCredentialGeneration returns the secret that stays constant while
+// one credential is in use and changes when the operator replaces it. It is
+// only ever hashed into the catalog key.
+func liveCatalogCredentialGeneration(conn *models.ProviderConnection, connData *shared.ConnectionData) string {
+	if rt := liveCatalogRefreshToken(conn); rt != "" {
+		return rt
+	}
+	if connData == nil {
+		return ""
+	}
+	if connData.APIKey != "" {
+		return connData.APIKey
+	}
+	return connData.AccessToken
 }
 
 // liveCatalogRefreshToken reads the OAuth refresh token straight from the
@@ -244,6 +275,11 @@ func liveCatalogRefreshToken(conn *models.ProviderConnection) string {
 	return value
 }
 
+// liveCatalogMaxEntries bounds the process-global catalog map. Keys are
+// per-credential and every entry expires on its own, so without a cap a large
+// install (or a stream of rotating connections) would grow it without limit.
+const liveCatalogMaxEntries = 1024
+
 func liveCatalogCached(key string) ([]LiveModel, bool) {
 	liveCatalogStore.mu.RLock()
 	defer liveCatalogStore.mu.RUnlock()
@@ -257,13 +293,39 @@ func liveCatalogCached(key string) ([]LiveModel, bool) {
 func liveCatalogStoreModels(key string, discovered []LiveModel) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
+	pruneLiveCatalogLocked(time.Now())
 	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(liveCatalogTTL), models: discovered}
 }
 
 func liveCatalogStoreNegative(key string) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
+	pruneLiveCatalogLocked(time.Now())
 	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(liveCatalogNegTTL)}
+}
+
+// pruneLiveCatalogLocked drops expired entries and, if the map is still at the
+// cap, the entry closest to expiry (the oldest write). Caller holds the write
+// lock.
+func pruneLiveCatalogLocked(now time.Time) {
+	for key, entry := range liveCatalogStore.entries {
+		if now.After(entry.expiresAt) {
+			delete(liveCatalogStore.entries, key)
+		}
+	}
+	for len(liveCatalogStore.entries) >= liveCatalogMaxEntries {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range liveCatalogStore.entries {
+			if oldestKey == "" || entry.expiresAt.Before(oldest) {
+				oldestKey, oldest = key, entry.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			return
+		}
+		delete(liveCatalogStore.entries, oldestKey)
+	}
 }
 
 // ---- Kiro (AWS CodeWhisperer ListAvailableModels) ----

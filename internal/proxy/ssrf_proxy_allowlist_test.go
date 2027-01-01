@@ -157,10 +157,29 @@ func TestSafeDialerMatchesAProxyWrittenAsALiteralAddress(t *testing.T) {
 	strictPrivateNetworking(t)
 	withProxyResolver(t, "")
 
-	t.Run("a portless proxy URL exempts its host on any port", func(t *testing.T) {
+	t.Run("a portless allowlist entry is dropped, not an any-port exemption", func(t *testing.T) {
+		// M-05: a bare host used to exempt that host on every port. The dial
+		// address always carries a port; an entry without one must not widen.
 		dialer := newSafeDialerForProxy(newProxyAllowlist("127.0.0.1"))
-		if err := dialer.ControlContext(context.Background(), "tcp", "127.0.0.1:3128", nil); err != nil {
-			t.Fatalf("ControlContext(127.0.0.1:3128) = %v, want nil", err)
+		if err := dialer.ControlContext(context.Background(), "tcp", "127.0.0.1:3128", nil); !errors.Is(err, ErrSSRFBlocked) {
+			t.Fatalf("ControlContext(127.0.0.1:3128) = %v, want ErrSSRFBlocked", err)
+		}
+	})
+
+	t.Run("a portless proxy URL normalises to the scheme default port", func(t *testing.T) {
+		u, err := url.Parse("http://127.0.0.1")
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if got := proxyAllowlistHost(u); got != "127.0.0.1:80" {
+			t.Fatalf("proxyAllowlistHost(http://127.0.0.1) = %q, want 127.0.0.1:80", got)
+		}
+		dialer := newSafeDialerForProxy(newProxyAllowlist(proxyAllowlistHost(u)))
+		if err := dialer.ControlContext(context.Background(), "tcp", "127.0.0.1:80", nil); err != nil {
+			t.Errorf("ControlContext(127.0.0.1:80) = %v, want nil", err)
+		}
+		if err := dialer.ControlContext(context.Background(), "tcp", "127.0.0.1:3128", nil); !errors.Is(err, ErrSSRFBlocked) {
+			t.Errorf("ControlContext(127.0.0.1:3128) = %v, want ErrSSRFBlocked (only the default port is exempt)", err)
 		}
 	})
 

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Bulk custom-model save (docs/provider-limits-plan.md D9).
@@ -77,7 +77,7 @@ func (h *DashboardHandler) saveCustomModelsBatch(w http.ResponseWriter, r *http.
 	// report them as skipped instead of silently overwriting what is there.
 	existing, err := h.Repo.GetKVScope("customModels")
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "models", "failed to read custom models", err)
 		return
 	}
 
@@ -116,7 +116,12 @@ func (h *DashboardHandler) saveCustomModelsBatch(w http.ResponseWriter, r *http.
 		// The same rules a single save applies, asked without writing: a batch must
 		// not accept a name the single-save path refuses, or a caller that retries
 		// one line at a time would see it rejected only then.
-		if code, detail, conflict := h.nameConflict(nsCustomModel, modelID); conflict {
+		code, detail, conflict, err := h.nameConflict(nsCustomModel, modelID)
+		if err != nil {
+			handlerutil.WriteInternalError(w, "models", "failed to check model name", err)
+			return
+		}
+		if conflict {
 			skipped = append(skipped, customModelBatchSkip{ID: modelID, Reason: detail, Code: code})
 			continue
 		}
@@ -139,7 +144,7 @@ func (h *DashboardHandler) saveCustomModelsBatch(w http.ResponseWriter, r *http.
 	}
 
 	if err := h.Repo.SetKVMany(r.Context(), "customModels", writes); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "models", "failed to save custom models", err)
 		return
 	}
 

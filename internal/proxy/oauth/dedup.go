@@ -8,7 +8,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"net/http"
 )
 
 const (
@@ -111,7 +112,12 @@ func DedupRefresh(ctx context.Context, provider, oldToken string, force bool, fn
 				return cached, nil
 			}
 		}
-		flightCtx := context.WithoutCancel(ctx)
+		// CCE-03: a refresh must not hang forever holding the per-connection
+		// refresh lock. WithoutCancel keeps the leader alive when the waiter
+		// goes away, and the timeout bounds how long a stalled token endpoint
+		// can hold the flight.
+		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+		defer cancel()
 		result, err := fn(flightCtx)
 		if err != nil {
 			return nil, err
@@ -136,4 +142,24 @@ func ResetRefreshCache() {
 	refreshMu.Lock()
 	defer refreshMu.Unlock()
 	refreshCache = make(map[string]refreshCacheEntry)
+}
+
+// refreshTimeout bounds one OAuth token refresh flight (CCE-03): the refresh
+// client has no total timeout (it is the streaming client), so a token
+// endpoint that sends headers and then stalls would otherwise hold the
+// connection's refresh lock forever.
+var refreshTimeout = 60 * time.Second
+
+// refreshHTTPClient returns a client with a bounded total timeout for a token
+// refresh. Callers pass the streaming client (Timeout 0); a stalled token
+// endpoint would otherwise never time out.
+func refreshHTTPClient(c *http.Client) *http.Client {
+	if c != nil && c.Timeout > 0 {
+		return c
+	}
+	var transport http.RoundTripper
+	if c != nil {
+		transport = c.Transport
+	}
+	return &http.Client{Timeout: 30 * time.Second, Transport: transport}
 }

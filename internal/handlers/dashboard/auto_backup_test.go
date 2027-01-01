@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestAutoBackupDashboardEndpoints(t *testing.T) {
@@ -104,6 +104,34 @@ func TestAutoBackupDashboardEndpoints(t *testing.T) {
 	})
 }
 
+// A failed config read must not be treated as "no config stored": the patch
+// would otherwise be applied to defaults and written back over the
+// operator's destination, credentials and retention.
+func TestAutoBackupPatchReturnsReadError(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	h := NewDashboardHandler(repo, nil)
+
+	if err := repo.RawDB().Close(); err != nil {
+		t.Fatalf("close db: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/settings/auto-backup", bytes.NewReader([]byte(`{"enabled":true}`)))
+	rec := httptest.NewRecorder()
+	h.HandlePatchAutoBackup(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "read auto backup config") {
+		t.Errorf("body = %q, want the read error", body)
+	}
+	if strings.Contains(body, "write auto backup config") {
+		t.Errorf("body = %q, the handler tried to write after a failed read", body)
+	}
+}
+
 // TestAutoBackupRemoteSanitized proves the credentials never travel back out:
 // the response carries the has-token flags, never the tokens themselves, and
 // a PATCH that changes only the kind keeps the stored tokens.
@@ -113,7 +141,7 @@ func TestAutoBackupRemoteSanitized(t *testing.T) {
 	h := NewDashboardHandler(repo, nil)
 	ctx := t.Context()
 
-	_ = repo.SetAutoBackupConfig(ctx, db.AutoBackupConfig{
+	_ = repo.SetAutoBackupConfig(ctx, db.AutoBackupConfig{IntervalHours: 24,
 		Remote: db.AutoBackupRemote{
 			Kind: db.RemoteKindTelegram, TelegramToken: "SECRET-TG", TelegramChat: "42",
 		},

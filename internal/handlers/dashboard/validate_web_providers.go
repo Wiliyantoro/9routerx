@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // Probes for the browser-login providers, mirroring OmniRoute's

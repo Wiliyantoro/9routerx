@@ -3,7 +3,6 @@ package oauth
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -20,10 +19,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 var freebuffAuthBaseURL = "https://freebuff.com"
@@ -419,7 +418,7 @@ func (h *OAuthHandler) HandleFreebuffPoll(w http.ResponseWriter, r *http.Request
 
 		if h.Repo != nil && h.Repo.RawDB() != nil {
 			var exists int
-			_ = h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM providerConnections WHERE id = ?", connID).Scan(&exists)
+			_ = h.Repo.RawDB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM providerConnections WHERE id = ?", connID).Scan(&exists)
 			if exists > 0 {
 				// Sealing writer: the tokens must never sit in `data` in the clear.
 				err = h.Repo.ReplaceProviderConnectionPayload(connID, connName, string(dataBytes))

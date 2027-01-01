@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 func detectAudioMime(filename string) string {
@@ -146,7 +146,11 @@ func (h *MediaHandler) tryAntigravitySTTConn(w http.ResponseWriter, r *http.Requ
 	}
 
 	refreshedKey, pid, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshedKey != "" {
+	if err != nil {
+		log.Warn("media", "antigravity OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshedKey != "" {
 		apiKey = refreshedKey
 	}
 

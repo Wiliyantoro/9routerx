@@ -5,16 +5,18 @@ import (
 	json "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
-// Rotation routes traffic through every active pool, so each one is in use
-// whether or not a connection pins it. The delete guard refused only pools
-// someone pinned, which let a pool actively serving rotation traffic be deleted
-// underneath the next request.
-func TestProxyPoolBindings_RotationUsedPoolIsInUse(t *testing.T) {
+// Rotation is NOT a pin: a pool that only rotation draws from stays deletable
+// and the next request simply rotates over the remaining pools. Counting every
+// active pool as "in use" while a provider rotated made failed pools
+// undeletable (the 409 named no one), so only real pins block a delete: a
+// connection or a provider strategy naming the pool.
+func TestProxyPoolBindings_RotationIsNotAPin(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
@@ -58,20 +60,39 @@ func TestProxyPoolBindings_RotationUsedPoolIsInUse(t *testing.T) {
 
 	router := setupTestRouter(repo)
 
-	// Both pools serve rotation traffic, so both must refuse deletion.
-	for name, id := range map[string]string{
-		"pinned":       pinned["id"].(string),
-		"rotated-only": rotatedOnly["id"].(string),
-	} {
-		t.Run(name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodDelete, "/api/proxy-pools/"+id, nil)
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-			if rec.Code != http.StatusConflict {
-				t.Fatalf("delete in-use pool = %d, want 409: %s", rec.Code, rec.Body.String())
-			}
-		})
+	// The pinned pool (provider strategy proxyPoolId) refuses the delete and
+	// names the strategy that pins it.
+	{
+		req := httptest.NewRequest(http.MethodDelete, "/api/proxy-pools/"+pinned["id"].(string), nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("delete pinned pool = %d, want 409: %s", rec.Code, rec.Body.String())
+		}
+		if body := rec.Body.String(); !containsAll(body, "opencode", "provider strategy") {
+			t.Fatalf("409 body does not name the pinning provider: %s", body)
+		}
 	}
+
+	// The rotated-only pool is not pinned; deleting it succeeds and rotation
+	// keeps working over the remaining pools.
+	{
+		req := httptest.NewRequest(http.MethodDelete, "/api/proxy-pools/"+rotatedOnly["id"].(string), nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("delete rotated-only pool = %d, want 200 (rotation is not a pin): %s", rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func containsAll(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if !strings.Contains(s, sub) {
+			return false
+		}
+	}
+	return true
 }
 
 // boundConnectionCount feeds a number an operator reads as "how many things use

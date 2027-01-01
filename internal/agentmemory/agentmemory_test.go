@@ -4,15 +4,17 @@ package agentmemory
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/sessionvault"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // newTestStore opens a temp SQLite database for the session vault, with the
@@ -52,6 +54,42 @@ func newTestStore(t *testing.T) *sessionvault.Store {
 }
 
 var testNow = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+func TestStoreWaitStopsWhenContextCanceled(t *testing.T) {
+	s := Open(filepath.Join(t.TempDir(), "agentmemory.json"))
+	if err := s.lock(context.Background()); err != nil {
+		t.Fatalf("hold store: %v", err)
+	}
+	defer s.unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	ops := map[string]func(context.Context) error{
+		"AllContext": func(ctx context.Context) error {
+			_, err := s.AllContext(ctx)
+			return err
+		},
+		"Distill": func(ctx context.Context) error {
+			_, err := s.Distill(ctx, nil, time.Now())
+			return err
+		},
+	}
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			done := make(chan error, 1)
+			go func() { done <- op(ctx) }()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("err = %v, want context.Canceled", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("operation waited for the store after its context was canceled")
+			}
+		})
+	}
+}
 
 // Two paraphrases in different languages with the same subject matter pick
 // the same top topics: the extractor reads words, not grammar.

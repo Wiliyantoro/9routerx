@@ -6,7 +6,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // connProjectRef mirrors the two shapes a project ID takes inside the

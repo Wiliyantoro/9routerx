@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Default and boundary limits for security event retention.
@@ -86,6 +86,7 @@ type Recorder struct {
 	retention int
 	stopCh    chan struct{}
 	doneCh    chan struct{}
+	closeOnce sync.Once
 	dropped   atomic.Uint64
 	syncCh    chan chan struct{}
 }
@@ -187,8 +188,10 @@ func (r *Recorder) Close() {
 	if r == nil {
 		return
 	}
-	close(r.stopCh)
-	<-r.doneCh
+	r.closeOnce.Do(func() {
+		close(r.stopCh)
+		<-r.doneCh
+	})
 }
 
 func (r *Recorder) worker() {

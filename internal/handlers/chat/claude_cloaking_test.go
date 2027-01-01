@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func TestIsAnthropicUpstream(t *testing.T) {
@@ -267,5 +267,18 @@ func TestAdoptRequiredClaudeCodeVersion(t *testing.T) {
 	}
 	if got := ClaudeCLIVersion(); got != "2.1.300" {
 		t.Errorf("version downgraded: %q", got)
+	}
+
+	// Numeric compare, not lexicographic: "2.10.0" > "2.9.5" as versions, while
+	// a string compare says the opposite.
+	claudeVersionMu.Lock()
+	adoptedClaudeVersion = "2.9.5"
+	claudeVersionMu.Unlock()
+	rejectionSemver := []byte(`{"type":"error","error":{"type":"invalid_request_error","message":"claude_code_version_too_old: version 2.10.0 or newer is required"}}`)
+	if !AdoptRequiredClaudeCodeVersion(rejectionSemver) {
+		t.Fatalf("expected 2.10.0 to be adopted over 2.9.5")
+	}
+	if got := ClaudeCLIVersion(); got != "2.10.0" {
+		t.Errorf("ClaudeCLIVersion = %q, want 2.10.0", got)
 	}
 }

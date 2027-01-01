@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Upstream 2026-10-26 batch ports:

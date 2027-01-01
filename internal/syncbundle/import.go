@@ -20,8 +20,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // SectionCount is one section's import outcome. Skipped counts entries too
@@ -123,21 +123,36 @@ func Import(repo *db.Repo, blob []byte) (ImportReport, error) {
 // importTeams applies the teams first: API key billing attribution below
 // points at these ids.
 func importTeams(repo *db.Repo, teams []db.Team, count *SectionCount) error {
+	// Batch load ALL existing teams once so the per-team path never hits the
+	// DB. A single GetTeamsByIDs call populates teamMap, making this O(1)
+	// per team instead of O(N).
+	ids := make([]string, 0, len(teams))
+	for _, team := range teams {
+		if team.ID != "" {
+			ids = append(ids, team.ID)
+		}
+	}
+	teamMap, err := repo.GetTeamsByIDs(ids)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: teams batch load: %w", err)
+	}
+
 	for _, team := range teams {
 		if team.ID == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetTeam(team.ID)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
+		existing, ok := teamMap[team.ID]
+		if !ok {
 			if err := repo.CreateTeam(team); err != nil {
 				return fmt.Errorf("syncbundle.Import: team %s: %w", team.ID, err)
 			}
 			count.Created++
-		case err != nil:
-			return fmt.Errorf("syncbundle.Import: team %s: %w", team.ID, err)
-		default:
+			// A bundle can repeat an id: keep the cache in step with the row
+			// just written so the next entry updates it instead of inserting
+			// a duplicate primary key.
+			teamMap[team.ID] = team
+		} else {
 			if err := repo.UpdateTeam(team); err != nil {
 				return fmt.Errorf("syncbundle.Import: team %s: %w", team.ID, err)
 			}
@@ -161,16 +176,24 @@ func importTeams(repo *db.Repo, teams []db.Team, count *SectionCount) error {
 // the move, and the operator pastes the real secret on the target. Re-import
 // of an existing row only touches metadata, never the live key value.
 func importAPIKeys(repo *db.Repo, keys []KeyMeta, count *SectionCount) error {
+	// Batch check which key IDs exist in one query instead of per-key SELECTs.
+	ids := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if k.ID != "" {
+			ids = append(ids, k.ID)
+		}
+	}
+	existingIDs, err := repo.APIKeyIDsExist(ids)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: api key ids batch check: %w", err)
+	}
+
 	for _, k := range keys {
 		if k.ID == "" {
 			count.Skipped++
 			continue
 		}
-		exists, err := apiKeyExists(repo, k.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: api key %s: %w", k.ID, err)
-		}
-		if !exists {
+		if !existingIDs[k.ID] {
 			// The bundle carries no key material, and a row created from a
 			// placeholder would be a credential derived from public metadata:
 			// anyone holding the bundle knows the id. Policy that cannot be
@@ -205,16 +228,28 @@ func importAPIKeys(repo *db.Repo, keys []KeyMeta, count *SectionCount) error {
 // seals on write, so credentials land in the target's sealed columns under
 // its own master key. An existing row gets the payload replaced in place —
 // the dashboard's own overwrite path — keeping its rotation position.
+//
+// Batch-loads ALL connections once via ListProviderConnections so the
+// per-connection loop never hits the DB. Eliminates the O(N) SELECT queries
+// that used to dominate import time for large bundles.
 func importConnections(repo *db.Repo, conns []ConnectionMeta, count *SectionCount) error {
+	all, err := repo.ListProviderConnections(context.Background(), nil, false)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: connections: %w", err)
+	}
+	existingByID := make(map[string]*models.ProviderConnection, len(all))
+	for _, c := range all {
+		if c != nil {
+			existingByID[c.ID] = c
+		}
+	}
+
 	for _, c := range conns {
 		if c.ID == "" || c.Provider == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetProviderConnectionByID(c.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: connection %s: %w", c.ID, err)
-		}
+		existing := existingByID[c.ID]
 		if existing == nil {
 			if err := repo.CreateProviderConnectionFull(c.ID, c.Provider, c.AuthType, c.Name, &c.Priority, c.Data); err != nil {
 				return fmt.Errorf("syncbundle.Import: connection %s: create: %w", c.ID, err)
@@ -285,24 +320,33 @@ func importCombos(repo *db.Repo, combos []models.Combo, count *SectionCount) err
 }
 
 // importWebhooks leans on SaveWebhookTarget's native upsert.
+//
+// Batch-loads ALL webhook targets once via ListWebhookTargets so the
+// per-target loop never hits the DB. Eliminates the O(N) SELECT queries
+// that used to dominate import time for large bundles.
 func importWebhooks(repo *db.Repo, targets []db.WebhookTarget, count *SectionCount) error {
 	ctx := context.Background()
+	all, err := repo.ListWebhookTargets(ctx)
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: webhook targets: %w", err)
+	}
+	existingByID := make(map[string]db.WebhookTarget, len(all))
+	for _, t := range all {
+		existingByID[t.ID] = t
+	}
+
 	for _, t := range targets {
 		if t.ID == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetWebhookTarget(ctx, t.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: webhook target %s: %w", t.ID, err)
-		}
-		if err := repo.SaveWebhookTarget(ctx, t); err != nil {
-			return fmt.Errorf("syncbundle.Import: webhook target %s: %w", t.ID, err)
-		}
-		if existing == nil {
+		if _, exists := existingByID[t.ID]; !exists {
 			count.Created++
 		} else {
 			count.Updated++
+		}
+		if err := repo.SaveWebhookTarget(ctx, t); err != nil {
+			return fmt.Errorf("syncbundle.Import: webhook target %s: %w", t.ID, err)
 		}
 	}
 	return nil

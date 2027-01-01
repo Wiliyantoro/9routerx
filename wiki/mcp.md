@@ -30,7 +30,7 @@ token to the operator who needs agent access and treat it like a dashboard
 password.
 
 ## Tools
-The server exposes 14 tools. Descriptions below come from `toolDefinitions()`
+The server exposes 10 tools. Descriptions below come from `toolDefinitions()`
 in `internal/mcpserver/mcpserver.go`; a tool returns a result object or a
 tool-level error, never a JSON-RPC protocol error for business failures.
 
@@ -38,23 +38,18 @@ tool-level error, never a JSON-RPC protocol error for business failures.
 | :--- | :--- |
 | `list_keys` | List API keys with metadata (no raw secrets) |
 | `get_health` | Gateway health and version |
-| `list_models` | Model catalog per provider |
+| `list_models` | Free-model catalog entries per provider |
 | `list_combos` | Combo configurations with strategies |
-| `cache_stats` | Semantic cache statistics |
-| `usage_summary` | Usage aggregated by provider (prompt/completion/cost) |
+| `usage_summary` | Model latency row count; full usage via dashboard |
 | `security_log` | Recent security events (last N, filter by severity); optional `limit` (default 50) |
 | `notifications` | Notification feed with unread count |
-| `resilience_status` | Circuit breaker states per provider |
 | `team_usage` | Usage report for one team; requires `team_id` |
-| `backup_create` | Create an immediate database backup (write) |
-| `quota_check` | Per-connection quota snapshot |
 | `list_providers` | Provider connections with status |
 | `get_settings` | Current gateway settings |
 
-Several tools are pointers to richer dashboard endpoints: `list_models` points
-to `GET /v1/models`, `cache_stats` to `GET /api/cache`, `resilience_status` to
-`GET /api/resilience/status`, `backup_create` to `POST /api/settings/auto-backup`,
-and `quota_check` to `GET /api/usage/{connectionId}`.
+`list_models` returns the built-in free-model catalog (total, per-provider
+counts, and provider/model/regime entries). `usage_summary` reports the model
+latency row count only; the full usage breakdown lives in the dashboard.
 
 ## Client configuration
 Generic `mcpServers` block for Claude Code, Cursor or another MCP client
@@ -71,8 +66,20 @@ Generic `mcpServers` block for Claude Code, Cursor or another MCP client
 }
 ```
 
-For stdio transport, point the client at the `9routerx` binary with
-`ROUTERX_MCP_TOKEN` in its environment and let the client manage the process.
+For stdio transport, run the dedicated subcommand — it serves MCP only and
+does not start the HTTP gateway:
+
+```json
+{
+  "mcpServers": {
+    "9routerx": {
+      "command": "npx",
+      "args": ["-y", "9routerx", "mcp"],
+      "env": { "ROUTERX_MCP_TOKEN": "<your-token>" }
+    }
+  }
+}
+```
 
 ## JSON-RPC examples
 List tools (no server call to localhost needed to read this page):
@@ -93,5 +100,12 @@ curl -s http://localhost:20128/api/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_health","arguments":{}}}'
 ```
 
-The server accepts `initialize`, `tools/list` and `tools/call`; any other method
-returns a JSON-RPC `method not found` error.
+A `tools/call` result uses the standard MCP shape: a `content` array with one
+`{"type":"text","text":"<JSON-encoded tool result>"}` block, the result itself
+as `structuredContent`, and `isError` (`true` for a tool-level failure, which
+is returned as a result, not a JSON-RPC error; an unknown tool name is a
+JSON-RPC invalid-request error).
+
+The server accepts `initialize`, `ping`, `tools/list`, `tools/call` and the
+`notifications/initialized` notification (no response; HTTP answers 202 with no
+body); any other method returns a JSON-RPC `method not found` error.

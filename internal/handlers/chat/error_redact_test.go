@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 func TestRedactUpstreamErrorBody(t *testing.T) {

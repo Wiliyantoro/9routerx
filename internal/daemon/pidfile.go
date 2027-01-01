@@ -4,13 +4,12 @@ package daemon
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // The pid file carries the executable the daemon was launched from next to its
@@ -44,7 +43,28 @@ func writePID(pid int) error {
 	if err := os.MkdirAll(Dir(), constants.FilePermDir); err != nil {
 		return err
 	}
-	return os.WriteFile(PIDFile(), formatPID(pid), constants.FilePermFile)
+	tmp, err := os.CreateTemp(Dir(), ".pid-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.Write(formatPID(pid)); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(constants.FilePermFile); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, PIDFile())
 }
 
 // clearPID removes the pid file.
@@ -109,17 +129,5 @@ func (c claim) owner() bool {
 	if err != nil {
 		return false
 	}
-	return exe == c.exePath || resolvedPath(exe) == resolvedPath(c.exePath)
-}
-
-// resolvedPath expands symlinks on whichever side the filesystem allows it; a
-// path that no longer exists cannot be expanded on either, so it compares as
-// itself. Windows reports an image as \Device\HarddiskVolume… and macOS reports
-// a symlinked install location, neither of which is the form written to the pid
-// file.
-func resolvedPath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return filepath.Clean(path)
+	return proc.SameExecutable(exe, c.exePath)
 }

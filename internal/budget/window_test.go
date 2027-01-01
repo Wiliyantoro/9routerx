@@ -66,6 +66,35 @@ func TestResolveWindowAt(t *testing.T) {
 			t.Fatalf("total window = %+v, want zero", got)
 		}
 	})
+
+	t.Run("a stale anchor still contains now", func(t *testing.T) {
+		// The vendor reset time is in the past: the grid must advance past it
+		// instead of returning a window that ends before now.
+		for _, tt := range []struct {
+			period Period
+			after  time.Duration
+		}{
+			{PeriodDaily, 25 * time.Hour},
+			{PeriodDaily, 3*24*time.Hour + 12*time.Hour},
+			{PeriodWeekly, 25 * time.Hour},
+			{PeriodWeekly, 3*24*time.Hour + 12*time.Hour},
+			{PeriodMonthly, 40 * 24 * time.Hour},
+		} {
+			at := resetAt.Add(tt.after)
+			w := ResolveWindowAt(tt.period, at, resetAt)
+			since, err := time.Parse(time.RFC3339, w.Since)
+			if err != nil {
+				t.Fatalf("%s + %v: Since %q: %v", tt.period, tt.after, w.Since, err)
+			}
+			until, err := time.Parse(time.RFC3339, w.Until)
+			if err != nil {
+				t.Fatalf("%s + %v: Until %q: %v", tt.period, tt.after, w.Until, err)
+			}
+			if at.Before(since) || !at.Before(until) {
+				t.Errorf("%s + %v: window [%s, %s) does not contain now", tt.period, tt.after, w.Since, w.Until)
+			}
+		}
+	})
 }
 
 // fakeLedger answers with f.spend only when the window starts at or before the

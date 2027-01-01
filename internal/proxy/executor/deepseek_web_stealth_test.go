@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Stealth mode is the set of behaviours that keeps a browser-login account from

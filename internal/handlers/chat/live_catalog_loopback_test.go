@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	internalproxy "9routerx/proxy/internal/proxy"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestHandleModels_LoopbackNodeCatalogFollowsDispatchOptIn pins the SSRF

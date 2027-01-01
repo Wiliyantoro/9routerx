@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func TestApplyConnectionStrategy_RoundRobin(t *testing.T) {

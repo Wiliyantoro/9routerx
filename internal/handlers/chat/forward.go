@@ -11,20 +11,45 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/piivault"
-	"9routerx/proxy/internal/providers"
-	internalproxy "9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/piivault"
+	"github.com/yanstd888/9routerx/internal/providers"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
+
+// normalizeStrictToolSchemas strips regex lookarounds and malformed patterns
+// that OpenAI, DeepSeek, and strict JSON Schema validators reject with HTTP 400.
+func normalizeStrictToolSchemas(body []byte, provider string) ([]byte, string) {
+	var bodyMap map[string]any
+	if err := json.UnmarshalNumbered(body, &bodyMap); err != nil {
+		return body, ""
+	}
+	model, _ := bodyMap["model"].(string)
+	tools, ok := bodyMap["tools"].([]any)
+	if !ok || len(tools) == 0 {
+		return body, model
+	}
+	normalized, removed := translator.NormalizeToolSchemasForProvider(provider, tools)
+	if removed == 0 {
+		return body, model
+	}
+	bodyMap["tools"] = normalized
+	log.Debug("tool_schema", "stripped invalid patterns", "provider", provider, "removed", removed)
+	newBody, err := json.Marshal(bodyMap)
+	if err != nil {
+		return body, model
+	}
+	return newBody, model
+}
 
 // forwardRequest sends the request to the upstream provider and streams/pipes the response.
 // upstreamClaude marks an upstream that answers in Claude Messages format (an
@@ -69,18 +94,7 @@ func (h *ChatHandler) forwardRequest(
 	}
 	// Strict pattern validation: strip regex lookarounds and malformed patterns
 	// that OpenAI, DeepSeek, and strict JSON Schema validators reject with HTTP 400.
-	var bodyMap map[string]any
-	if err := json.Unmarshal(body, &bodyMap); err == nil {
-		if tools, ok := bodyMap["tools"].([]any); ok && len(tools) > 0 {
-			if normalized, removed := translator.NormalizeToolSchemasForProvider(provider, tools); removed > 0 {
-				bodyMap["tools"] = normalized
-				log.Debug("tool_schema", "stripped invalid patterns", "provider", provider, "removed", removed)
-				if newBody, err := json.Marshal(bodyMap); err == nil {
-					body = newBody
-				}
-			}
-		}
-	}
+	body, decodedModel := normalizeStrictToolSchemas(body, provider)
 	// Nous Portal thinking dialect and attribution tags (upstream NOUS_ATTRIBUTION / PR #4770 / thinkingUnified)
 	body = providers.ApplyNousThinking(body, provider)
 	if apiKey != "" && providers.ShouldApplyNousAttribution(cfg.BaseURL) {
@@ -95,7 +109,7 @@ func (h *ChatHandler) forwardRequest(
 	// traffic to it, and one busy account must not throttle the others. Both
 	// are consulted here, at the single point every OpenAI-compatible lane
 	// goes through, so no lane can quietly bypass them.
-	release, allowed := h.resilienceAdmit(ctx, provider, cfg, apiKey)
+	release, probe, allowed := h.resilienceAdmitProbe(ctx, provider, cfg, apiKey)
 	if !allowed {
 		// Probes skip the breaker. A full queue says nothing about the
 		// provider, even if its production breaker happens to be open.
@@ -126,7 +140,7 @@ func (h *ChatHandler) forwardRequest(
 	}
 	// With an alias or combo the client name in ctx differs from the model
 	// the upstream can name in its error. Reuse the decoded outbound body.
-	model, _ := bodyMap["model"].(string)
+	model := decodedModel
 	if model == "" {
 		model = translator.RequestedModelFromContext(ctx)
 	}
@@ -140,13 +154,30 @@ func (h *ChatHandler) forwardRequest(
 		var ue *upstreamError
 		if errors.As(err, &ue) {
 			if !isModelScopedError(ue.StatusCode, extractErrorText(ue.Body), model, ue.Body) {
-				h.resilienceReport(ctx, provider, cfg, ue.StatusCode, apiKey)
+				if !h.resilienceReportProbe(ctx, provider, cfg, ue.StatusCode, probe, apiKey) {
+					probe.Release()
+				}
+			} else {
+				// The model layer owns this failure; the provider breaker learned
+				// nothing, so return the probe slot instead of stranding it.
+				probe.Release()
 			}
 			return fmt.Errorf("forward to upstream: %w", err)
 		}
 		// A real transport failure never produced a status, which counts for
 		// the breaker exactly as a 503 does: the provider did not answer.
-		h.resilienceReport(ctx, provider, cfg, 0, apiKey)
+		// The client going away is not an upstream failure: it must not charge
+		// the provider-wide breaker for every other account sharing it.
+		if !isClientCanceled(ctx, err) {
+			if !h.resilienceReportProbe(ctx, provider, cfg, 0, probe, apiKey) {
+				probe.Release()
+			}
+		} else {
+			// The client abandoned this probe before it produced an outcome.
+			// Return the probe slot instead of leaving the breaker to time it
+			// out and escalate the provider-wide cooldown.
+			probe.Release()
+		}
 		return fmt.Errorf("forward to upstream: %w", err)
 	}
 	// The status is the provider's verdict, so report it before the error is
@@ -157,7 +188,9 @@ func (h *ChatHandler) forwardRequest(
 	// (see isModelScopedError): charging the provider-wide breaker for it would
 	// answer every other model with 503. The 2xx success is reported here.
 	if resp.StatusCode == http.StatusOK {
-		h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+		if !h.resilienceReportProbe(ctx, provider, cfg, resp.StatusCode, probe, apiKey) {
+			probe.Release()
+		}
 	}
 	release()
 
@@ -171,13 +204,18 @@ func (h *ChatHandler) forwardRequest(
 	if resp.StatusCode != http.StatusOK {
 		respBody, err := io.ReadAll(io.LimitReader(resp.Body, constants.UpstreamErrLimit))
 		if err != nil {
+			probe.Release()
 			return fmt.Errorf("read upstream error body: %w", err)
 		}
 		// One model's failure must not stop the provider's other models: a
 		// 5xx that names the requested model is charged to the per-model
 		// layer (the fallback locks it) and not to the provider breaker.
 		if !isModelScopedError(resp.StatusCode, extractErrorText(respBody), model, respBody) {
-			h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+			if !h.resilienceReportProbe(ctx, provider, cfg, resp.StatusCode, probe, apiKey) {
+				probe.Release()
+			}
+		} else {
+			probe.Release()
 		}
 		return &upstreamError{StatusCode: resp.StatusCode, Body: respBody, Header: resp.Header}
 	}
@@ -394,12 +432,14 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 		// opening a new tool-call index without an id aborts strict
 		// OpenAI-compatible clients mid-turn (upstream 95c9d03e).
 		toolFill := internalproxy.NewStreamToolCallIDFill()
+		sawTerminator := false
 		err := internalproxy.ScanStream(upstream, func(payload []byte) {
 			if patched, changed := toolFill.Fill(payload); changed {
 				payload = patched
 			}
 			toolLoopAcc.Feed(payload)
 			if string(bytes.TrimSpace(payload)) == "[DONE]" {
+				sawTerminator = true
 				// The signature is only known once the deltas have settled, so a
 				// break lands as an error frame ahead of the terminator.
 				if toolLoopCheck(handlerutil.GetSessionID(ctx), toolLoopAcc.Signature()) == "break" {
@@ -448,7 +488,9 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 				}
 			}
 		}
-		storeStreamCache(ctx, h, metrics)
+		// A stream that hit EOF without its terminator is a prefix, not an
+		// answer: caching it would replay a truncated reply.
+		storeStreamCache(ctx, h, metrics, sawTerminator)
 		return nil
 	}
 
@@ -530,7 +572,9 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 	if usage := translator.GetStreamUsage(sessionKey); usage != nil {
 		translator.SetUsage(ctx, usage)
 	}
-	storeStreamCache(ctx, h, metrics)
+	// Only a stream that ended cleanly AND reached its terminator is a complete
+	// payload; err or a missing [DONE] means the capture is a prefix.
+	storeStreamCache(ctx, h, metrics, finished && err == nil)
 	return err
 }
 

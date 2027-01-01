@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/browsercookies"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/browsercookies"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // The import of a session from a browser that is already signed in.

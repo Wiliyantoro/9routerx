@@ -4,8 +4,8 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // The rotation used to live in an in-memory index keyed by provider, so a

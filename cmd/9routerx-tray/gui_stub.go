@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"9routerx/proxy/internal/tray"
+	"github.com/yanstd888/9routerx/internal/tray"
 )
 
 func runGUI(tray.Actions, int) error {

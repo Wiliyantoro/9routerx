@@ -10,8 +10,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // ForwardGeminiWeb routes a chat completion to gemini.google.com.
@@ -38,6 +38,10 @@ func ForwardGeminiWeb(w http.ResponseWriter, req *Request) error {
 			StatusCode: http.StatusForbidden,
 			Body:       []byte(`{"error":{"code":"web_executors_disabled","message":"gemini-web is disabled by policy","type":"policy_error"}}`),
 		}
+	}
+	if _, ok := geminiWebEgress(req.Client); !ok {
+		return geminiWebFailure(http.StatusBadRequest,
+			"gemini-web cannot honor a proxy pool or strict-proxy client: assign a direct or single-proxy connection")
 	}
 	envelope, err := geminiWebParseRequest(req)
 	if err != nil {

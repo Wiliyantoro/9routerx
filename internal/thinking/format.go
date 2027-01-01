@@ -2,10 +2,10 @@
 package thinking
 
 import (
-	"9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/providers"
 	"bytes"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"strings"
 )
 

@@ -1,5 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../../lib/i18n.svelte'
   // Port of 9router src/app/(dashboard)/dashboard/providers/[id]/
   // AutoPingScheduleModal.js (Next.js) to the Go dashboard's Svelte components.
@@ -74,11 +75,11 @@
   // Seeded once per mount from the stored values, with the same defaults the Go
   // side applies so an empty schedule opens on a usable form rather than zeros.
   let mode = $state<Mode>(
-    schedule?.enabled === true ? 'schedule' : reactive === true ? 'reset' : 'off'
+    untrack(() => schedule?.enabled === true ? 'schedule' : reactive === true ? 'reset' : 'off')
   )
-  let anchor = $state(schedule?.anchor || PING_SCHEDULE_DEFAULTS.anchor)
-  let windowHours = $state(String(schedule?.windowHours ?? PING_SCHEDULE_DEFAULTS.windowHours))
-  let slotsPerDay = $state(String(schedule?.slotsPerDay ?? PING_SCHEDULE_DEFAULTS.slotsPerDay))
+  let anchor = $state(untrack(() => schedule?.anchor || PING_SCHEDULE_DEFAULTS.anchor))
+  let windowHours = $state(untrack(() => String(schedule?.windowHours ?? PING_SCHEDULE_DEFAULTS.windowHours)))
+  let slotsPerDay = $state(untrack(() => String(schedule?.slotsPerDay ?? PING_SCHEDULE_DEFAULTS.slotsPerDay)))
 
   const parsedWindow = $derived(Number(windowHours))
   const parsedSlots = $derived(Number(slotsPerDay))

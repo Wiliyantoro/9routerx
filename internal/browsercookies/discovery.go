@@ -126,6 +126,9 @@ func findInBrowser(browser, profile string) (string, error) {
 	if len(dirs) == 0 {
 		return "", fmt.Errorf("%w for %q", ErrNoDatabase, browser)
 	}
+	if profile != "" && !filepath.IsLocal(profile) {
+		return "", fmt.Errorf("%w for %q", ErrNoDatabase, browser)
+	}
 	for _, dir := range dirs {
 		if dir == "" {
 			continue
@@ -137,7 +140,9 @@ func findInBrowser(browser, profile string) (string, error) {
 		for _, name := range names {
 			for _, candidate := range cookiePathCandidates(dir, name) {
 				if _, err := os.Stat(candidate); err == nil {
-					return candidate, nil
+					if path, ok := confineCookiePath(candidate); ok {
+						return path, nil
+					}
 				}
 			}
 		}

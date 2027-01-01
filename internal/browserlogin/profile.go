@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // Persistent browser profiles (profile.go): a configured provider's

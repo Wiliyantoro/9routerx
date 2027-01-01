@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/app"
+	"github.com/yanstd888/9routerx/internal/app"
 )
 
 // TestStartTunnelResume_HonoursTheSetting pins the boot auto-resume wiring

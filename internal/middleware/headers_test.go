@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"testing"
 
-	"9routerx/proxy/web"
+	"github.com/yanstd888/9routerx/web"
 )
 
 func TestSecurityHeadersPresent(t *testing.T) {

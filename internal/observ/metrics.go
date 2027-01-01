@@ -13,7 +13,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // Token kinds recorded on TokensTotal. The set is closed on purpose: a free

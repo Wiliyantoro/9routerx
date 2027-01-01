@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestCloakAntigravityRequest_WebSearchGetsRenamed(t *testing.T) {

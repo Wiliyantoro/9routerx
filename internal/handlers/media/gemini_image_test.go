@@ -2,10 +2,15 @@
 package media
 
 import (
+	"bytes"
 	json "encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 func TestResolveGeminiImageInput(t *testing.T) {
@@ -49,6 +54,29 @@ func TestGeminiQuotaResetSeconds(t *testing.T) {
 	}
 	if _, ok := geminiQuotaResetSeconds([]byte(`{"error":{}}`)); ok {
 		t.Error("missing reset accepted")
+	}
+}
+
+func TestGeminiImageNoConnection(t *testing.T) {
+	repo, cleanup := setupMediaTestDB(t)
+	t.Cleanup(cleanup)
+	h := NewMediaHandler(repo, nil, chat.NewChatHandler(repo))
+
+	body := []byte(`{"prompt":"a cat"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	err := h.handleGeminiImage(rec, req, body, &chat.ModelInfo{Provider: "gemini", Model: "gemini-3.1-flash-image"})
+	if err == nil {
+		t.Fatal("no active connection accepted")
+	}
+	if !strings.Contains(err.Error(), "no active connection for gemini") {
+		t.Errorf("error = %q, want no active connection", err)
+	}
+	if strings.Contains(err.Error(), "%!w") {
+		t.Errorf("error wraps a nil cause: %q", err)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("failure wrote a success body: %q", rec.Body.String())
 	}
 }
 

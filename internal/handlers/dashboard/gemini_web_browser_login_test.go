@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
 )
 
 // TestGeminiWebBrowserLoginAnswersTheCapturedSession proves the endpoint

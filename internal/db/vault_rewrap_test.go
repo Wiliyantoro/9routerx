@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // TestRewrapConnectionDEKsSurvivesConcurrentSlotWrite pins the compare-and-
@@ -125,4 +125,87 @@ func isRotatedPlaintext(plain string, rotations int) bool {
 // the initial pair carries when the rewrap's CAS lands before any rotation.
 func isWrappedDataJSON(plain string) bool {
 	return strings.HasPrefix(plain, `{"apiKey":`)
+}
+
+// Browser sessions are sealed envelopes too: a rotation that migrates only
+// connection slots would strand them under a key that is later retired.
+func TestRewrapSessionDEKs(t *testing.T) {
+	database, cleanup := setupTestDBAt(t, filepath.Join(t.TempDir(), "rewrap-sessions.sqlite"))
+	defer cleanup()
+	masterA := []byte("session-old-master-key-32-bytes!")
+	masterB := []byte("session-new-master-key-32-bytes!")
+	v, err := vault.New(masterA)
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo := NewRepo(database)
+	repo.SetVault(v)
+
+	wrapped, ciphertext, err := v.Seal("session-cookie")
+	if err != nil {
+		t.Fatalf("seal session: %v", err)
+	}
+	sealed := "sv1:" + wrapped + ":" + ciphertext
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO webexecSessions (provider, accountID, sessionData, createdAt, lastValidated)
+		 VALUES ('deepseek', 'acc-1', ?, '2026-01-01T00:00:00Z', '')`, sealed,
+	); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO webexecSessions (provider, accountID, sessionData, createdAt, lastValidated)
+		 VALUES ('deepseek', 'acc-bad', 'sv1:not-an-envelope', '2026-01-01T00:00:00Z', '')`,
+	); err != nil {
+		t.Fatalf("insert malformed session: %v", err)
+	}
+
+	if err := v.Rotate(masterB); err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	rewrapped, failures, err := repo.RewrapSessionDEKs(v, masterB)
+	if err != nil {
+		t.Fatalf("RewrapSessionDEKs: %v", err)
+	}
+	if rewrapped != 1 {
+		t.Errorf("rewrapped = %d, want 1", rewrapped)
+	}
+	if len(failures) != 1 || failures[0] != "deepseek/acc-bad/session" {
+		t.Errorf("failures = %v, want the malformed row only", failures)
+	}
+
+	var stored string
+	if err := repo.RawDB().QueryRow(
+		`SELECT sessionData FROM webexecSessions WHERE provider='deepseek' AND accountID='acc-1'`,
+	).Scan(&stored); err != nil {
+		t.Fatalf("read session: %v", err)
+	}
+	if stored == sealed {
+		t.Fatal("session envelope was not rewrapped")
+	}
+	onlyB, err := vault.New(masterB)
+	if err != nil {
+		t.Fatalf("build new-key-only vault: %v", err)
+	}
+	rest, _ := strings.CutPrefix(stored, "sv1:")
+	gotWrapped, gotCiphertext, ok := strings.Cut(rest, ":")
+	if !ok {
+		t.Fatalf("stored session lost its envelope: %q", stored)
+	}
+	plain, err := onlyB.Open(gotWrapped, gotCiphertext)
+	if err != nil {
+		t.Fatalf("rewrapped session does not open under the new key alone: %v", err)
+	}
+	if plain != "session-cookie" {
+		t.Errorf("session opened to %q, want session-cookie", plain)
+	}
+
+	var bad string
+	if err := repo.RawDB().QueryRow(
+		`SELECT sessionData FROM webexecSessions WHERE provider='deepseek' AND accountID='acc-bad'`,
+	).Scan(&bad); err != nil {
+		t.Fatalf("read malformed session: %v", err)
+	}
+	if bad != "sv1:not-an-envelope" {
+		t.Errorf("a failed row was rewritten to %q", bad)
+	}
 }

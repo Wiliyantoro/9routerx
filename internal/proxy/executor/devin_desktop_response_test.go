@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestDevinDesktopResponseFixture(t *testing.T) {

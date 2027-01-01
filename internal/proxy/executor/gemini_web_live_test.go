@@ -17,7 +17,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Live tests reach the real gemini.google.com.

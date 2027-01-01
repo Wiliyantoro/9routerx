@@ -2,24 +2,24 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/providers"
-	internalproxy "9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/providers"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // responsesEndpoint labels the client-facing endpoint in usage logs.

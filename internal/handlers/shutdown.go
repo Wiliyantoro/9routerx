@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/shutdown"
 )
 
 // HandleShutdown handles POST /api/version/shutdown: acknowledges the request

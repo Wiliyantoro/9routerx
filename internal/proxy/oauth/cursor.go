@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
 )
 
 func init() {

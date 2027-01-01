@@ -35,7 +35,7 @@ import (
 func zedJSONLToSSE(r io.Reader) io.Reader {
 	pr, pw := io.Pipe()
 	go func() {
-		scanner := bufio.NewScanner(r)
+		scanner := bufio.NewScanner(cappedStream(r))
 		buf := make([]byte, 64*1024)
 		scanner.Buffer(buf, 10*1024*1024) // tool calls and multimodal payloads run large
 		for scanner.Scan() {

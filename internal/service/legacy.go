@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 type LegacyKind string

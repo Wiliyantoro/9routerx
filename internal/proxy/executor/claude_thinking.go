@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Claude decides whether the thinking *text* comes back at all, not just

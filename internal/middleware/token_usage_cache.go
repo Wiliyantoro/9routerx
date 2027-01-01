@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 	"time"
 )
 

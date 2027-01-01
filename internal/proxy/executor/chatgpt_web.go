@@ -13,10 +13,10 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
 	"github.com/google/uuid"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 const (
@@ -185,7 +185,7 @@ func renderChatGPTWebMessages(messages []translator.OpenAIMessage) string {
 }
 
 func streamChatGPTWebResponse(w http.ResponseWriter, upstream io.Reader, model string, isStream bool) error {
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
 
 	flusher, isFlusher := w.(http.Flusher)

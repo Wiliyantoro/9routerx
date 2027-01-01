@@ -82,10 +82,11 @@ type Tracker struct {
 	regimes RegimeFunc
 	now     func() time.Time
 
-	health   map[string][]Outcome
-	cooling  map[string]time.Time // provider -> reset instant
-	openEnd  map[string]bool      // provider -> cooling with no clock (credit)
-	attempts map[string]int       // provider -> consecutive limit events
+	health     map[string][]Outcome
+	cooling    map[string]time.Time // provider -> reset instant
+	openEnd    map[string]bool      // provider -> cooling with no clock (credit)
+	attempts   map[string]int       // provider -> consecutive limit events
+	successSeq map[string]uint64    // provider -> generation bumped by a success
 }
 
 // NewTracker builds a tracker. store may be nil (state stays in memory); the
@@ -96,10 +97,11 @@ func NewTracker(cfg FallbackConfig, store RecoveryStore, regimes RegimeFunc) *Tr
 		store:    store,
 		regimes:  regimes,
 		now:      time.Now,
-		health:   map[string][]Outcome{},
-		cooling:  map[string]time.Time{},
-		openEnd:  map[string]bool{},
-		attempts: map[string]int{},
+		health:     map[string][]Outcome{},
+		cooling:    map[string]time.Time{},
+		openEnd:    map[string]bool{},
+		attempts:   map[string]int{},
+		successSeq: map[string]uint64{},
 	}
 	if store != nil {
 		t.loadFromStore()
@@ -172,6 +174,7 @@ func (t *Tracker) RecordOutcome(provider, model string, status int, body []byte,
 	t.health[provider] = ring
 
 	if success {
+		t.successSeq[provider]++
 		t.attempts[provider] = 0
 		cooling := len(t.cooling) > 0 && t.cooling[provider].After(now)
 		open := t.openEnd[provider]
@@ -192,6 +195,7 @@ func (t *Tracker) RecordOutcome(provider, model string, status int, body []byte,
 		}
 		return
 	}
+	seq := t.successSeq[provider]
 	t.mu.Unlock()
 
 	// Failure path: classify outside the lock, then record the event.
@@ -199,16 +203,22 @@ func (t *Tracker) RecordOutcome(provider, model string, status int, body []byte,
 	if kind == KindNone {
 		return
 	}
-	t.recordLimitEvent(provider, model, string(kind), status, body, header, now)
+	t.recordLimitEvent(provider, model, string(kind), status, body, header, now, seq)
 }
 
-// recordLimitEvent opens or extends a provider-level cooldown.
-func (t *Tracker) recordLimitEvent(provider, model, kind string, status int, body []byte, header map[string][]string, now time.Time) {
+// recordLimitEvent opens or extends a provider-level cooldown. seq is the
+// provider's success generation captured when the failure was recorded; if a
+// success landed since, the penalty is stale and must not be applied.
+func (t *Tracker) recordLimitEvent(provider, model, kind string, status int, body []byte, header map[string][]string, now time.Time, seq uint64) {
 	regime := RegimeUnknown
 	if t.regimes != nil {
 		regime = t.regimes(provider, model)
 	}
 	t.mu.Lock()
+	if t.successSeq[provider] != seq {
+		t.mu.Unlock()
+		return
+	}
 	t.attempts[provider]++
 	attempts := t.attempts[provider]
 	resetAt, auto := ResetForRegime(regime, now, header, attempts)
@@ -231,6 +241,17 @@ func (t *Tracker) recordLimitEvent(provider, model, kind string, status int, bod
 		// attempts counter instead of stacking a second wait.
 		if err := t.store.RecordFreeTierLimitEvent(provider, model, kind, regime, ptrTime(resetAt, auto), truncError(body), now); err != nil {
 			log.Printf("[freeresilience] record limit event %s failed: %v", provider, err)
+		}
+		// A success may have landed while the store write was in flight; do
+		// not leave its stale cooldown persisted.
+		t.mu.Lock()
+		stale := t.successSeq[provider] != seq
+		t.mu.Unlock()
+		if stale {
+			if err := t.store.ClearFreeTierCooldowns(provider, now, "success"); err != nil {
+				log.Printf("[freeresilience] clear stale cooldown %s failed: %v", provider, err)
+			}
+			return
 		}
 	}
 	log.Printf("[freeresilience] %s (%s) hit %s; %s", provider, regimeOr(regime), kind,
@@ -368,14 +389,20 @@ func (t *Tracker) FlushHealth() {
 	}
 	now := t.now().UTC()
 	t.mu.Lock()
-	defer t.mu.Unlock()
+	snapshot := make(map[string][]Outcome, len(t.health))
 	for provider, ring := range t.health {
 		pruned := pruneOutcomes(ring, now)
 		t.health[provider] = pruned
 		if len(pruned) == 0 {
 			continue
 		}
-		if err := t.store.SaveFreeProviderHealth(provider, pruned, now); err != nil {
+		snapshot[provider] = pruned
+	}
+	t.mu.Unlock()
+	// Persist outside the lock: the store write can be slow, and holding the
+	// tracker mutex would stall every request-path read meanwhile.
+	for provider, ring := range snapshot {
+		if err := t.store.SaveFreeProviderHealth(provider, ring, now); err != nil {
 			log.Printf("[freeresilience] flush health %s failed: %v", provider, err)
 		}
 	}

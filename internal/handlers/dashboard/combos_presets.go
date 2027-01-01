@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/combopresets"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/combopresets"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Combo presets (port of upstream src/app/api/combos/presets/route.js).

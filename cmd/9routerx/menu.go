@@ -20,10 +20,11 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/proc"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/proc"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // menuActions collects the operations the menu can trigger. Both renderers —
@@ -417,7 +418,17 @@ func startTray(cCtx *cli.Context) error {
 	// this process is released immediately below and is meant to outlive the
 	// terminal, so a deadline here would kill the tray it just started.
 	cmd := exec.CommandContext(context.Background(), exe, "--port", strconv.Itoa(config.LoadConfig().Port))
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, os.Stdout, os.Stderr
+	// The tray outlives this terminal, so it must not inherit its stdout/stderr
+	// handles: they are invalid once the terminal closes, and the tray's next
+	// write (a systray error goes to stderr) would go nowhere. Its log lives
+	// beside the daemon's, and an unwritable dir falls back to the null device
+	// rather than refusing to start the icon.
+	var out io.Writer
+	if logFile, err := openTrayLog(); err == nil {
+		defer func() { _ = logFile.Close() }()
+		out = logFile
+	}
+	configureTrayCmd(cmd, out)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("tray: start %s: %w", filepath.Base(exe), err)
 	}
@@ -426,6 +437,47 @@ func startTray(cCtx *cli.Context) error {
 	_ = cmd.Process.Release()
 	fmt.Printf("Tray started. Right-click the icon to open the dashboard or quit.\n")
 	return nil
+}
+
+// trayLogPath is where the detached tray's output goes, in the daemon's run
+// dir so an operator has one place to look for both processes' logs.
+func trayLogPath() string {
+	return filepath.Join(daemon.Dir(), "tray.log")
+}
+
+// trayLogMaxBytes caps the detached tray log at open time, matching the
+// background gateway log cap. Tray output is event-driven and small, so
+// truncating an oversized file keeps the next failure readable.
+const trayLogMaxBytes int64 = daemon.RunLogMaxBytes
+
+// openTrayLog opens the tray log for appending, creating the run dir if needed.
+func openTrayLog() (*os.File, error) {
+	if err := os.MkdirAll(daemon.Dir(), constants.FilePermDir); err != nil { //#nosec G301 -- same run dir permissions as the daemon log
+		return nil, err
+	}
+	path := trayLogPath()
+	if fi, err := os.Lstat(path); err == nil {
+		if !fi.Mode().IsRegular() {
+			return nil, fmt.Errorf("tray log %s is not a regular file", path)
+		}
+		if fi.Size() > trayLogMaxBytes {
+			if err := os.Truncate(path, 0); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, constants.FilePermFile) //#nosec G302 G304 -- path is the daemon run dir, not user input; same permission as the daemon log
+}
+
+// configureTrayCmd makes the tray companion independent of the terminal that
+// launched it: proc.Detached() gives it its own session on POSIX and no console
+// window on Windows, and out replaces the inherited stdout/stderr handles (nil
+// sends them to the null device, which exec does for a nil writer).
+func configureTrayCmd(cmd *exec.Cmd, out io.Writer) {
+	cmd.Stdin = nil
+	cmd.Stdout = out
+	cmd.Stderr = out
+	cmd.SysProcAttr = proc.Detached()
 }
 
 // trayBinaryName follows the same rename rule as binaryName, so an

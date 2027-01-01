@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	_ "9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	_ "github.com/yanstd888/9routerx/internal/providers"
 )
 
 // A Kiro connection can carry BOTH an apiKey and an OAuth accessToken. Which one

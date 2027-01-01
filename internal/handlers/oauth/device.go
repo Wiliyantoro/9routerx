@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	proxyoauth "9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	proxyoauth "github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // deviceProviders lists providers supporting the device-code family.
@@ -172,8 +172,8 @@ func (h *OAuthHandler) HandleDeviceStart(w http.ResponseWriter, r *http.Request)
 		AuthMethod string `json:"authMethod"`
 		GHEURL     string `json:"gheUrl"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	provider := deviceCanonical(body.Provider)
 	if !deviceSupported(body.Provider) {
@@ -321,8 +321,11 @@ func workbuddyStart(ctx context.Context) (map[string]any, error) {
 	data, status, err := postJSON(ctx,
 		"https://www.workbuddy.ai/v2/plugin/auth/state?platform=CLI",
 		map[string]string{"platform": "CLI"}, headers)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("WorkBuddy state request failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("WorkBuddy state request failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("WorkBuddy state request failed: status %d", status)
 	}
 	inner, _ := data["data"].(map[string]any)
 	state, authURL := strVal(inner, "state"), strVal(inner, "authUrl")
@@ -377,8 +380,11 @@ func grokcliStart(ctx context.Context) (map[string]any, error) {
 		"referrer":  {"grok-build"},
 	}
 	data, status, err := postForm(ctx, "https://auth.x.ai/oauth2/device/code", form, map[string]string{"User-Agent": grokcliUA})
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("grok CLI device code request failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("grok CLI device code request failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("grok CLI device code request failed: status %d", status)
 	}
 	data["session"] = map[string]any{}
 	return data, nil
@@ -416,14 +422,20 @@ func kiroStart(ctx context.Context, region, startURL, authMethod string) (map[st
 		"grantTypes": []string{"urn:ietf:params:oauth:grant-type:device_code", "refresh_token"},
 		"issuerUrl":  "https://identitycenter.amazonaws.com/ssoins-722374e8c3c8e6c6",
 	}, nil)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("client registration failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("client registration failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("client registration failed: status %d", status)
 	}
 	dev, status, err := postJSON(ctx, "https://oidc."+region+".amazonaws.com/device_authorization", map[string]any{
 		"clientId": strVal(reg, "clientId"), "clientSecret": strVal(reg, "clientSecret"), "startUrl": startURL,
 	}, nil)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("device authorization failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("device authorization failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("device authorization failed: status %d", status)
 	}
 	interval := 5
 	if v, ok := dev["interval"].(float64); ok && v > 0 {
@@ -459,8 +471,11 @@ func kimiStart(ctx context.Context) (map[string]any, error) {
 	deviceID := randomUUID()
 	form := url.Values{"client_id": {"17e5f671-d194-4dfb-9706-5516cb48c098"}}
 	data, status, err := postForm(ctx, "https://auth.kimi.com/api/oauth/device_authorization", form, kimiHeaders(deviceID))
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("device code request failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("device code request failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("device code request failed: status %d", status)
 	}
 	data["session"] = map[string]any{"deviceId": deviceID}
 	return data, nil
@@ -485,8 +500,11 @@ func codebuddyStart(ctx context.Context, provider string) (map[string]any, error
 		"X-Domain": domain, "X-No-Authorization": "true", "X-No-User-Id": "true", "X-Product": "SaaS",
 	}
 	data, status, err := postJSON(ctx, base+"/v2/plugin/auth/state?platform="+platform, map[string]string{}, headers)
-	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("CodeBuddy state request failed: %w status=%d", err, status)
+	if err != nil {
+		return nil, fmt.Errorf("CodeBuddy state request failed: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("CodeBuddy state request failed: status %d", status)
 	}
 	var code float64
 	if c, ok := data["code"].(float64); ok {
@@ -513,8 +531,8 @@ func (h *OAuthHandler) HandleDevicePoll(w http.ResponseWriter, r *http.Request) 
 		Devicecode string         `json:"deviceCode"`
 		Session    map[string]any `json:"session"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	if !deviceSupported(body.Provider) {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "unsupported provider for device flow")
@@ -544,7 +562,15 @@ func (h *OAuthHandler) HandleDevicePoll(w http.ResponseWriter, r *http.Request) 
 		handlerutil.WriteJSON(w, http.StatusOK, resp)
 		return
 	}
-	conn := h.saveDeviceConnection(deviceCanonical(body.Provider), tokens)
+	conn, err := h.saveDeviceConnection(deviceCanonical(body.Provider), tokens)
+	if err != nil {
+		// The token is only durable once the row is written: answering
+		// "authorized" after a failed save burned the one-shot token with
+		// nothing stored, so the client retries instead.
+		log.Error("oauth", "save device connection failed", "provider", body.Provider, "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to save OAuth connection")
+		return
+	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"status": "authorized", "id": conn.id, "connectionId": conn.id,
 		"provider": body.Provider, "name": conn.name, "email": conn.email,
@@ -622,9 +648,9 @@ func devicePoll(ctx context.Context, provider, code string, session map[string]a
 
 type savedConn struct{ id, name, email string }
 
-func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) savedConn {
+func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) (savedConn, error) {
 	if strings.TrimSpace(t.access) == "" {
-		return savedConn{}
+		return savedConn{}, nil
 	}
 	// A PAT login never passes through qoderPoll, so the Teams organization
 	// suffix is applied here too.
@@ -700,25 +726,19 @@ func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) sav
 				"UPDATE providerConnections SET isActive = 0, updatedAt = ? WHERE provider = ? AND id != ? AND isActive = 1",
 				now, provider, id)
 		}
-		raw, _ := json.Marshal(dataMap)
-		var existing string
-		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", id).Scan(&existing)
-		if err == nil && existing != "" {
-			// Sealing writer: the tokens must never sit in `data` in the clear.
-			if err := h.Repo.ReplaceProviderConnectionPayload(id, name, string(raw)); err != nil {
-				log.Warn("oauth", "save device connection failed", "conn", id, "error", err)
-			}
-		} else {
-			priority := 1
-			if h.Repo != nil {
-				priority = h.Repo.ResolveDefaultPriority(provider)
-			}
-			if err := h.Repo.CreateProviderConnectionFull(id, provider, "oauth", name, &priority, string(raw)); err != nil {
-				log.Warn("oauth", "save device connection failed", "conn", id, "error", err)
-			}
+		raw, err := json.Marshal(dataMap)
+		if err != nil {
+			return savedConn{}, fmt.Errorf("marshal %s connection: %w", provider, err)
+		}
+		// One atomic upsert: the old SELECT-then-INSERT/UPDATE raced two
+		// concurrent logins into a UNIQUE violation after the token was
+		// already spent, and the sealing writer now runs inside the same
+		// transaction instead of a second statement on another connection.
+		if err := h.Repo.UpsertProviderConnectionFull(id, provider, "oauth", name, nil, string(raw)); err != nil {
+			return savedConn{}, fmt.Errorf("save %s connection: %w", provider, err)
 		}
 	}
-	return savedConn{id, name, email}
+	return savedConn{id, name, email}, nil
 }
 
 // --- opencode: OpenCode Console device grant (RFC 8628), shared by Go and Zen ---
@@ -956,6 +976,69 @@ func applyQoderTeamIdentity(provider string, t *deviceTokens) {
 	}
 }
 
+// redactURLError renders a transport error without the request URL.
+// net/http wraps failures in *url.Error, whose text prints the full URL, and
+// these poll URLs carry the PKCE verifier, device code or state in the query
+// or path. The operator still gets the operation and the underlying reason.
+func redactURLError(err error) string {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Err == nil {
+			return urlErr.Op
+		}
+		return fmt.Sprintf("%s: %s", urlErr.Op, sanitizeURLErrorText(urlErr.Err.Error()))
+	}
+	return sanitizeURLErrorText(err.Error())
+}
+
+// sanitizeURLErrorText strips query strings and fragment from URLs quoted inside
+// a transport error, then blanks the values of credential-bearing query keys.
+// A malformed redirect can echo the poll URL (nonce, verifier, state) in the
+// wrapped error even when the outer URL is redacted.
+func sanitizeURLErrorText(s string) string {
+	offset := 0
+	for {
+		i := strings.Index(s[offset:], "http")
+		if i < 0 {
+			break
+		}
+		i += offset
+		end := i
+		for end < len(s) && !strings.ContainsRune(" 	\r\n\"'`", rune(s[end])) {
+			end++
+		}
+		token := s[i:end]
+		clean := token
+		if u, err := url.Parse(token); err == nil && u.Host != "" {
+			u.RawQuery, u.Fragment = "", ""
+			clean = u.String()
+		} else if q := strings.IndexByte(clean, '?'); q >= 0 {
+			clean = clean[:q]
+		}
+		s = s[:i] + clean + s[end:]
+		offset = i + len(clean)
+	}
+	for _, key := range []string{"nonce", "verifier", "state", "code", "challenge", "device_code", "access_token", "refresh_token"} {
+		needle := key + "="
+		search := 0
+		for {
+			i := strings.Index(s[search:], needle)
+			if i < 0 {
+				break
+			}
+			i += search
+			start := i + len(needle)
+			end := start
+			for end < len(s) && !strings.ContainsRune("&\"'` 	\r\n)", rune(s[end])) {
+				end++
+			}
+			s = s[:start] + "REDACTED" + s[end:]
+			search = start + len("REDACTED")
+		}
+	}
+	return s
+}
+
 func qoderPoll(ctx context.Context, provider string, session map[string]any, nonce string) (deviceTokens, error) {
 	var t deviceTokens
 	verifier, _ := session["verifier"].(string)
@@ -966,12 +1049,15 @@ func qoderPoll(ctx context.Context, provider string, session map[string]any, non
 	openapi := qoderOpenAPIBase(provider)
 	u := openapi + "/api/v1/deviceToken/poll?nonce=" + url.QueryEscape(nonce) +
 		"&verifier=" + url.QueryEscape(verifier) + "&challenge_method=S256"
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Go-http-client/2.0")
 	resp, err := deviceClient.Do(req)
 	if err != nil {
-		return t, fmt.Errorf("poll_failed: %w", err)
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == 202 || resp.StatusCode == 404 {
@@ -1036,11 +1122,14 @@ func qoderPoll(ctx context.Context, provider string, session map[string]any, non
 
 func kilocodePoll(ctx context.Context, code string) (deviceTokens, error) {
 	var t deviceTokens
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.kilo.ai/api/device-auth/codes/"+code, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.kilo.ai/api/device-auth/codes/"+url.PathEscape(code), nil)
+	if err != nil {
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
+	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := deviceClient.Do(req)
 	if err != nil {
-		return t, fmt.Errorf("poll_failed: %w", err)
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
@@ -1077,11 +1166,14 @@ func kilocodePoll(ctx context.Context, code string) (deviceTokens, error) {
 
 func megabrainPoll(ctx context.Context, code string) (deviceTokens, error) {
 	var t deviceTokens
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.getmegabrain.com/api/device-auth/codes/"+code, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.getmegabrain.com/api/device-auth/codes/"+url.PathEscape(code), nil)
+	if err != nil {
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
+	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := deviceClient.Do(req)
 	if err != nil {
-		return t, fmt.Errorf("poll_failed: %w", err)
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
@@ -1110,13 +1202,16 @@ func megabrainPoll(ctx context.Context, code string) (deviceTokens, error) {
 
 func workbuddyPoll(ctx context.Context, state string) (deviceTokens, error) {
 	var t deviceTokens
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		"https://www.workbuddy.ai/v2/plugin/auth/token?state="+url.QueryEscape(state), nil)
+	if err != nil {
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Product", "SaaS")
 	resp, err := deviceClient.Do(req)
 	if err != nil {
-		return t, fmt.Errorf("poll_failed: %w", err)
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -1324,13 +1419,16 @@ func codebuddyPoll(ctx context.Context, provider, state string) (deviceTokens, e
 		"X-Domain": domain, "X-No-Authorization": "true", "X-No-User-Id": "true",
 		"X-No-Enterprise-Id": "true", "X-No-Department-Info": "true", "X-Product": "SaaS",
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v2/plugin/auth/token?state="+url.QueryEscape(state), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v2/plugin/auth/token?state="+url.QueryEscape(state), nil)
+	if err != nil {
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := deviceClient.Do(req)
 	if err != nil {
-		return t, fmt.Errorf("poll_failed: %w", err)
+		return t, fmt.Errorf("poll_failed: %s", redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {

@@ -22,9 +22,9 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // jsonrpcRequest is one JSON-RPC 2.0 call (method + params + id).
@@ -98,6 +98,11 @@ func (s *MCPServer) handleCall(ctx context.Context, method string, params json.R
 		}, nil
 	case "tools/list":
 		return map[string]any{"tools": toolDefinitions()}, nil
+	case "notifications/initialized":
+		// Id-bearing form is a request, not a notification: answer it.
+		return map[string]any{}, nil
+	case "ping":
+		return map[string]any{}, nil
 	case "tools/call":
 		var req struct {
 			Name      string          `json:"name"`
@@ -106,7 +111,16 @@ func (s *MCPServer) handleCall(ctx context.Context, method string, params json.R
 		if err := json.Unmarshal(params, &req); err != nil {
 			return nil, &jsonrpcError{Code: errParse, Message: "invalid tools/call params"}
 		}
-		return s.executeTool(ctx, req.Name, req.Arguments)
+		result, rpcErr := s.executeTool(ctx, req.Name, req.Arguments)
+		if rpcErr != nil {
+			// Unknown tool stays a JSON-RPC invalid-request error; a known
+			// tool failing is a tool-level error (isError), per MCP spec.
+			if !knownTool(req.Name) {
+				return nil, rpcErr
+			}
+			return wrapToolResult(map[string]any{"error": rpcErr.Message}, true), nil
+		}
+		return wrapToolResult(result, false), nil
 	default:
 		return nil, &jsonrpcError{Code: errMethodNotFound, Message: "unknown method: " + method}
 	}
@@ -118,9 +132,13 @@ func (s *MCPServer) serveRequest(ctx context.Context, data []byte) *jsonrpcRespo
 	if err := json.Unmarshal(data, &req); err != nil {
 		return &jsonrpcResponse{JSONRPC: "2.0", Error: &jsonrpcError{Code: errParse, Message: "invalid JSON"}}
 	}
+	// Notifications (no id) get no response, per JSON-RPC/MCP.
+	if len(req.ID) == 0 && strings.HasPrefix(req.Method, "notifications/") {
+		return nil
+	}
 	resp := &jsonrpcResponse{JSONRPC: "2.0", ID: req.ID}
 
-	if req.Method != "initialize" && req.Method != "tools/list" && req.Method != "tools/call" {
+	if req.Method != "initialize" && req.Method != "tools/list" && req.Method != "tools/call" && req.Method != "ping" && req.Method != "notifications/initialized" {
 		resp.Error = &jsonrpcError{Code: errMethodNotFound, Message: "unknown method: " + req.Method}
 		return resp
 	}
@@ -156,6 +174,9 @@ func (s *MCPServer) ServeStdio(ctx context.Context) error {
 			continue
 		}
 		resp := s.serveRequest(ctx, []byte(line))
+		if resp == nil {
+			continue // notification: no reply
+		}
 		out, err := json.Marshal(resp)
 		if err != nil {
 			continue
@@ -196,6 +217,10 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := s.serveRequest(r.Context(), body)
+	if resp == nil {
+		w.WriteHeader(http.StatusAccepted) // notification: 202, no body
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	out, _ := json.Marshal(resp)
 	_, _ = w.Write(out)
@@ -223,12 +248,13 @@ func isStdioCleanStop(err error) bool {
 	return err == nil || errors.Is(err, context.Canceled)
 }
 
-// toolParam describes one tool argument for the tools/list schema.
+// toolParam describes one tool argument for the tools/list schema. Name and
+// Required are builder-only (the JSON Schema property key carries the name).
 type toolParam struct {
-	Name        string `json:"name"`
+	Name        string `json:"-"`
 	Type        string `json:"type"`
 	Description string `json:"description,omitempty"`
-	Required    bool   `json:"required,omitempty"`
+	Required    bool   `json:"-"`
 }
 
 // toolDef is one tool definition in the tools/list response.
@@ -236,10 +262,35 @@ type toolDef struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	InputSchema struct {
-		Type       string      `json:"type"`
-		Properties []toolParam `json:"properties"`
-		Required   []string    `json:"required,omitempty"`
+		Type       string               `json:"type"`
+		Properties map[string]toolParam `json:"properties"`
+		Required   []string             `json:"required,omitempty"`
 	} `json:"inputSchema"`
+}
+
+// knownTool reports whether name is a registered tool.
+func knownTool(name string) bool {
+	for _, d := range toolDefinitions() {
+		if d.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapToolResult wraps a tool result in the standard MCP tools/call shape:
+// a text content block carrying the JSON-encoded result, plus the result
+// itself as structuredContent.
+func wrapToolResult(result any, isError bool) map[string]any {
+	text := ""
+	if b, err := json.Marshal(result); err == nil {
+		text = string(b)
+	}
+	return map[string]any{
+		"content":           []map[string]any{{"type": "text", "text": text}},
+		"structuredContent": result,
+		"isError":           isError,
+	}
 }
 
 // toolDefinitions returns the MCP tool catalog. The set is deliberately
@@ -250,8 +301,9 @@ func toolDefinitions() []toolDef {
 	def := func(name, desc string, params ...toolParam) toolDef {
 		d := toolDef{Name: name, Description: desc}
 		d.InputSchema.Type = "object"
-		d.InputSchema.Properties = params
+		d.InputSchema.Properties = map[string]toolParam{}
 		for _, p := range params {
+			d.InputSchema.Properties[p.Name] = p
 			if p.Required {
 				d.InputSchema.Required = append(d.InputSchema.Required, p.Name)
 			}
@@ -261,18 +313,15 @@ func toolDefinitions() []toolDef {
 	return []toolDef{
 		def("list_keys", "List API keys with metadata (no raw secrets)"),
 		def("get_health", "Gateway health and version"),
-		def("list_models", "Model catalog per provider"),
+		def("list_models", "Free-model catalog entries per provider"),
 		def("list_combos", "Combo configurations with strategies"),
-		def("cache_stats", "Semantic cache statistics"),
-		def("usage_summary", "Usage aggregated by provider (prompt/completion/cost)"),
+		def("usage_summary", "Model latency row count; full usage via dashboard"),
 		def("security_log", "Recent security events (last N, filter by severity)",
-			toolParam{Name: "limit", Type: "number", Description: "Max entries (default 50)"}),
+			toolParam{Name: "limit", Type: "number", Description: "Max entries (default 50)"},
+			toolParam{Name: "severity", Type: "string", Description: "Optional severity filter"}),
 		def("notifications", "Notification feed with unread count"),
-		def("resilience_status", "Circuit breaker states per provider"),
 		def("team_usage", "Usage report for one team",
 			toolParam{Name: "team_id", Type: "string", Description: "Team ID", Required: true}),
-		def("backup_create", "Create an immediate database backup (write)"),
-		def("quota_check", "Per-connection quota snapshot"),
 		def("list_providers", "Provider connections with status"),
 		def("get_settings", "Current gateway settings"),
 	}

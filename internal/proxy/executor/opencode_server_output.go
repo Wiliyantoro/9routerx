@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func opencodeServerPump(ctx context.Context, state *opencodeServerStreamState, sub *opencodeServerSubscription, sessionID string) error {

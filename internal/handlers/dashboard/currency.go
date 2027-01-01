@@ -13,9 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // displayCurrencySettingKey is the settings key the dashboard's Currency section
@@ -221,6 +222,13 @@ func mergeRefreshedRates(repo *db.Repo, fetched map[string]any, codes []string) 
 	if err != nil {
 		return nil, nil
 	}
+	return mergeRates(stored, fetched, codes)
+}
+
+// mergeRates overlays the fetched rates on one stored row and reports the
+// requested codes the provider did not publish. It is pure so the refresh
+// handler can run it inside the settings write lock on the row as it is there.
+func mergeRates(stored, fetched map[string]any, codes []string) (map[string]any, []string) {
 	// Stored rates win priority in the cap: a table already at maxCurrencyRates
 	// keeps every stored code rather than letting a fetched overflow evict the
 	// alphabetically-last one (VND, a manual rate). Fetched rates still
@@ -266,22 +274,18 @@ func missingRequestedRates(fetched map[string]any, codes []string) []string {
 	return missing
 }
 
-// refreshShowBoth resolves the flag a refresh stores. An explicit payload value
+// resolveShowBoth resolves the flag a refresh stores. An explicit payload value
 // wins; otherwise the stored flag is inherited and an empty row means false,
 // which is the same default normalizeDisplayCurrency applies to a missing field
 // (a row predating dual display kept a single amount). The two paths therefore
 // agree, and a POST that omits the field can no longer turn dual display on as a
 // side effect.
-func refreshShowBoth(repo *db.Repo, payload *bool) (bool, error) {
+func resolveShowBoth(stored map[string]any, payload *bool) bool {
 	if payload != nil {
-		return *payload, nil
-	}
-	stored, err := storedDisplayCurrency(repo)
-	if err != nil {
-		return false, err
+		return *payload
 	}
 	showBoth, _ := stored["showBoth"].(bool)
-	return showBoth, nil
+	return showBoth
 }
 
 // countStoredRates counts the fetched rates that survived normalization into the
@@ -313,9 +317,10 @@ type currencyRefreshRequest struct {
 // provider is unreachable — this only refreshes them, and a failure leaves the
 // stored table untouched (502).
 func (h *DashboardHandler) HandleRefreshCurrencyRates(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writePlainError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
@@ -342,28 +347,28 @@ func (h *DashboardHandler) HandleRefreshCurrencyRates(w http.ResponseWriter, r *
 		return
 	}
 
-	showBoth, err := refreshShowBoth(h.Repo, payload.ShowBoth)
+	// The read-merge-write runs under the settings write lock: a concurrent
+	// settings save between a read here and a write below would be written back
+	// from the stale copy, dropping the merged manual rates. The merge callback
+	// runs once (the lock is held for the whole cycle), so the values it captures
+	// are the ones that were written.
+	var stored, merged map[string]any
+	var missing []string
+	err = h.Repo.MutateSettingsRaw(func(existing map[string]any) error {
+		current := normalizeDisplayCurrency(existing[displayCurrencySettingKey])
+		var missingCodes []string
+		merged, missingCodes = mergeRates(current, rates, codes)
+		missing = missingCodes
+		stored = map[string]any{
+			"code":      code,
+			"rates":     merged,
+			"showBoth":  resolveShowBoth(current, payload.ShowBoth),
+			"updatedAt": time.Now().UTC().Format(time.RFC3339),
+		}
+		existing[displayCurrencySettingKey] = stored
+		return nil
+	})
 	if err != nil {
-		writePlainError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	// The overlay keeps every rate the operator already stored and lets the
-	// provider's answer overwrite the ones it published, so a refresh never
-	// deletes a manual rate for a code this provider does not carry. A nil table
-	// means the stored row could not be read: fail rather than write a table
-	// that is missing whatever was there.
-	merged, missing := mergeRefreshedRates(h.Repo, rates, codes)
-	if merged == nil {
-		writePlainError(w, http.StatusInternalServerError, "failed to read the stored rates")
-		return
-	}
-	stored := map[string]any{
-		"code":      code,
-		"rates":     merged,
-		"showBoth":  showBoth,
-		"updatedAt": time.Now().UTC().Format(time.RFC3339),
-	}
-	if err := h.Repo.UpdateSettingsRaw(map[string]any{displayCurrencySettingKey: stored}); err != nil {
 		writePlainError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

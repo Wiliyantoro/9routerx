@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ConnectionReader lists provider connections for the vendor-window anchor.

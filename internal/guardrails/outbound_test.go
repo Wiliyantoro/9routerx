@@ -2,6 +2,7 @@
 package guardrails
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -282,6 +283,64 @@ func TestOutboundBlockBeforeStatusUsesRealStatus(t *testing.T) {
 	}
 }
 
+// TestOutboundPolicyUnavailableBeforeStatusUses451 pins the status split: an
+// unreadable policy is not a retryable upstream failure, and 502 would put it in
+// that class.
+func TestOutboundPolicyUnavailableBeforeStatusUses451(t *testing.T) {
+	rec := httptest.NewRecorder()
+	out := NewOutboundFor(rec, FailClosedEngine(), nil, FormatOpenAI)
+	if out == nil {
+		t.Fatal("fail-closed engine must produce a tap")
+	}
+	out.Write([]byte(chunk("hello")))
+
+	if rec.Code != http.StatusUnavailableForLegalReasons {
+		t.Fatalf("status = %d, want 451", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "hello") {
+		t.Errorf("blocked content reached the client: %q", rec.Body.String())
+	}
+}
+
+// TestOutboundPolicyUnavailableAfterCommitIsExplicit covers the committed
+// stream: a normal stop/message_stop reads as a complete answer, so the client
+// must get an error event it can raise.
+func TestOutboundPolicyUnavailableAfterCommitIsExplicit(t *testing.T) {
+	cases := []struct {
+		name   string
+		format StreamFormat
+		want   []string
+		absent []string
+	}{
+		{"openai", FormatOpenAI, []string{`"type":"guardrail_error"`, `"code":"policy_unavailable"`, "data: [DONE]"}, nil},
+		{"claude", FormatClaude, []string{"event: error", `"type":"error"`}, []string{"message_stop"}},
+		{"responses", FormatResponses, []string{"event: response.failed", `"status":"failed"`}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			out := NewOutboundFor(rec, NewEngine([]string{"pii"}, ActionBlock), nil, c.format)
+			out.committed = true
+			out.blocked = true
+			out.policyUnavailable = true
+			if err := out.writeTerminalFrames(); err != nil {
+				t.Fatalf("writeTerminalFrames: %v", err)
+			}
+			got := rec.Body.String()
+			for _, want := range c.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("missing %q in %q", want, got)
+				}
+			}
+			for _, absent := range c.absent {
+				if strings.Contains(got, absent) {
+					t.Errorf("unexpected %q in %q", absent, got)
+				}
+			}
+		})
+	}
+}
+
 // TestOutboundPassesCleanStreamThrough guards against the tap damaging ordinary
 // traffic, which is the failure mode that would make the feature unusable.
 func TestOutboundPassesCleanStreamThrough(t *testing.T) {
@@ -326,5 +385,88 @@ func TestOutboundRelaysFramingIntact(t *testing.T) {
 	got := rec.Body.String()
 	if got != want {
 		t.Errorf("clean stream was altered:\n got %d bytes\nwant %d bytes", len(got), len(want))
+	}
+}
+
+// outboundPayloads decodes every data event a tap wrote, in order.
+func outboundPayloads(t *testing.T, body string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, event := range strings.Split(body, "\n\n") {
+		payload, ok := ssePayload([]byte(event + "\n\n"))
+		if !ok || string(payload) == "[DONE]" {
+			continue
+		}
+		decoded, ok := decodePayload(payload)
+		if !ok {
+			t.Fatalf("tap wrote a payload that is not a JSON object: %q", payload)
+		}
+		out = append(out, decoded)
+	}
+	return out
+}
+
+// secretEngine masks the literal "secret" as a custom detector, so these tests
+// do not depend on what the built-in patterns happen to match.
+func secretEngine(t *testing.T) *Engine {
+	t.Helper()
+	return NewEngineWithCustom(nil, ActionMask, []CustomPattern{{Name: "secret_value", Regex: "secret"}})
+}
+
+// TestOutboundMasksSeparateRedactionsInTheirOwnSlots is the regression for a
+// frame carrying two judged slots with one match in each. Treating everything
+// between the first and last change as a single replacement moved argument text
+// into the content slot and left the arguments as invalid JSON.
+func TestOutboundMasksSeparateRedactionsInTheirOwnSlots(t *testing.T) {
+	rec := httptest.NewRecorder()
+	out := NewOutboundFor(rec, secretEngine(t), nil, FormatOpenAI)
+
+	out.Write([]byte(`data: {"choices":[{"index":0,"delta":{"content":"secret ","tool_calls":[{"index":0,"function":{"arguments":"{\"cmd\":\"secret\"}"}}]}}]}` + "\n\n"))
+	out.Close()
+
+	payloads := outboundPayloads(t, rec.Body.String())
+	if len(payloads) != 1 {
+		t.Fatalf("payloads = %d, want 1", len(payloads))
+	}
+	delta := payloads[0]["choices"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	if got := delta["content"]; got != "[REDACTED] " {
+		t.Errorf("content = %q, want %q", got, "[REDACTED] ")
+	}
+	args := delta["tool_calls"].([]any)[0].(map[string]any)["function"].(map[string]any)["arguments"].(string)
+	if strings.Contains(args, "secret") {
+		t.Errorf("arguments kept the secret: %q", args)
+	}
+	decoded, ok := decodePayload([]byte(args))
+	if !ok {
+		t.Fatalf("arguments are not valid JSON after masking: %q", args)
+	}
+	if decoded["cmd"] != "[REDACTED]" {
+		t.Errorf("arguments = %q, want the command redacted", args)
+	}
+}
+
+// TestOutboundBoundaryReplacementBelongsToStartingSlot is the regression for a
+// match starting exactly on a slot boundary. The preceding slot did not match
+// anything and must be relayed unchanged, and the replacement must land in the
+// slot it starts in rather than the one before it.
+func TestOutboundBoundaryReplacementBelongsToStartingSlot(t *testing.T) {
+	rec := httptest.NewRecorder()
+	out := NewOutboundFor(rec, secretEngine(t), nil, FormatOpenAI)
+
+	out.Write([]byte(`data: {"choices":[{"index":0,"delta":{"content":"hello "}},{"index":1,"delta":{"content":"secret suffix"}}]}` + "\n\n"))
+	out.Close()
+
+	payloads := outboundPayloads(t, rec.Body.String())
+	if len(payloads) != 1 {
+		t.Fatalf("payloads = %d, want 1", len(payloads))
+	}
+	choices := payloads[0]["choices"].([]any)
+	first := choices[0].(map[string]any)["delta"].(map[string]any)["content"]
+	second := choices[1].(map[string]any)["delta"].(map[string]any)["content"]
+	if first != "hello " {
+		t.Errorf("first choice content = %q, want %q: it matched nothing", first, "hello ")
+	}
+	if second != "[REDACTED] suffix" {
+		t.Errorf("second choice content = %q, want %q", second, "[REDACTED] suffix")
 	}
 }

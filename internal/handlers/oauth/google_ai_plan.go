@@ -12,10 +12,10 @@ import (
 
 	"encoding/base64"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
-	proxyoauth "9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
+	proxyoauth "github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // Google AI Ultra plan sign-in — authorization code + PKCE with a DPoP-bound
@@ -238,6 +238,13 @@ func (h *OAuthHandler) HandleGoogleAiPlanExchange(w http.ResponseWriter, r *http
 		connID = "gaip-" + shortHash(tokens.RefreshToken)
 	}
 	connName := connectionDisplayName("google-ai-plan", body.Name, identity.email, "Google AI Ultra")
+	// Reauth is not a rename: keep a custom name when the request did not
+	// supply one. The upsert would otherwise overwrite it with the email.
+	if body.Name == "" && h.Repo != nil {
+		if existing, err := h.Repo.GetProviderConnectionByID(connID); err == nil && existing != nil && existing.Name != nil && *existing.Name != "" {
+			connName = *existing.Name
+		}
+	}
 
 	dataMap := map[string]any{
 		"apiKey":      verified.AccessToken,
@@ -265,7 +272,7 @@ func (h *OAuthHandler) HandleGoogleAiPlanExchange(w http.ResponseWriter, r *http
 			Add(time.Duration(tokens.ExpiresIn) * time.Second).
 			UTC().Format(time.RFC3339)
 	}
-	if err := h.persistConnection(connID, "google-ai-plan", connName, dataMap, tokens.RefreshToken); err != nil {
+	if err := h.persistConnection(connID, "google-ai-plan", connName, dataMap); err != nil {
 		log.Error("oauth", "google-ai-plan save connection failed", "error", err)
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to save connection")
 		return

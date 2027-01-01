@@ -4,7 +4,7 @@ package chat
 import (
 	"strings"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // candidateWindow is one combo member's context window, as the fallback loop

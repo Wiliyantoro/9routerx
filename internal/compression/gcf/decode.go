@@ -233,7 +233,10 @@ func parseAttachCell(idx int, col, cell string) (any, error) {
 // and a nested object under one name in the same row — impossible from
 // Encode, so it is treated as corruption rather than overwritten.
 func setPath(idx int, row map[string]any, path string, v any) error {
-	parts := strings.Split(path, ">")
+	parts, err := splitPath(path)
+	if err != nil {
+		return fmt.Errorf("gcf: decode row %d: %w", idx, err)
+	}
 	cur := row
 	for _, p := range parts[:len(parts)-1] {
 		existing, ok := cur[p]
@@ -251,4 +254,31 @@ func setPath(idx int, row map[string]any, path string, v any) error {
 	}
 	cur[parts[len(parts)-1]] = v
 	return nil
+}
+
+// splitPath splits a column path on unescaped ">" and decodes the segment
+// escapes produced by escapePathSegment.
+func splitPath(path string) ([]string, error) {
+	parts := make([]string, 0, 4)
+	var b strings.Builder
+	for i := 0; i < len(path); i++ {
+		switch path[i] {
+		case '\\':
+			if i+1 >= len(path) {
+				return nil, fmt.Errorf("dangling escape in path %q", path)
+			}
+			i++
+			if path[i] != '\\' && path[i] != '>' {
+				return nil, fmt.Errorf("unknown escape in path %q", path)
+			}
+			b.WriteByte(path[i])
+		case '>':
+			parts = append(parts, b.String())
+			b.Reset()
+		default:
+			b.WriteByte(path[i])
+		}
+	}
+	parts = append(parts, b.String())
+	return parts, nil
 }

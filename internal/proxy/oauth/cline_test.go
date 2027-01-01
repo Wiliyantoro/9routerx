@@ -2,9 +2,9 @@
 package oauth
 
 import (
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/updater"
 	"context"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/updater"
 	"net/http"
 	"net/http/httptest"
 	"testing"

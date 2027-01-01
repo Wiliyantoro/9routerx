@@ -9,12 +9,12 @@ import (
 
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/securitylog"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // DatabaseModule handles database initialization and provides *sql.DB and *db.Repo.

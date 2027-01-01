@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 func writeFixture(t *testing.T, name string) string {
@@ -136,6 +136,32 @@ func TestProcessDownloadIsShared(t *testing.T) {
 	}
 	if _, err := r.resolve(ctx); !errors.Is(err, os.ErrPermission) || calls.Load() != 1 {
 		t.Fatalf("later account got %v after %d fetches", err, calls.Load())
+	}
+}
+
+// The shared download must outlive the account that happened to start it:
+// its cancellation cannot be memoized for every later caller.
+func TestResolveIgnoresFirstCallerCancellation(t *testing.T) {
+	firstCtx, cancelFirst := context.WithCancel(t.Context())
+	var calls atomic.Int32
+	r := resolver{root: t.TempDir(), platform: "linux64", getenv: func(string) string { return "" }, find: func() string { return "" }}
+	r.fetch = func(ctx context.Context) (string, error) {
+		if calls.Add(1) == 1 {
+			cancelFirst()
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			default:
+			}
+		}
+		return filepath.Join(r.root, "chrome-1.0.0.0", "chrome"), nil
+	}
+
+	if _, err := r.resolve(firstCtx); err == nil {
+		t.Fatal("first caller kept a canceled result")
+	}
+	if got, err := r.resolve(t.Context()); err != nil || got == "" {
+		t.Fatalf("second caller inherited the cancellation: %q, %v", got, err)
 	}
 }
 
@@ -299,12 +325,12 @@ func TestRepairMissingBrowser(t *testing.T) {
 }
 
 func TestInstallerWaitLimit(t *testing.T) {
-	d := downloader{root: t.TempDir(), platform: "linux64"}
+	d := downloader{root: t.TempDir(), platform: "linux64", timeout: time.Minute}
 	lock := writeFixture(t, filepath.Join(d.root, ".lock"))
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		_, err := d.fetch(t.Context())
-		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 15*time.Minute {
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 2*time.Minute {
 			t.Fatalf("waited %v, got %v", time.Since(start), err)
 		}
 	})
@@ -384,5 +410,46 @@ func TestPlatformID(t *testing.T) {
 				t.Errorf("platform = %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+func TestLockAndInstallReclaimsStaleLock(t *testing.T) {
+	root := t.TempDir()
+	p := platformID(runtime.GOOS, runtime.GOARCH)
+	d := &downloader{root: root, platform: p, timeout: time.Minute}
+	base := filepath.Join(root, "chrome-1.2.3.4")
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "READY"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(base, binary(p))
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(root, ".lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if d.reclaimLock(lock) {
+		t.Fatal("fresh lock was reclaimed")
+	}
+	old := time.Now().Add(-3 * time.Minute)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.lockAndInstall(t.Context())
+	if err != nil {
+		t.Fatalf("lockAndInstall: %v", err)
+	}
+	if got != want {
+		t.Fatalf("path = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock still present: %v", err)
 	}
 }

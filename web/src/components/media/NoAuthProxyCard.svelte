@@ -19,12 +19,18 @@
     { value: 'random', label: 'Random' },
   ]
 
-  let proxyPools = $state<Array<{ id: string; name: string }>>([])
+  let proxyPools = $state<Array<{ id: string; name: string; isActive?: boolean; testStatus?: string }>>([])
   onMount(() => {
     api.getProxyPools().then((pools) => { proxyPools = pools })
   })
 
-  let canRotate = $derived(proxyPools.length >= 2)
+  // Rotation only draws from pools the backend will actually pick: active and
+  // not marked failed by the last probe. Counting every row made the card
+  // promise "rotating through all N active pools" while some were parked.
+  let activePools = $derived(
+    proxyPools.filter((p) => p.isActive !== false && (p.testStatus ?? '') !== 'failed')
+  )
+  let canRotate = $derived(activePools.length >= 2)
   let isRotation = $derived(strategy.state.rotation !== 'none')
 </script>
 
@@ -79,9 +85,9 @@
         Need at least 2 active proxy pools for rotation.
       {:else if isRotation}
         {#if strategy.state.rotation === 'round-robin'}
-          Rotating through all {proxyPools.length} active pools in order. State is in-memory (resets on restart).
+          Rotating through all {activePools.length} active pools in order. State is in-memory (resets on restart).
         {:else}
-          Picking a random pool from {proxyPools.length} active pools each request.
+          Picking a random pool from {activePools.length} active pools each request.
         {/if}
       {:else}
         Uses the selected pool above. Set to Round-robin or Random to rotate across all active pools.

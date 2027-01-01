@@ -20,8 +20,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // TestMusatResolveImageRefCapsClientSuppliedBody pins the read cap on the

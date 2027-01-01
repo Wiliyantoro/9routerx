@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestHandleAccountFallback_ClientCancelReports499 pins the status a client
@@ -84,5 +84,35 @@ func TestHandleAccountFallback_ClientCancelReports499(t *testing.T) {
 func TestClientClosedBodyMatchesCombo(t *testing.T) {
 	if want := `{"error":{"message":"client closed request","type":"client_closed_request","code":499}}`; string(clientClosedBody) != want {
 		t.Errorf("clientClosedBody = %s, want %s", clientClosedBody, want)
+	}
+}
+
+// A cancelled request that pins a connection must still surface as 499, not a
+// wrapped context.Canceled that the chat writer reports as 502.
+func TestHandleAccountFallback_PinnedClientCancelReports499(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	if _, err := database.Exec(`DELETE FROM providerConnections WHERE id IN ('conn-1', 'conn-2')`); err != nil {
+		t.Fatalf("clear seeded connections: %v", err)
+	}
+	seedConnDB(t, database, "deepseek", "conn-cancel", "sk-cancel", srv.URL)
+
+	h := NewChatHandler(db.NewRepo(database))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	body := []byte(`{"model":"deepseek-chat","messages":[{"role":"user","content":"hi"}]}`)
+	rec := httptest.NewRecorder()
+	err := h.handleAccountFallback(ctx, rec, "deepseek", "deepseek-chat", "conn-cancel", body, false, false, "/v1/chat/completions")
+	if err == nil {
+		t.Fatal("expected an error, got nil")
+	}
+	var ue *upstreamError
+	if !errors.As(err, &ue) || ue.StatusCode != StatusClientClosedRequest {
+		t.Fatalf("expected pinned cancellation to be *upstreamError 499, got %T: %v", err, err)
 	}
 }

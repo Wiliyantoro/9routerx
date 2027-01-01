@@ -3,17 +3,19 @@ package app
 
 import (
 	"log"
+	"math"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // HandlersModule provides TokenSaverConfig and sets up the server router.
@@ -72,11 +74,7 @@ func ProvideRouter(repo *db.Repo, ts *handlers.TokenSaverConfig) (*chi.Mux, *cha
 	// Restore the session revocation floor a logout persisted (audit B-06):
 	// without this a restart would re-verify tokens the operator logged out,
 	// and logout that survives a restart is the property the floor exists for.
-	if raw, err := repo.GetSettingsRaw(); err == nil && raw != nil {
-		if v, ok := raw["sessionRevokedBefore"].(float64); ok {
-			auth.SeedRevokedBefore(int64(v))
-		}
-	}
+	restoreSessionRevocationFloor(repo)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -105,6 +103,59 @@ func ProvideRouter(repo *db.Repo, ts *handlers.TokenSaverConfig) (*chi.Mux, *cha
 
 	engineChatH := handlers.SetupServerRouter(r, repo, ts)
 	return r, engineChatH
+}
+
+// restoreSessionRevocationFloor seeds the in-memory floor from settings. When
+// the row cannot be read or the value is not a usable number, it fails closed:
+// the floor moves past every existing token instead of leaving previously
+// revoked sessions valid again. The row is left untouched because it is
+// untrusted; a later boot with a readable row restores the persisted value.
+func restoreSessionRevocationFloor(repo *db.Repo) {
+	raw, err := repo.GetSettingsRaw()
+	if err != nil {
+		log.Printf("[auth] cannot read settings for the session revocation floor: %v; invalidating existing sessions", err)
+		auth.RevokeSessionsAt(time.Now())
+		return
+	}
+	v, ok := raw["sessionRevokedBefore"]
+	if !ok {
+		return
+	}
+	floor, ok := settingSeconds(v)
+	if !ok || floor < 0 {
+		log.Printf("[auth] sessionRevokedBefore is not a usable timestamp (%T); invalidating existing sessions", v)
+		auth.RevokeSessionsAt(time.Now())
+		return
+	}
+	auth.SeedRevokedBefore(floor)
+}
+
+// settingSeconds decodes a settings JSON number. encoding/json/v2 yields
+// float64, but the db layer's type is not part of this contract, so integer
+// types and json.Number (via its Int64 method) are accepted too.
+func settingSeconds(v any) (int64, bool) {
+	if n, ok := v.(interface{ Int64() (int64, error) }); ok {
+		i, err := n.Int64()
+		return i, err == nil
+	}
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) ||
+			n < -9223372036854775808 || n >= 9223372036854775808 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case uint64:
+		if n > uint64(^uint64(0)>>1) {
+			return 0, false
+		}
+		return int64(n), true
+	}
+	return 0, false
 }
 
 // ProvideHTTPHandler provides http.Handler from *chi.Mux.

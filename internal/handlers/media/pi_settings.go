@@ -12,10 +12,10 @@ import (
 	"regexp"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Pi settings API. Port of upstream
@@ -223,7 +223,8 @@ func (h *PiHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to update pi settings")
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+	// GS-04: the directory holds models.json with a plaintext apiKey.
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to update pi settings")
 		return
 	}
@@ -404,15 +405,20 @@ func strAny(v any) string {
 	return s
 }
 
-// writePiConfig marshals with the two-space indent pi's own tooling writes and
-// hands the file back with the same permissions upstream writes it with.
+// writePiConfig marshals with the two-space indent pi's own tooling writes.
+// GS-04: models.json carries a plaintext apiKey, so it is written 0600 and an
+// existing file is tightened too (os.WriteFile does not change the mode of a
+// file that already exists).
 func writePiConfig(path string, config map[string]any) error {
 	out, err := json.Marshal(config, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("marshal pi models.json: %w", err)
 	}
-	if err := os.WriteFile(path, out, 0o644); err != nil {
+	if err := os.WriteFile(path, out, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("chmod %s: %w", path, err)
 	}
 	return nil
 }

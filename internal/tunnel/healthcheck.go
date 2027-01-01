@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Health probe timings. The quick tunnel's DNS propagates in seconds, so the

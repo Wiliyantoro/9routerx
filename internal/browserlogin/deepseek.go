@@ -261,12 +261,13 @@ func readDeepSeekUserToken(ctx context.Context, webSocketURL string) (string, bo
 	// cdpCall already unwraps the protocol's own `result` envelope, so what
 	// comes back is the evaluation's own result: `{"type":…,"value":…}`.
 	var evaluated struct {
+		Type  string          `json:"type"`
 		Value json.RawMessage `json:"value"`
 	}
 	if err := json.Unmarshal(reply, &evaluated); err != nil {
 		return "", false
 	}
-	if len(evaluated.Value) == 0 {
+	if evaluated.Type != "string" || len(evaluated.Value) == 0 {
 		return "", false
 	}
 	token := DeepSeekUserTokenFromLocalStorage(string(evaluated.Value))
@@ -287,7 +288,7 @@ func readDeepSeekUserToken(ctx context.Context, webSocketURL string) (string, bo
 // is a detail of how the value was read and not a difference of credential.
 func DeepSeekUserTokenFromLocalStorage(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
+	if trimmed == "" || trimmed == "null" {
 		return ""
 	}
 	if strings.HasPrefix(trimmed, "{") {
@@ -302,7 +303,7 @@ func DeepSeekUserTokenFromLocalStorage(raw string) string {
 		if stored.Value == nil {
 			return ""
 		}
-		return strings.TrimSpace(*stored.Value)
+		return DeepSeekUserTokenFromLocalStorage(*stored.Value)
 	}
 	if !strings.HasPrefix(trimmed, "\"") {
 		return trimmed
@@ -311,5 +312,5 @@ func DeepSeekUserTokenFromLocalStorage(raw string) string {
 	if err := json.Unmarshal([]byte(trimmed), &value); err != nil {
 		return trimmed
 	}
-	return strings.TrimSpace(value)
+	return DeepSeekUserTokenFromLocalStorage(value)
 }

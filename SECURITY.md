@@ -66,6 +66,14 @@ the latest stable release.
 - The updater only fetches from `https://raw.githubusercontent.com/yanstd888/9routerx/main/version.json`
   and GitHub Releases for `yanstd888/9routerx` — report any other URL in a
   running binary as suspicious.
+- Opencode free-tier lanes replay refused requests over a **direct egress,
+  bypassing any assigned proxy** (`forwardOpencodeRequestDirect`, deliberate
+  free-tier replay). Operator egress assignment, proxy logging and egress IP
+  policy do not apply to those replays.
+- Provider credentials and OAuth tokens are stored **plaintext in SQLite by
+  design**; mitigation is file-level only (DB file chmod 0600 re-asserted on
+  every open, WAL/-shm sidecars retightened). Anyone with local disk or root
+  access can read every stored key; there is no encryption at rest.
 
 Full hardening guidance: [`README.md`](README.md#security-and-privacy)
 (auth and remote access) and [`ARCHITECTURE.md`](ARCHITECTURE.md) (proxy

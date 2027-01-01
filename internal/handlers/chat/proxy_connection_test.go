@@ -3,9 +3,10 @@ package chat
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestGetClientForConnection_ProxyPool(t *testing.T) {
@@ -55,13 +56,18 @@ func TestGetClientForConnection_ProxyPool(t *testing.T) {
 		t.Fatal("expected new client with custom proxy transport, got default client")
 	}
 
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok || transport == nil {
-		t.Fatal("expected *http.Transport")
+	// The pool client is the failover transport now (it records runtime
+	// failures and fails over across members); it still resolves the pool's
+	// proxy URL like an *http.Transport does.
+	resolver, ok := client.Transport.(interface {
+		Proxy(*http.Request) (*url.URL, error)
+	})
+	if !ok {
+		t.Fatalf("expected a transport resolving the pool proxy URL, got %T", client.Transport)
 	}
 
 	req, _ := http.NewRequest("GET", "https://api.openai.com/v1/models", nil)
-	proxyURL, err := transport.Proxy(req)
+	proxyURL, err := resolver.Proxy(req)
 	if err != nil {
 		t.Fatalf("proxy resolve error: %v", err)
 	}

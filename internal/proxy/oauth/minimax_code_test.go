@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // pinMCodeSite points a provider's token endpoint at a fixture for the life of

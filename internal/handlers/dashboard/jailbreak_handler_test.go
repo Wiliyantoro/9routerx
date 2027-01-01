@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The toggle must survive a reload. Model ids contain "/" and ":"
@@ -514,6 +514,75 @@ func TestJailbreakDuplicateAndReorder(t *testing.T) {
 		if presets[i].ID != id {
 			t.Errorf("preset[%d] = %q, want %q (full order %s)", i, presets[i].ID, id, presetIDs(presets))
 		}
+	}
+}
+
+// A duplicate must never overwrite an existing preset: the save path upserts
+// by id, so a caller-supplied id that is already taken silently replaced it.
+// The auto-generated "-copy" probe counts stored rows too, so a rules-only
+// preset (empty prompt) is not reused either.
+func TestJailbreakDuplicateRejectsTakenID(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	r := setupTestRouter(repo)
+
+	seed := func(id, name, prompt string) {
+		payload, _ := json.Marshal(map[string]any{
+			"id": id, "name": name, "prompt": prompt,
+			"keywords": []map[string]any{{"text": id}},
+		})
+		req := httptest.NewRequest(http.MethodPut, "/api/jailbreak/presets", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("seed %s status = %d, want 200: %s", id, rec.Code, rec.Body.String())
+		}
+	}
+	seed("alpha", "Alpha", "ALPHA RULE")
+	seed("beta", "Beta", "BETA RULE")
+	// Rules-only preset: stored, but its prompt is empty.
+	seed("beta-copy", "Beta Copy", "")
+
+	// Explicit id that already exists → 409, and alpha is untouched.
+	req := httptest.NewRequest(http.MethodPost, "/api/jailbreak/presets/beta/duplicate",
+		strings.NewReader(`{"id":"alpha"}`))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("duplicate onto alpha status = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	alpha, err := repo.GetJailbreakPreset("alpha")
+	if err != nil {
+		t.Fatalf("read alpha: %v", err)
+	}
+	if alpha.Prompt != "ALPHA RULE" || alpha.Name != "Alpha" {
+		t.Errorf("alpha = %+v, want it unchanged", alpha)
+	}
+
+	// No id given → beta-copy is taken (even with an empty prompt), so the
+	// clone lands on beta-copy-2 instead of replacing it.
+	req = httptest.NewRequest(http.MethodPost, "/api/jailbreak/presets/beta/duplicate", nil)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("auto duplicate status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var dup struct {
+		Preset db.JailbreakDoc `json:"preset"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &dup); err != nil {
+		t.Fatalf("decode duplicate: %v", err)
+	}
+	if dup.Preset.ID != "beta-copy-2" {
+		t.Errorf("auto duplicate id = %q, want beta-copy-2", dup.Preset.ID)
+	}
+	kept, err := repo.GetJailbreakPreset("beta-copy")
+	if err != nil {
+		t.Fatalf("read beta-copy: %v", err)
+	}
+	if kept.Name != "Beta Copy" || kept.Prompt != "" {
+		t.Errorf("beta-copy = %+v, want it unchanged", kept)
 	}
 }
 

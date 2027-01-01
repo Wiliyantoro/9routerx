@@ -14,10 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/providers"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func TestBuildWav(t *testing.T) {
@@ -329,6 +330,39 @@ func TestHandleCodexSTTFormatsAndErrors(t *testing.T) {
 			t.Fatalf("expected 401, got %d %q", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+// TestHandleCodexSTTFailureIsNotReportedAsSuccess pins that a locally refused
+// pinned attempt keeps the previous failure: with lastErr nil the pinned path
+// returned nil and the client saw a 200 with no transcript.
+func TestHandleCodexSTTFailureIsNotReportedAsSuccess(t *testing.T) {
+	database, cleanup := setupMultimodalTestDB(t)
+	t.Cleanup(cleanup)
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('conn-cx-nokey', 'codex', 'oauth', 'Codex No Key', 1, 1, '{}', '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	handler := newTestMediaHandler(db.NewRepo(database))
+
+	recorder := &handlerutil.ProbeConnectionRecorder{}
+	recorder.Set("conn-earlier")
+	recorder.KeepPreviousFailure()
+
+	body, contentType := buildSTTMultipart(t, map[string]string{"model": "codex/transcribe"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/audio/transcriptions", body)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("x-connection-id", "conn-cx-nokey")
+	req = req.WithContext(handlerutil.WithProbeConnectionRecorder(req.Context(), recorder))
+	rec := httptest.NewRecorder()
+
+	handler.HandleAudioTranscriptions(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for a failed pinned attempt, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "no API key") {
+		t.Fatalf("expected the failure reason in the body, got %s", rec.Body.String())
+	}
 }
 
 // TestHandleCodexSTTRealConversion exercises the ffmpeg path end to end; it

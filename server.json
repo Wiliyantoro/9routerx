@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.yanstd888/9routerx",
+  "description": "Local 9RouterX gateway tools: keys, combos, providers, free models, usage, security log.",
+  "repository": {
+    "url": "https://github.com/yanstd888/9routerx",
+    "source": "github"
+  },
+  "version": "1.13.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "9routerx",
+      "version": "1.13.0",
+      "runtimeHint": "npx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "ROUTERX_MCP_TOKEN",
+          "description": "Token that enables the 9RouterX MCP server; must match the gateway configuration",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

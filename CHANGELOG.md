@@ -1,5 +1,318 @@
 # Changelog
 
+## [v1.13.0] - 2026-12-24
+
+## Fixed
+
+- Sharing `~/.9router` with another application is now called out explicitly in the README (any tool, not only legacy 9Router): point 9RouterX at its own directory with `DATA_DIR` or open a specific file with `DB_PATH`; the `core schema: database schemaVersion ... is newer than this binary supports` refusal usually signals that path conflict rather than an old build, and the error message itself now hints at `DATA_DIR`/`DB_PATH`. The refusal logic and the default data path are unchanged.
+
+## Added
+
+- CI now ratchets gosec: the Lint job installs gosec pinned to `v2.31.0` and runs `scripts/gosec-ratchet.sh`, which compares the JSON report's issue count against `.gosec-baseline` (652 on the linux CI tree after the two justified `//#nosec` annotations) — a PR fails when the count grows, and dropping below the baseline prints a reminder to lower the pin in the same PR. The baseline file is one line with the regenerate command in a trailing comment.
+
+## Fixed
+
+- The two gosec INFO findings that were reviewed as safe now carry justified `//#nosec` annotations with no behaviour change: G115 on the per-request pool rotation counter in `internal/handlers/chat/pool_dispatch.go` (monotonic counter far below MaxInt64, consumed only modulo the pool count) and G201 on the pre-migration `VACUUM INTO` snapshot path in `internal/db/schema.go` (server-generated path, single quotes escaped, no user input). `gosec` no longer reports either finding.
+
+## Added
+
+- The svelte-check ratchet now pins a11y warnings as well as type errors: `web/scripts/svelte-check-baseline.json` carries `totalWarnings` (39 pre-existing findings, measured from the machine output), `svelte-check-ratchet.ts` parses ` WARNING ` lines alongside ` ERROR ` lines, fails when either count grows, and prints the deliberate `bun run ratchet:svelte -- --update` tightening path when a fix lowers the counts. A legacy baseline without `totalWarnings` is read as 0, and `--update` writes both counters. Error/fatal gating is unchanged.
+
+## Added
+
+- Provider footer strip now covers all three completion lanes — Chat Completions (`/v1/chat/completions`), Claude Messages (`/v1/messages`) and OpenAI Responses (`/v1/responses`) — for both non-stream and streaming responses. Non-stream responses remove a recognised provider footer from the answer before the 9RouterX footer is added; streaming responses strip per event with no new holdback, and a provider footer split across two deltas passes through unchanged (fail-open) on every lane. Patterns remain an allowlist, suffix-only, with no regex.
+
+## Added
+
+- Provider footer strip now works on the Responses lane (`/v1/responses`): non-stream responses strip a recognised provider footer from the last `output_text` part before the 9RouterX footer is appended; streaming responses strip each `response.output_text.delta` in place (frame count and `sequence_number` unchanged, `seqShift` untouched), and the full-text carriers (`response.output_text.done`, `content_part.done`, `output_item.done`, `response.completed`) strip the assembled provider footer before the 9RouterX footer is spliced so deltas and finished response agree. Fail-open on unparsable frames; the Chat Completions and Claude Messages lanes are untouched.
+
+## Added
+
+- Provider footer strip now works on the Claude Messages lane (`/v1/messages`): non-stream responses strip a recognised provider footer from the last text content block before the 9RouterX footer is added (no double footer when the block already ends with it), and streaming responses strip each `content_block_delta` / `text_delta` in place — unchanged frames stay byte-identical, no new holdback, and a provider footer split across two deltas passes through (fail-open). The `strip` flag is plumbed through to the Responses injector for the follow-up lane PR; the Chat Completions lane is untouched.
+
+## Added
+
+- Response watermark strip (`watermarkStripProviders`, default follows `watermarkEnabled`): a recognised upstream provider footer at the end of the answer is removed before the 9RouterX footer is injected on the Chat Completions lane (non-stream and stream), so the final answer ends with one watermark. Patterns are an allowlist (suffix-only, no regex; template `*Generated with ...*` plus documented TODO slots for verified provider footers — easy to extend). Streamed answers strip a footer only when it arrives as one whole delta: a footer split across deltas passes through unchanged (fail-open, backlog). The toggle lives in Settings → Response Watermark ("Strip provider footers"), and the new labels ship with id/zh translations.
+
+## Added
+
+- Streaming chat responses now strip a recognised provider footer per SSE event when `watermarkStripProviders` is on: each complete `data:` frame's `choices[0].delta.content` is decoded, stripped and re-encoded only when it changed, so the stream ends with the 9RouterX footer instead of stacking two watermarks. Empty-after-strip deltas are still sent with `content:""`, tool-call deltas stay byte-identical, no new holdback/pacing change is introduced, and a provider footer split across two deltas is not detected (fail-open, documented backlog).
+
+## Added
+
+- Non-stream chat responses now strip a recognised upstream provider footer from the end of `choices[0].message.content` before the 9RouterX footer is injected when `watermarkStripProviders` is on (default follows the watermark): the content ends with the 9RouterX footer only. Content without a recognised footer stays byte-identical, and a 9RouterX footer already present is not duplicated after a strip. The Claude Messages and Responses lanes are untouched.
+
+## Added
+
+- New setting `watermarkStripProviders` (default: follows `watermarkEnabled`; explicit value wins) wired through `SettingsData`/`parseSettings`, `GetWatermarkConfig` (now returns `enabled, text, strip`), the router adapter, and both `middleware.WatermarkConfig`/`config` snapshots (kept in sync for the `SetWatermarkSource` conversion). The dashboard settings key allowlist and the watermark cache invalidation cover the new key. Behaviour of the footer itself is unchanged until the strip path lands.
+
+## Added
+
+- Watermark footer strip matcher: an allowlist of provider footer signatures (`ProviderFooterPatterns`, template `*Generated with ...*` plus documented TODO slots for verified footers) and `stripProviderFooter`, which removes one recognised footer only from the end of `message.content` (suffix match, optional `---`/`\n\n---` separator, trailing whitespace tolerated; no regex, never matches mid-content). Wiring into the non-stream and stream paths follows in the next PRs.
+
+## Fixed
+
+- Provider-level pool round-robin now takes precedence over per-connection proxy bindings: with round-robin/random selected for a NoAuth provider every attempt rotates across the active pools, and a leftover per-connection `proxyPoolId` or `proxyPoolIds` list no longer locks the provider to one proxy.
+- Dead proxies are replaced automatically in every mode: a pinned pool (or a rotation turn that lands on a dead pool) fails over to other active healthy pools within the same request, records the failed URL in the runtime blacklist, and keeps strict pools on the proxy path; a healthy pinned pool still serves its own members.
+- A pool auto-deactivated by a failed probe is re-activated by a later passing probe (manual disables are never re-enabled by a probe).
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/chat/ ./internal/handlers/dashboard/ ./internal/db/` — ok
+- `golangci-lint run --new-from-rev origin/main ./internal/handlers/chat/... ./internal/handlers/dashboard/... ./internal/db/...` — 0 issues
+- New tests: `TestProviderRotationOverridesConnectionPoolPin`, `TestProviderRotationOverridesConnectionMultiPoolList`, `TestPinnedPoolClientFallsBackToAnotherActivePoolWhenDead`, `TestPinnedHealthyPoolStaysOnItsOwnPool`, `TestProviderRotationDeadTurnFailsOverToHealthyPool`, `TestProbeRecoveryReactivatesAutoDeactivatedPool`
+
+## Fixed
+
+- A single-URL proxy pool binding now records transport failures in the runtime blacklist (the old per-URL client never did), so provider pool rotation skips a dead egress on the next request instead of waiting for the health sweep; the pool client also resolves its proxy URL like an `*http.Transport` (`Proxy()`).
+- Pools typed `socks5`/`https` no longer fall back to the plain client (direct egress) — every non-relay pool-backed binding uses the SSRF-guarded proxy transport.
+- Provider pool rotation prefers pools with no recently failed member using an in-memory check instead of a `GetProxyPool` query per candidate per request.
+- The dashboard NoAuth proxy card and the provider detail Apply-Proxy list count only active pools whose last probe did not fail.
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/chat/ ./internal/handlers/dashboard/ ./internal/db/`
+- `golangci-lint run --new-from-rev origin/main ./internal/handlers/chat/...` — 0 issues
+- `bun run check:svelte` 0 errors, `bunx oxlint --deny-warnings` 0, `bun run build` ok, `bun test src scripts` 1023 pass
+
+## Fixed
+
+- Deleting a proxy pool now names who pins it: the 409 body carries a `usedBy` block (connections with name + provider, provider strategies) and the message says what to unbind, and `GET /api/proxy-pools?includeUsage=true` exposes the same details; the dashboard shows the names instead of a bare count.
+- Pool rotation is no longer treated as a pin: a pool that only rotation draws from can be deleted (rotation continues over the remaining pools), so failed pools are no longer blocked with an unexplained "still in use"; the multi-pool `proxyPoolIds` binding is now counted as a pin.
+- Rotation skips pools whose last probe failed and member URLs that failed a live request in the last two minutes; pool dispatch and multi-member pool clients fail over to the next member/pool on connection errors (replayable bodies only), and provider rotation prefers pools with a fresh member.
+
+## Verification
+
+- `go test -count=1 ./internal/db/ ./internal/handlers/dashboard/` and the chat pool/failover tests
+- `golangci-lint run --new-from-rev origin/main` — 0 issues
+- `bun run check:svelte` 0 errors, `bunx oxlint --deny-warnings` 0, `bun run build` ok, `bun test src scripts` 1023 pass
+
+## Fixed
+
+- The four form modals (ApiKeyPolicyModal, EditConnectionModal, CreateComboModal, AutoPingScheduleModal) wrap their one-time prop seeds in `untrack`, so the state is captured on purpose and the Svelte `state_referenced_locally` warning is gone (34 → 0) instead of hiding a stale prop read. `svelte-check` warnings drop from 73 to 39 with 0 errors; oxlint 0, build ok, 1023 bun tests pass.
+
+## Verification
+
+- `bun run check:svelte` — 0 errors, 0 "captures the initial value" warnings
+- `bunx oxlint --deny-warnings` — 0
+- `bun run build` — ok
+- `bun test src scripts` — 1023 tests, 0 fail
+
+## Fixed
+
+- `svelte-check` is at **0 errors** (was 34 after PR-1, 63 at the ratchet baseline): the App shell narrows settings before reading `displayCurrency`/`backgroundAnimation`, completes `pageMeta` for `media-video` and `keys`, drops the unused store import and dead helper; the icon badges take their tooltip from a wrapper span (IconProps has no `title`); the duplicate `ResolvedPickerExtras` import, the `isAutoFreeBusy`/`isAutoFamilyBusy` prop names, unused icon imports/props/state (CliToolsView, QuotaTable, TtsExampleCard, ProviderTopologyCard, App), the number/boolean `isActive` comparisons, the `stt`/`tts` capability comparisons in MediaProviderDetail (and its `key`→`apiKey` payload field), the `RecentRequestItem.tokens` read in AnalyticsView, the missing `SubmitEvent` argument wiring on AddCompatibleNodeModal, and the Tools catalog env-var typing are all fixed.
+- `bun run ratchet:svelte` baseline tightened to 0.
+
+## Verification
+
+- `bun run check:svelte` — 0 errors (4644 files)
+- `bunx oxlint --deny-warnings` — 0
+- `bun run build` — ok
+- `bun test src scripts` — 1023 tests, 0 fail
+
+# perf(syncbundle): batch-load connections and webhooks once instead of per-item lookups
+
+`importConnections` called `repo.GetProviderConnectionById(c.ID)` per connection
+and `importWebhooks` called `repo.GetWebhookTarget(ctx, t.ID)` per webhook target,
+so importing a bundle with N connections/webhooks issued N SELECT queries.
+
+Both now batch-load once:
+- `importConnections` calls `repo.ListProviderConnections(ctx, nil, false)` once
+  and builds an in-memory map keyed by connection ID for O(1) lookups.
+- `importWebhooks` calls `repo.ListWebhookTargets(ctx)` once and builds an
+  in-memory map keyed by webhook target ID for O(1) lookups.
+
+Per-item create/update calls remain unchanged — only the existence check is
+batched, mirroring the pattern applied to `importCombos` in #442.
+
+## Verification
+- `go build ./internal/syncbundle/`
+- `go test ./internal/syncbundle/ -count=1` — all pass
+
+## Fixed
+
+- `QuotaTrackerView` and the quota helpers share one `ProviderConnectionLike` shape with `ProviderConnection` (the index signature that rejected the real connection type is gone), `ConnectionUsageResponse` gains the `message` field the usage endpoint returns, and the freebuff session status union includes `queued` (emitted while a slot is provisioned). `svelte-check` drops from 61 to 34 errors with zero left in `QuotaTrackerView.svelte`, `FreebuffSessionBanner.svelte` and `ProviderDetailView.svelte`; the ratchet baseline is tightened to 34.
+- Smaller type fixes in the same files: unused `lastUpdated` assignments, `isActive` comparison, `autoPingEditing.name` nullability, unused `parseModelIds`/`getIconPath`/`freebuffConnection`, optional `proxyUrl`, `ModelOption.name` and the freebuff `expiresAt` type.
+
+## Verification
+
+- `bun run check:svelte` — 34 errors (was 61), 0 in the three touched files
+- `bunx oxlint --deny-warnings` — 0
+- `bun run build` — ok
+- `bun run ratchet:svelte` — baseline tightened to 34
+
+## Fixed
+
+- OAuth authcode client secrets come from the environment only (`GEMINI_CLI_OAUTH_CLIENT_SECRET`, `IFLOW_OAUTH_CLIENT_SECRET`); the built-in literals are removed so a missing env is visible instead of silently falling back (F1, hygiene).
+- Per-key usage counters are flushed by a one-second background ticker (and the shutdown drain) instead of on the request path; the worst-case loss window is one interval (F2).
+- `web/bun.lock` pins `devalue` 5.9.3 and `source-map-js` 1.2.2 (DY-01); `bun install --frozen-lockfile` passes.
+- Pool member probes already close idle connections after each probe (`defer tr.CloseIdleConnections()`), which is the F6 recommendation.
+
+## Verification
+
+- `go test -count=1 ./internal/db/ ./internal/handlers/oauth/ ./internal/app/`
+- `bun install --frozen-lockfile` (web) — 167 packages installed
+
+## Fixed
+
+- `CancelBatch` reports a sentinel error (`db.ErrBatchNotCancellable`) matched with `errors.Is` instead of comparing an error string (F5).
+- Removed the unused `expandComboModels` wrapper (F3).
+- `build.sh` no longer uses a one-item quoted `for` list (ShellCheck SC2066) (DY-04).
+- `ARCHITECTURE.md` no longer states a stale release version — it points at `VERSION` (F-29).
+- `.env.example` documents `ROUTER_MASTER_KEY`, `DB_PATH`, `TRUST_PROXY`, `TRUST_CLOUDFLARE` and `TRUSTED_PROXIES` (F-30).
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/batches/ ./internal/db/ ./internal/handlers/chat/`
+- `bash -n build.sh`
+
+## Fixed
+
+- The container image runs as a non-root user (`9routerx`, uid 10001) that owns `/data`; the three base images are pinned by digest, the binary is built with `-trimpath -buildvcs=false`, `THIRD_PARTY_LICENSES` ships inside the image, and the compose file publishes `127.0.0.1:20128:20128` with an explicit `HOST=0.0.0.0` (M-07/F18).
+- Pi `models.json` is created in a 0700 directory, written 0600, and an existing loose file is tightened to 0600 (GS-04).
+- Hermes `config.yaml` is written 0600 (tightening existing files), the default profile directory is 0700, and `.env` is tightened to 0600 (GS-05).
+- Gemini debug dumps use `os.CreateTemp` with a random name and 0600 instead of fixed `/tmp` paths that could follow a planted symlink (GS-06).
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/media/ ./internal/proxy/`
+- `golangci-lint run --new-from-rev origin/main ./internal/handlers/media/... ./internal/proxy/...` — 0 issues
+- New tests: `TestWritePiConfigTightensPermissions`, `TestWriteHermesConfigPermissions`, `TestWriteDebugDumpCreatesUniqueFiles`
+
+## Fixed
+
+- The update manifest no longer runs ahead of the release: `bump-version.sh` stops pre-bumping `version.json`, the release channel gate accepts a manifest at the previous stable release and rejects one ahead of the tag, the manifest step verifies every `downloadUrls` entry points at the tag before pushing, and the updater refuses a release-asset URL that does not point at `v<latestVersion>` (SC-02).
+- Release workflows use least privilege: top-level `contents: read`, per-job permissions, `persist-credentials: false` with the token supplied only to the manifest push, and `environment: prod` on the binaries and npm publish jobs (SC-01, SC-09).
+- Release binaries are built reproducibly (`BUILD_EPOCH` from the commit, `CGO_ENABLED=0 -trimpath -buildvcs=false`), attested with build provenance, and `SHA256SUMS.txt` is signed with minisign when `MINISIGN_PRIVATE_KEY` is configured (SC-03, M-08).
+- npm publishing uses Node 22 with `id-token: write` and `--provenance` (SC-04).
+- `THIRD_PARTY_LICENSES` (135 Go modules with their license texts) is generated by `scripts/gen-third-party-licenses.sh` and shipped with the release assets (SC-05).
+- `.dockerignore` mirrors the secret-bearing `.gitignore` patterns with `**/` so local secrets never enter the builder layer (SC-06).
+- The Homebrew formula is regenerated to v1.12.0 with the real release digests, `scripts/update-formula.sh` refreshes it, and the release fails when the Formula version or digests do not match `SHA256SUMS.txt` (SC-07, F9).
+
+## Verification
+
+- `go test -count=1 ./internal/updater/`
+- `python -c "import yaml; yaml.safe_load(open('.github/workflows/release.yml'))"` (and npm-publish.yml)
+
+## Fixed
+
+- The five schema probes (`apiKeys` budget/per-key columns, `usageHistory` team/combo columns, `combos` budget) cache only a successful answer: a transient query error is no longer cached as "column absent" for the life of the process (CCE-05).
+- Periodic budgets reserve in-flight requests atomically: the decision folds outstanding holds into the measured spend and holds one unit per armed axis until the request ends, so parallel requests can no longer all pass on the same ledger read (F-16).
+- The SSE idle watch waits for its timer goroutine before cancelling and marks expiry only on a real idle deadline; a parent cancellation is reported as an error instead of a clean EOF (CCE-02).
+- Worker goroutines (combo fusion, arena, jailbreak import, proxy-pool test, harvest probe, usage providers, usage writer jobs) recover panics and log them instead of crashing the gateway (CCE-06).
+- The daily usage aggregate skips the update on a read failure other than "no row" and treats corrupt JSON as an error, so a transient failure no longer overwrites a day with one request (CCE-04).
+- OAuth token refresh flights are bounded by a 60 s timeout and refresh clients by a 30 s timeout, so a stalled token endpoint cannot hold the refresh lock forever (CCE-03).
+- `usageHistory` rows go through the non-droppable usage-writer path; failed attempts that consumed upstream tokens are recorded with status `error`, cost 0 and no client attribution (F-17, F-18).
+- Settings integers and retry/concurrency limits are clamped to the int32 range before atomic stores/comparisons (L-09).
+
+## Verification
+
+- `go test -count=1 ./internal/db/ ./internal/budget/ ./internal/handlerutil/ ./internal/proxy/... ./internal/handlers/chat/ ./internal/handlers/dashboard/ ./internal/middleware/`
+- `golangci-lint run --new-from-rev origin/main` — 0 issues
+- New tests: `TestSchemaProbeRetriesAfterError`, `TestSchemaProbeCachesFalseAfterSuccess`, `TestReserveConcurrentAdmitsExactlyBudget`, `TestReserveRefusesAtCeilingAndReportsMeasuredSpend`, `TestIdleWatchScanSuccessDoesNotMarkExpired`, `TestIdleWatchParentCancelReportsError`, `TestIdleWatchIdleTimeoutEndsCleanly`, `TestRecoverWorkerRecoversPanic`, `TestDedupRefreshTimesOut`, `TestRefreshHTTPClientBoundsTimeout`; updated `TestParseDailyDataPure` and `TestLogFailure_DifferentiatesCanceledFromError`
+
+## Fixed
+
+- Cursor protobuf parsing no longer panics on malformed frames: the length-delimited boundary is checked against the bytes remaining after the length varint (uint64, before any int conversion) and varints over 64 bits / truncated varints are rejected — the 4-byte PoC `{0x0A,0x03,'a','b'}` now decodes to no field (GS-01).
+- Cursor gzip/zlib/raw-deflate decompression, the frame decoder and the session trailer gunzip are capped (`ROUTER_CURSOR_MAX_FRAME`, default 16 MiB, clamped 1–64 MiB; 1 MiB for the session trailer); oversize frames are dropped and counted, the pending frame buffer and the whole Cursor stream are bounded, and `google.protobuf.Value` recursion is depth-limited (GS-02, GS-03, EX-01, EX-02).
+- All scanner-lane upstreams and the shared SSE scanner read through a total-stream `io.LimitReader` (`MaxUpstreamBodyBytes`); the opencode bridge pending line buffer is capped (EX-02).
+- Windsurf usage varints are capped at int32 before conversion, and the Meta protobuf parser checks byte lengths in uint64 against the remaining buffer (GS-07, GS-08).
+- Self-update fsyncs the verified binary and directory, uses a single atomic rename with a hardlink `.old` fallback on POSIX, health-gates a restart when a `.old` fallback exists (restoring it if `/health` does not answer within 30 s), validates `Content-Range` on resumed downloads, refuses non-newer target versions unless `ROUTER_ALLOW_UPDATE_DOWNGRADE=1`, and clamps `AUTO_UPDATE_INTERVAL_HOURS` to 1–720 (F-09, F-10).
+
+## Verification
+
+- `go test -count=1 ./internal/proxy/... ./internal/updater/...`
+- `golangci-lint run --new-from-rev origin/main ./internal/proxy/... ./internal/updater/...` — 0 issues
+- New tests: `TestPbDecodeTruncatedLengthDoesNotPanic`, `TestPbReadVarintRejectsOverlong`, `TestCursorDecompressBombCapped`, `TestCursorDecodeFramesRejectsOversizeLength`, `TestCursorFramePumpDropsOversizePending`, `TestCursorDecodeAgentValueDepthCap`, `FuzzCursorPbDecode`, `TestGunzipSessionTrailerCapped`, `TestWindsurfUsageTokensCapped`, `TestProtoParseFieldsHugeLengthNoPanic`, `TestContentRangeMatches`, `TestPerformSelfUpdateRefusesDowngrade`, `TestRestoreOldBinary`, `TestWaitForReplacementHealthTimesOut`, `TestResumeRangeMismatchTruncatesPart`
+
+## Fixed
+
+- JSON import now validates the payload before any table is wiped: empty payloads, foreign formats, newer export versions and payloads with no recognised section are refused with 400; a payload without a `settings` section keeps the live settings row; malformed limit values (negative/fractional/string) are rejected instead of coercing to unlimited; the response reports accepted/skipped/duplicate counts per section and a pre-import `VACUUM INTO` snapshot path (F-04, F-07).
+- The JSON export is marked as a config export (`format: 9routerx-export`, `version: 1`, `kind: config-export`, `excluded: [...]`) and no longer carries the TOTP enrollment or the tunnel/Cloudflare/Tailscale credentials; a restore keeps the live values of those keys (F-06, M-03; documented in `docs/CONFIG_EXPORT.md`).
+- SQLite restore now maps columns by name (live∩backup intersection), runs `PRAGMA integrity_check` on the backup first, takes a `pre-restore-*.sqlite` snapshot, and reports skipped/live-only tables and columns; a table with no columns in common fails with a report naming both lists (F-05).
+- Auto-backup names include a nanosecond + sequence suffix (same-second backups no longer collide), `AutoBackupStatus` separates `lastAttemptAt`/`lastSuccessAt` with retry on the next tick after a failure, a JSON exporter failure is recorded as `partial`, and `intervalHours < 1` is refused (F-08).
+- Schema bootstrap refuses a database stamped with a newer `schemaVersion`, takes a `pre-migrate-*.sqlite` snapshot before schema-changing bootstraps, runs the whole bootstrap in one `BEGIN IMMEDIATE` transaction, restores UNIQUE/PRIMARY KEY guarantees on columns added to existing tables via a unique index, and wraps the legacy provider-id migration in a transaction (F-01, F-02, F-03).
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/... ./internal/app/ ./internal/backup/ ./internal/db/ ./internal/middleware/ ./internal/auth/`
+- `golangci-lint run --new-from-rev origin/main ./internal/db/... ./internal/backup/... ./internal/handlers/dashboard/...` — 0 issues
+- New tests: `TestImportRejectsEmptyAndUnknownPayload`, `TestImportKeepsLiveSettingsWhenPayloadHasNoSettings`, `TestImportRejectsMalformedLimits`, `TestImportReportCountsSkippedAndDuplicates`, `TestExportStripsTOTPAndTunnelSecretsAndCarriesMarker`, `TestPreImportSnapshotCreatesFile`, `TestRestoreFromSQLiteBackupMapsColumnsByName`, `TestRestoreFromSQLiteBackupRejectsNoCommonColumns`, `TestRestoreFromSQLiteBackupRejectsCorruptFile`, `TestEnsureCoreSchemaRejectsNewerSchemaVersion`, `TestAddColumnIfMissingRestoresUniqueConstraint`, `TestEnsureCoreSchemaSnapshotsBeforeMigration`, `TestEnsureCoreSchemaConcurrentBootstrap`, `TestCreateBackupUniqueNamesSameSecond`, `TestCreateBackupJSONFailureIsPartial`, `TestTickRetriesAfterFailedAttempt`, `TestSetAutoBackupConfigRejectsIntervalBelowOneHour`
+
+## Fixed
+
+- The dashboard login routes (`/api/auth/login`, `/api/auth/login/totp`, including the `/v1/api/...` alias) now reject a `Host` header that is not an IP literal, `localhost` / `*.localhost`, the configured listen hostname, or a configured tunnel / Tailscale hostname — closing the DNS-rebinding path that reached the fresh-install default-password guard from loopback (H-04, AZ-10).
+- The backup export gate no longer trusts `requireLogin=false`: the database download always needs a dashboard session, the local CLI token or a verified password step-up, so a dummy `x-9r-password` header on a login-off install answers 401 instead of handing out the database (M-02).
+- Session cookie `Secure` is now set on direct TLS (`r.TLS != nil`) and on `X-Forwarded-Proto: https` only when the socket peer is a loopback or trusted proxy; `ClearCookie` carries the same `Secure` attribute as `SetCookie` (L-02).
+
+## Verification
+
+- `go test -count=1 ./internal/auth/ ./internal/middleware/ ./internal/handlers/...`
+- `golangci-lint run --new-from-rev origin/main ./internal/auth/... ./internal/handlers/... ./internal/middleware/...` — 0 issues
+- New tests: `TestLoginRejectsUntrustedHost`, `TestLoginAllowsConfiguredTunnelHost`, `TestExportDatabase_RequireLoginFalseStillNeedsCredential`, `TestSecureCookieRules`, `TestClearCookieMirrorsSecure`
+
+## Fixed
+
+- Dashboard access-token scope now enforces an explicit allowlist instead of a path denylist: TOTP enroll/verify/disable, tunnel/Tailscale control, vault rotation, settings history and rollback, CLI-tool config writes, OAuth import/auto-import, jailbreak import, proxy-pool deploy, dashboard fetch/proxy surfaces and log deletion require the admin scope (H-01, H-02, H-03, M-01, M-05, AZ-01..AZ-05, AZ-08).
+- Scoped tokens can no longer read secret-bearing responses (`/api/settings`, `/api/tunnel/status`, `/api/settings/history`, provider header overrides, stored request details, console/audit/security logs, session memories, usage export), and PUT/PATCH `/api/settings` accepts only an allowlisted set of operator settings for non-admin tokens — including the password-change path (AZ-02, AZ-05, AZ-09).
+- Side-effecting GETs (OAuth authorize/poll-status, notifications scan, provider model lists, TTS voices, usage per-connection, doctor, update check, headroom proxy) are refused to the read scope and CSRF-checked for cookie sessions (AZ-06).
+- Settings history masks TOTP and tunnel/Cloudflare/Tailscale secrets and refuses rollback of those keys (H-03, AZ-03).
+- Headroom proxy strips every `x-9r-*` gateway credential header before forwarding (AZ-07).
+- The generic CLI-tool settings loop skips `hermes` so the per-profile handler is no longer shadowed (AZ-08).
+- The SSRF guard blocks the Azure WireServer metadata address by IP range, and the proxy allowlist now matches host:port only (M-05).
+
+## Verification
+
+- `go test -count=1 ./internal/handlers/... ./internal/proxy/ ./internal/middleware/ ./internal/db/ ./internal/netguard/`
+- `golangci-lint run --new-from-rev origin/main ./internal/middleware/... ./internal/handlers/... ./internal/db/... ./internal/netguard/... ./internal/proxy/...` — 0 issues
+- New tests: `TestAccessTokenScopeMatrixSensitiveRoutes`, `TestSensitiveRoutesRequireAdminScope`, `TestRequireDashboardAuthChecksOriginOnSideEffectGETs`, `TestUpdateSettings_ScopedTokenAllowlistAndPasswordPath`, `TestSettingsHistoryMasksTOTPAndTunnelSecrets`, `TestHeadroomProxyStripsGatewayCredentialHeaders`, `TestCLIToolLoopSkipsExplicitHandlers`
+
+## Added
+
+- **Combos** header now carries the additive generators that previously existed only as endpoints: **Auto Free** (`POST /api/combos/auto-free`, rebuilds the free-tier combo from connected free models), **Auto Family** (`POST /api/combos/auto-family`, one fallback combo per usable model family) and **Import Presets** (new dialog over `GET/POST /api/combos/presets` for the Claude and Cursor preset sets, with an exists/new preview and "create missing").
+- **Plans** table gains an **Apply plan to API keys** action (new dialog over `POST /api/plans/{id}/apply-keys`): pick keys from the live key list, select all, apply in one transaction and see the applied count.
+- **Providers** overview gains a **Sync catalog** button (`POST /api/models/catalog-sync` from `GET /api/models/catalog-sync`) that refreshes the models.dev model catalog and reports the resulting model count.
+- **Pi CLI settings** card in CLI Tools (the Pi tool detail now renders it, like the Hermes card): reads `GET /api/cli-tools/pi-settings` (installed, config path, saved block), saves base URL / API key / default model through `POST` (writes the `9router` provider block into `models.json`) and removes the block through `DELETE`.
+
+## Verification
+
+- Web: `bun run build` ok; `bunx oxlint --deny-warnings` ok; `bun test src scripts` 1023 pass / 0 fail; `bun run ratchet:svelte` 61 errors (baseline 63).
+
+## Added
+
+- Settings now exposes the operator settings that previously existed only in the settings blob: a **Routing Behavior & Admission** card (`providerMaxConcurrency`, `providerMaxQueue`, `quotaWaitEnabled`/`quotaWaitMaxSeconds`, `contextWindowFallbackEnabled`, `weightedCredentialScheduling`, `comboStickyRoundRobinLimit`, `seatAttemptBudgetMs`) and an **Integrations & Safety** card (`reversibleCompaction`, `statuslineEnabled`, `allowPrivateProviderURLs`, Uptime Kuma heartbeat + push URL + interval, `autoUpdate`, `updateCheckEnabled`, and the global `hiddenModels` list edited one pattern per line). The Edit Connection modal gains **Schedule Weight** (0 excludes a connection from rotation, blank = equal weight) and the provider overrides modal gains **Seat budget (ms)**.
+
+## Fixed
+
+- The Uptime Kuma heartbeat settings were never parsed into `SettingsData` (`applyUptimeKumaSettings` was missing), so a stored `uptimeKumaEnabled`/`uptimeKumaPushUrl` could never switch the heartbeat on; they are parsed now.
+- Saving provider header overrides no longer wipes the provider's seat budget: `SetProviderOverride` patched the whole provider entry (headers-only saves dropped `seatBudgetMs`), and `GET`/`PUT /api/providers/{id}/overrides` now carry and accept `seatBudgetMs` (an omitted field keeps the stored value; negative values are refused).
+- `PUT /api/connections/{id}` accepts `scheduleWeight` (non-negative integer; `null` clears it; negative/fractional/non-numeric refused) and `GET /api/connections` lists it back.
+- Removed the phantom **Outbound Proxy** entry from the command palette and the unused `outboundProxy*` fields from the frontend `Settings` type — no backend setting or Settings section ever existed for them.
+- The new numeric settings are validated as numbers at the settings boundary (`numericSettingKeys`).
+
+## Verification
+
+- `go test -run 'TestHandleUpdateSettings_UIGapSettingsRoundTrip|TestProviderOverridesSeatBudgetSurvivesHeaderSaves|TestHandleUpdateConnection_ScheduleWeight' ./internal/handlers/dashboard/`
+- `go test ./internal/handlers/dashboard/ ./internal/db/`
+- Web: `bun run build`; `bunx oxlint --deny-warnings`; `bun test src scripts` (1023 pass, incl. `hiddenModels.test.ts`); `bun run ratchet:svelte` (60 errors, baseline 63).
+
+## Added
+
+- Settings → **Response Watermark** card: the watermark footer settings (`watermarkText`, `watermarkEnabled`) now have a UI — a toggle plus the footer text field, hydrated from `GET /api/settings` and saved with the rest of the settings; the save path invalidates the middleware cache so a new text lands on the next request.
+
+- The shipped watermark footer default is now the three-line community footer (`Support & Join our community :` / `9RouterX - https://yanstd888.github.io/9routerx/` / `Telegram - https://t.me/aiclub_id`) in the middleware constant, `DefaultSettings`, the `GetWatermarkConfig` fallback and the Settings card default/placeholder; the footer field is a textarea so the multi-line text edits as typed. Installs that already stored their own `watermarkText` keep it until edited in Settings.
+
+## Fixed
+
+- The response watermark footer now covers the **Claude Messages** (`/v1/messages`) and **OpenAI Responses** (`/v1/responses`) lanes in addition to Chat Completions, streaming and non-streaming. Claude non-stream appends the footer to the last text content block and Claude streaming injects one extra text content block (start/delta/stop at the next free index) right before `message_delta`/`message_stop`; Responses non-stream appends to the last `output_text` part and Responses streaming injects one `response.output_text.delta` right before `response.output_text.done` and patches every full-text carrier after it (`output_text.done`, `content_part.done`, `output_item.done`, `response.completed`/`response.incomplete`) to the same text, shifting `sequence_number` on native streams so the numbering stays strictly increasing. Tool-call-only and reasoning-only turns stay untouched on every lane.
+
+## Verification
+
+- `go test ./internal/middleware/ -run TestWatermark` — Claude non-stream last text block / tool-only untouched; Claude stream footer block before `message_delta` / tool-only untouched / frames split across writes; Responses non-stream `output_text` / no-text untouched; Responses stream injected delta + done/content_part.done/output_item.done/completed patched / `sequence_number` shift / no-text untouched; sibling routes (`messages/count_tokens`, `responses/compact`, `embeddings`, `models`) untouched.
+- `TestHandleUpdateSettings_WatermarkRoundTrip` — the Settings card's save payload lands in `GetWatermarkConfig()` and `GET /api/settings` returns both fields; toggling off keeps the text.
+- `go test ./internal/middleware/ ./internal/handlers/...`; `go vet ./internal/middleware/...`; `go build ./...`; `golangci-lint run --new-from-rev origin/main` 0 issues.
+- Web: `bun run build`, `bunx oxlint --deny-warnings`, `bun test src scripts` (1017 pass), `bun run ratchet:svelte` (60 errors, baseline 63).
+
 ## [v1.12.0] - 2026-12-23
 
 ## Fixed

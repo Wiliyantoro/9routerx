@@ -51,7 +51,7 @@ func TestWatermarkFooterFollowsSettings(t *testing.T) {
 
 	// 2. Enable with the shipped default text.
 	setSettings(`{"watermarkEnabled":true}`)
-	want := "upstream reply\n\n---\n9RouterX - https://yanstd888.github.io/9routerx/"
+	want := "upstream reply\n\n---\nSupport & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id"
 	if got := content(); got != want {
 		t.Fatalf("default footer content = %q, want %q", got, want)
 	}

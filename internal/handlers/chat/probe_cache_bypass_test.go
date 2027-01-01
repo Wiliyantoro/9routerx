@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/promptcache"
-	"9routerx/proxy/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/promptcache"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
 )
 
 // p1ProbeHarness builds a handler wired to a real upstream through the repo

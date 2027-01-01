@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func TestLookupHash(t *testing.T) {
@@ -243,5 +243,26 @@ func TestNilCacheIsSafe(t *testing.T) {
 	}
 	if c.Len() != 0 {
 		t.Fatal("nil cache reported entries")
+	}
+}
+
+func TestDecodeVerifierRejectsOutOfRangeCost(t *testing.T) {
+	// memory, iterations and threads are narrowed to uint32/uint32/uint8;
+	// zero or overflowing values either panic inside argon2 or silently
+	// change the work factor.
+	for _, encoded := range []string{
+		"$argon2id$v=19$m=65536,t=0,p=4$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=65536,t=3,p=0$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=65536,t=3,p=256$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=0,t=3,p=4$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=4294967296,t=3,p=4$c2FsdA$aGFzaA",
+		"$argon2id$v=19$m=65536,t=4294967296,p=4$c2FsdA$aGFzaA",
+	} {
+		if _, _, _, _, _, ok := decodeVerifier(encoded); ok {
+			t.Errorf("decodeVerifier accepted out-of-range cost: %s", encoded)
+		}
+		if Verify("x", encoded) {
+			t.Errorf("Verify accepted out-of-range verifier: %s", encoded)
+		}
 	}
 }

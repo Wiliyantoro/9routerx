@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 var (

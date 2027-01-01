@@ -86,6 +86,7 @@
   } from '../lib/currency'
   import { setDisplayCurrency } from '../lib/currency.svelte'
   import { getLocale, setLocale, SUPPORTED_LOCALES, type Locale, t } from '../lib/i18n.svelte'
+  import { hiddenModelsFromSetting, hiddenModelsToSetting } from '../lib/hiddenModels'
 
   interface Props {
     settings?: Settings
@@ -122,6 +123,15 @@
   }
   let sessionTimeout = $state('24h')
   let enableObservability = $state(false)
+  let disablePayloadTruncation = $state(false)
+  // Late hydration must not overwrite an operator's unsaved choice, and only a
+  // real boolean counts: a string "false" is truthy.
+  let disablePayloadTruncationEdited = false
+
+  function hydrateDisablePayloadTruncation(value: unknown) {
+    if (disablePayloadTruncationEdited) return
+    disablePayloadTruncation = value === true
+  }
   let observabilityMode = $state<'full' | 'errors_only' | 'off'>('full')
   // Proxy harvester daemon: defaults match the backend's (off, 50 alive target,
   // 60-minute loop). Zero is never put in the inputs: the server ignores it.
@@ -150,6 +160,57 @@
   let enableSystemPrompt = $state(false)
   let systemPromptPrefix = $state('')
   let systemPromptSuffix = $state('')
+
+  // Response watermark (footer) state. Defaults mirror the server defaults in
+  // internal/db/settings.go (enabled, shipped footer text) so the card renders
+  // what an untouched install actually sends before the first save.
+  const DEFAULT_WATERMARK_TEXT =
+    'Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id'
+  let watermarkEnabled = $state(true)
+  let watermarkText = $state(DEFAULT_WATERMARK_TEXT)
+  // Strip follows the watermark by default (server default mirrors this).
+  let watermarkStripProviders = $state(true)
+
+  // Routing behavior, admission, integrations and safety switches: backend
+  // settings that had no dashboard control before (audit UI-gap batch).
+  let providerMaxConcurrency = $state(16)
+  let providerMaxQueue = $state(128)
+  let quotaWaitEnabled = $state(false)
+  let quotaWaitMaxSeconds = $state(60)
+  let contextWindowFallbackEnabled = $state(false)
+  let weightedCredentialScheduling = $state(false)
+  let comboStickyRoundRobinLimit = $state(0)
+  let seatAttemptBudgetMs = $state(0)
+  let reversibleCompaction = $state(false)
+  let statuslineEnabled = $state(false)
+  let allowPrivateProviderURLs = $state(false)
+  let uptimeKumaEnabled = $state(false)
+  let uptimeKumaPushUrl = $state('')
+  let uptimeKumaInterval = $state(60)
+  let autoUpdate = $state(false)
+  let updateCheckEnabled = $state(true)
+  let hiddenModelsText = $state('')
+
+  /** Hydrate the operator-settings cards from the settings payload. */
+  function applyOperatorSettings(src: Settings) {
+    if (typeof src.providerMaxConcurrency === 'number' && src.providerMaxConcurrency > 0) providerMaxConcurrency = src.providerMaxConcurrency
+    if (typeof src.providerMaxQueue === 'number' && src.providerMaxQueue > 0) providerMaxQueue = src.providerMaxQueue
+    if (typeof src.quotaWaitEnabled === 'boolean') quotaWaitEnabled = src.quotaWaitEnabled
+    if (typeof src.quotaWaitMaxSeconds === 'number' && src.quotaWaitMaxSeconds > 0) quotaWaitMaxSeconds = src.quotaWaitMaxSeconds
+    if (typeof src.contextWindowFallbackEnabled === 'boolean') contextWindowFallbackEnabled = src.contextWindowFallbackEnabled
+    if (typeof src.weightedCredentialScheduling === 'boolean') weightedCredentialScheduling = src.weightedCredentialScheduling
+    if (typeof src.comboStickyRoundRobinLimit === 'number' && src.comboStickyRoundRobinLimit > 0) comboStickyRoundRobinLimit = src.comboStickyRoundRobinLimit
+    if (typeof src.seatAttemptBudgetMs === 'number' && src.seatAttemptBudgetMs >= 0) seatAttemptBudgetMs = src.seatAttemptBudgetMs
+    if (typeof src.reversibleCompaction === 'boolean') reversibleCompaction = src.reversibleCompaction
+    if (typeof src.statuslineEnabled === 'boolean') statuslineEnabled = src.statuslineEnabled
+    if (typeof src.allowPrivateProviderURLs === 'boolean') allowPrivateProviderURLs = src.allowPrivateProviderURLs
+    if (typeof src.uptimeKumaEnabled === 'boolean') uptimeKumaEnabled = src.uptimeKumaEnabled
+    if (typeof src.uptimeKumaPushUrl === 'string') uptimeKumaPushUrl = src.uptimeKumaPushUrl
+    if (typeof src.uptimeKumaInterval === 'number' && src.uptimeKumaInterval > 0) uptimeKumaInterval = src.uptimeKumaInterval
+    if (typeof src.autoUpdate === 'boolean') autoUpdate = src.autoUpdate
+    if (typeof src.updateCheckEnabled === 'boolean') updateCheckEnabled = src.updateCheckEnabled
+    hiddenModelsText = hiddenModelsFromSetting(src.hiddenModels)
+  }
 
   const ANTI_POISONING_PRESET =
     '[CRITICAL CODE INTEGRITY & ANTI-POISONING RULE]\n' +
@@ -356,6 +417,7 @@
       untrack(() => hydrateRequireLogin(settings.requireLogin))
       untrack(() => hydrateBackgroundAnimation(settings.backgroundAnimation))
       enableObservability = !!settings.enableObservability
+      untrack(() => hydrateDisablePayloadTruncation(settings.disablePayloadTruncation))
       proxyHarvestEnabled = !!settings.proxyHarvestEnabled
       if (typeof settings.proxyHarvestTarget === 'number' && settings.proxyHarvestTarget > 0) proxyHarvestTarget = settings.proxyHarvestTarget
       if (typeof settings.proxyHarvestLoopMinutes === 'number' && settings.proxyHarvestLoopMinutes >= 1) proxyHarvestLoopMinutes = settings.proxyHarvestLoopMinutes
@@ -376,6 +438,12 @@
       enableSystemPrompt = !!settings.systemPromptEnabled
       if (typeof settings.systemPromptPrefix === 'string') systemPromptPrefix = settings.systemPromptPrefix
       if (typeof settings.systemPromptSuffix === 'string') systemPromptSuffix = settings.systemPromptSuffix
+
+      // Response watermark (absent on an older server: keep the defaults)
+      if (typeof settings.watermarkEnabled === 'boolean') watermarkEnabled = settings.watermarkEnabled
+      if (typeof settings.watermarkText === 'string') watermarkText = settings.watermarkText
+      if (typeof settings.watermarkStripProviders === 'boolean') watermarkStripProviders = settings.watermarkStripProviders
+      applyOperatorSettings(settings)
 
       // SSO
       if (settings.authMode === 'oidc' || settings.authMode === 'saml') authMode = settings.authMode
@@ -404,6 +472,7 @@
         hydrateRequireLogin(s.requireLogin)
         hydrateBackgroundAnimation(s.backgroundAnimation)
         enableObservability = !!s.enableObservability
+        hydrateDisablePayloadTruncation(s.disablePayloadTruncation)
         proxyHarvestEnabled = !!s.proxyHarvestEnabled
         if (typeof s.proxyHarvestTarget === 'number' && s.proxyHarvestTarget > 0) proxyHarvestTarget = s.proxyHarvestTarget
         if (typeof s.proxyHarvestLoopMinutes === 'number' && s.proxyHarvestLoopMinutes >= 1) proxyHarvestLoopMinutes = s.proxyHarvestLoopMinutes
@@ -417,6 +486,10 @@
         enableSystemPrompt = !!s.systemPromptEnabled
         if (typeof s.systemPromptPrefix === 'string') systemPromptPrefix = s.systemPromptPrefix
         if (typeof s.systemPromptSuffix === 'string') systemPromptSuffix = s.systemPromptSuffix
+        if (typeof s.watermarkEnabled === 'boolean') watermarkEnabled = s.watermarkEnabled
+        if (typeof s.watermarkText === 'string') watermarkText = s.watermarkText
+        if (typeof s.watermarkStripProviders === 'boolean') watermarkStripProviders = s.watermarkStripProviders
+        applyOperatorSettings(s)
 
         if (s.authMode === 'oidc' || s.authMode === 'saml') authMode = s.authMode
         if (s.oidcIssuerUrl) oidcIssuerUrl = String(s.oidcIssuerUrl)
@@ -568,6 +641,9 @@
         ...(backgroundAnimationKnown ? { backgroundAnimation } : {}),
         sessionTimeout,
         enableObservability,
+        // Only an edit the operator made is sent: re-submitting the loaded value
+        // from a stale tab would silently revert another operator's change.
+        ...(disablePayloadTruncationEdited ? { disablePayloadTruncation } : {}),
         proxyHarvestEnabled,
         proxyHarvestTarget,
         proxyHarvestLoopMinutes,
@@ -581,6 +657,26 @@
         systemPromptEnabled: enableSystemPrompt,
         systemPromptPrefix,
         systemPromptSuffix,
+        watermarkEnabled,
+        watermarkText,
+        watermarkStripProviders,
+        providerMaxConcurrency,
+        providerMaxQueue,
+        quotaWaitEnabled,
+        quotaWaitMaxSeconds,
+        contextWindowFallbackEnabled,
+        weightedCredentialScheduling,
+        comboStickyRoundRobinLimit,
+        seatAttemptBudgetMs,
+        reversibleCompaction,
+        statuslineEnabled,
+        allowPrivateProviderURLs,
+        uptimeKumaEnabled,
+        uptimeKumaPushUrl,
+        uptimeKumaInterval,
+        autoUpdate,
+        updateCheckEnabled,
+        hiddenModels: hiddenModelsToSetting(hiddenModelsText),
         authMode,
         oidcIssuerUrl,
         oidcClientId,
@@ -598,6 +694,7 @@
       if (usagePanelsDirty()) saveUsagePanels()
       if (loginRevision === requireLoginRevision) requireLoginEdited = false
       routingEdited = false
+      disablePayloadTruncationEdited = false
       saveSuccess = true
       showSaveHint = false
       if (saveHintTimer) clearTimeout(saveHintTimer)
@@ -1393,6 +1490,248 @@
       </div>
     </Card>
 
+    <!-- SECTION 4c: Routing behavior. The routing switches (quota wait, context
+         fallback, weighted scheduling), the provider admission bounds and the
+         per-attempt seat budget — backend settings that had no dashboard UI. -->
+    <Card padding="md" class="space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-border">
+        <div class="flex items-center gap-2">
+          <Zap class="w-4 h-4 text-brand-500" />
+          <h2 class="text-sm font-bold text-text-main">{t('Routing Behavior & Admission')}</h2>
+        </div>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label for="provider-max-concurrency" class="text-[11px] font-medium text-text-muted">{t('Max In-Flight per Provider Account')}</label>
+            <input
+              id="provider-max-concurrency"
+              type="number"
+              min="1"
+              bind:value={providerMaxConcurrency}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            />
+            <p class="text-[11px] text-text-subtle">{t('Admission gate ceiling per provider account. 0 falls back to the built-in default (16).')}</p>
+          </div>
+          <div class="space-y-1">
+            <label for="provider-max-queue" class="text-[11px] font-medium text-text-muted">{t('Max Queued per Provider Account')}</label>
+            <input
+              id="provider-max-queue"
+              type="number"
+              min="1"
+              bind:value={providerMaxQueue}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            />
+            <p class="text-[11px] text-text-subtle">{t('Requests allowed to wait for an account slot before the gate answers 503. 0 falls back to the built-in default (128).')}</p>
+          </div>
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Quota Wait')}</div>
+            <p class="text-[11px] text-text-subtle">{t('When every connection in a combo is quota-exhausted, hold the request until the earliest known reset and retry instead of answering 429 immediately.')}</p>
+          </div>
+          <Toggle
+            checked={quotaWaitEnabled}
+            size="sm"
+            label={t('Enable Quota Wait')}
+            onChange={(val: boolean) => (quotaWaitEnabled = val)}
+          />
+        </div>
+        <div class="space-y-1">
+          <label for="quota-wait-max-seconds" class="text-[11px] font-medium text-text-muted">{t('Quota Wait Ceiling (seconds)')}</label>
+          <input
+            id="quota-wait-max-seconds"
+            type="number"
+            min="1"
+            bind:value={quotaWaitMaxSeconds}
+            class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+          />
+          <p class="text-[11px] text-text-subtle">{t('Longest a quota-wait hold runs before it gives up with 429. 0 falls back to 60 seconds.')}</p>
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Context-Window Fallback')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Reroute a combo request to the first candidate whose context window fits the estimated size (chars/4) when the leading candidate would overflow.')}</p>
+          </div>
+          <Toggle
+            checked={contextWindowFallbackEnabled}
+            size="sm"
+            label={t('Enable Context-Window Fallback')}
+            onChange={(val: boolean) => (contextWindowFallbackEnabled = val)}
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Weighted Credential Scheduling')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Draw connections proportionally to the weight set in the Edit Connection modal (0 excludes a connection, blank = equal weight). Off keeps the plain rotation order.')}</p>
+          </div>
+          <Toggle
+            checked={weightedCredentialScheduling}
+            size="sm"
+            label={t('Enable Weighted Credential Scheduling')}
+            onChange={(val: boolean) => (weightedCredentialScheduling = val)}
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label for="combo-sticky-limit" class="text-[11px] font-medium text-text-muted">{t('Combo Sticky Limit')}</label>
+            <input
+              id="combo-sticky-limit"
+              type="number"
+              min="1"
+              bind:value={comboStickyRoundRobinLimit}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            />
+            <p class="text-[11px] text-text-subtle">{t('Consecutive combo requests pinned to the same combo entry before rotating. 0 keeps the built-in default.')}</p>
+          </div>
+          <div class="space-y-1">
+            <label for="seat-attempt-budget" class="text-[11px] font-medium text-text-muted">{t('Seat Attempt Budget (ms)')}</label>
+            <input
+              id="seat-attempt-budget"
+              type="number"
+              min="0"
+              bind:value={seatAttemptBudgetMs}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            />
+            <p class="text-[11px] text-text-subtle">{t('Time budget one candidate attempt may spend waiting for a seat before the next candidate is tried. 0 disables the budget.')}</p>
+          </div>
+        </div>
+      </div>
+    </Card>
+
+    <!-- SECTION 4d: Token saver, integrations and safety switches that
+         previously existed only in the settings blob (statusline, Uptime Kuma
+         heartbeat, private provider URLs, global hidden models, update prefs). -->
+    <Card padding="md" class="space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-border">
+        <div class="flex items-center gap-2">
+          <Shield class="w-4 h-4 text-brand-500" />
+          <h2 class="text-sm font-bold text-text-main">{t('Integrations & Safety')}</h2>
+        </div>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Reversible Compaction')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Park an oversized tool output behind a [9rx-ref:id] marker instead of dropping it; the model can call get_original_context(id) to read it back within the TTL.')}</p>
+          </div>
+          <Toggle
+            checked={reversibleCompaction}
+            size="sm"
+            label={t('Enable Reversible Compaction')}
+            onChange={(val: boolean) => (reversibleCompaction = val)}
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Statusline Endpoint')}</div>
+            <p class="text-[11px] text-text-subtle">{t("Serve today's usage JSON at /api/statusline for Claude Code / OpenCode statusline integrations. Dashboard session auth; off means the route answers 404.")}</p>
+          </div>
+          <Toggle
+            checked={statuslineEnabled}
+            size="sm"
+            label={t('Enable Statusline Endpoint')}
+            onChange={(val: boolean) => (statuslineEnabled = val)}
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Allow Private Provider URLs')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Permit provider base URLs on private or loopback addresses (a self-hosted vLLM on the LAN, LM Studio on 127.0.0.1). Cloud metadata endpoints stay blocked.')}</p>
+          </div>
+          <Toggle
+            checked={allowPrivateProviderURLs}
+            size="sm"
+            label={t('Allow Private Provider URLs')}
+            onChange={(val: boolean) => (allowPrivateProviderURLs = val)}
+          />
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Uptime Kuma Heartbeat')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Push a heartbeat to an Uptime Kuma (or Push-Monitor compatible) URL on a timer. Off by default; nothing is dialled until a push URL is set.')}</p>
+          </div>
+          <Toggle
+            checked={uptimeKumaEnabled}
+            size="sm"
+            label={t('Enable Uptime Kuma Heartbeat')}
+            onChange={(val: boolean) => (uptimeKumaEnabled = val)}
+          />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label for="uptime-kuma-push-url" class="text-[11px] font-medium text-text-muted">{t('Push URL')}</label>
+            <input
+              id="uptime-kuma-push-url"
+              type="text"
+              spellcheck="false"
+              placeholder="https://kuma.example/api/push/…"
+              bind:value={uptimeKumaPushUrl}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="uptime-kuma-interval" class="text-[11px] font-medium text-text-muted">{t('Heartbeat Interval (seconds)')}</label>
+            <input
+              id="uptime-kuma-interval"
+              type="number"
+              min="1"
+              bind:value={uptimeKumaInterval}
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            />
+            <p class="text-[11px] text-text-subtle">{t('0 falls back to 60 seconds.')}</p>
+          </div>
+        </div>
+
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Auto Update')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Download and apply a new release automatically when one is found. Off keeps updates manual (the Auto Update button in the update dialog).')}</p>
+          </div>
+          <Toggle
+            checked={autoUpdate}
+            size="sm"
+            label={t('Enable Auto Update')}
+            onChange={(val: boolean) => (autoUpdate = val)}
+          />
+        </div>
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-text-main">{t('Update Check')}</div>
+            <p class="text-[11px] text-text-subtle">{t('Show the update banner and run the background freshness check. Off stops the gateway from asking GitHub for releases.')}</p>
+          </div>
+          <Toggle
+            checked={updateCheckEnabled}
+            size="sm"
+            label={t('Enable Update Check')}
+            onChange={(val: boolean) => (updateCheckEnabled = val)}
+          />
+        </div>
+
+        <div class="space-y-1">
+          <label for="global-hidden-models" class="block font-semibold text-text-main">{t('Globally Hidden Models')}</label>
+          <textarea
+            id="global-hidden-models"
+            rows="3"
+            spellcheck="false"
+            placeholder="gpt-4o*&#10;*preview"
+            bind:value={hiddenModelsText}
+            class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+          ></textarea>
+          <p class="text-[11px] text-text-subtle">{t("One pattern per line (exact, prefix*, *suffix). Hidden for every API key; per-key lists live in the key's policy modal.")}</p>
+        </div>
+      </div>
+    </Card>
+
     <!-- SECTION 5: Observability & Storage Retention -->
     <Card padding="md" class="space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-border">
@@ -1410,6 +1749,24 @@
 
       <div class="space-y-4 text-xs">
         <p class="text-text-muted leading-relaxed">{t('Manage real-time request logging, retention limits, and storage compaction for diagnostic tables.')}</p>
+
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-bg border border-border">
+          <div>
+            <p class="text-xs font-medium text-text-main">{t('Disable Payload Truncation')}</p>
+            <p class="text-[11px] text-text-subtle">
+              {t('Store full request messages and response content in new request details. Applies to new requests only and increases database size.')}
+            </p>
+          </div>
+          <Toggle
+            checked={disablePayloadTruncation}
+            size="sm"
+            label={t('Disable Payload Truncation')}
+            onChange={(val) => {
+              disablePayloadTruncation = val
+              disablePayloadTruncationEdited = true
+            }}
+          />
+        </div>
 
         <!-- Observability Mode & Retention Controls -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1599,6 +1956,59 @@
             placeholder={t('Constraints the model must hold after reading user content.')}
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
           ></textarea>
+        </div>
+      </div>
+    </Card>
+    <!-- SECTION: Response Watermark. The footer appended to every answer on the
+         API-key completion lanes (Chat Completions, Claude Messages,
+         Responses). This card is the only UI for watermarkText /
+         watermarkEnabled; the settings save path invalidates the middleware
+         cache, so a change lands on the next request. -->
+    <Card padding="md" class="space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-border">
+        <div class="flex items-center gap-2">
+          <Shield class="w-4 h-4 text-brand-500" />
+          <h2 class="text-sm font-bold text-text-main">{t('Response Watermark')}</h2>
+        </div>
+        <Toggle
+          checked={watermarkEnabled}
+          size="sm"
+          label={t('Enable Response Watermark')}
+          onChange={(val: boolean) => (watermarkEnabled = val)}
+        />
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <p class="text-text-muted leading-relaxed">
+          {t('Appends a footer line to the end of every answer on the API-key lanes — Chat Completions, Claude Messages and Responses, streaming and non-streaming alike. Turns that only call tools or reason carry no answer text and are left untouched.')}
+        </p>
+        <div class="space-y-1">
+          <label for="watermark-text" class="block font-semibold text-text-main">{t('Footer text')}</label>
+          <textarea
+            id="watermark-text"
+            bind:value={watermarkText}
+            rows="3"
+            spellcheck="false"
+            placeholder={DEFAULT_WATERMARK_TEXT}
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+          ></textarea>
+        </div>
+        <p class="text-[11px] text-text-subtle">
+          {t('Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.')}
+        </p>
+        <div class="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+          <div class="space-y-1">
+            <span class="block font-semibold text-text-main">{t('Strip provider footers')}</span>
+            <p class="text-[11px] text-text-subtle leading-relaxed">
+              {t('Removes a recognised upstream provider footer from the end of the answer before this footer is added. Streamed answers strip a footer only when it arrives as one whole delta. Defaults to following the watermark switch.')}
+            </p>
+          </div>
+          <Toggle
+            checked={watermarkStripProviders}
+            size="sm"
+            label={t('Strip provider footers')}
+            onChange={(val: boolean) => (watermarkStripProviders = val)}
+          />
         </div>
       </div>
     </Card>

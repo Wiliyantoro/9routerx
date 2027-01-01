@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
+	"github.com/yanstd888/9routerx/internal/auth"
 )
 
 // Issue #424: listing the models — the normal startup move for an SDK or a CLI —

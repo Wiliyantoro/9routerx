@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/codexquota"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Codex reset credits — port of OmniRoute's
@@ -163,13 +163,25 @@ func (h *DashboardHandler) HandleConsumeCodexResetCredit(w http.ResponseWriter, 
 		SelectionToken string `json:"selectionToken"`
 		IdempotencyKey string `json:"idempotencyKey"`
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 8*1024))
+	// Read one byte past the cap so an oversized body is refused instead of
+	// silently truncated into a half-parsed request.
+	const maxBody = 8 * 1024
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
 		writePlainError(w, http.StatusBadRequest, "failed to read request body")
 		return
 	}
+	if len(raw) > maxBody {
+		writePlainError(w, http.StatusBadRequest, "request body too large")
+		return
+	}
 	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+		// A malformed body must not fall through: with an empty selection
+		// token the redeem would burn the first available credit.
+		if uerr := json.Unmarshal(raw, &body); uerr != nil {
+			writePlainError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
 	}
 
 	// A key the client supplies is reused so a retried click cannot redeem

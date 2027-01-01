@@ -2,10 +2,11 @@
 package chat
 
 import (
+	"context"
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // Issue #46 reported that /v1/models dropped to zero models once every
@@ -75,5 +76,33 @@ func TestHandleModels_DefaultModeIgnoresOnlyInactiveConnections(t *testing.T) {
 	if len(catalog.Data) <= len(connected.Data) {
 		t.Errorf("?all=1 returned %d models, which is not more than the connected subset (%d) — catalog mode must stay unfiltered",
 			len(catalog.Data), len(connected.Data))
+	}
+}
+
+// TestBuildModelsList_OnlyInactiveConnectionsKeepsNoAuthSubset pins the same
+// all-rows-inactive state on the lookup entry point: buildModelsList passed a nil
+// usable map while buildModelsListForMode flips filterConnected on, so every
+// static catalog and custom model was filtered against an empty map and only
+// combos survived.
+func TestBuildModelsList_OnlyInactiveConnectionsKeepsNoAuthSubset(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	resetModelScopeDB(t, database)
+	seedActiveKiro(t, database)
+	if _, err := database.Exec(`UPDATE providerConnections SET isActive = 0 WHERE id = 'conn-kiro-1'`); err != nil {
+		t.Fatalf("disable kiro: %v", err)
+	}
+
+	h := NewChatHandler(db.NewRepo(database))
+	ids := make(map[string]bool)
+	for _, m := range h.buildModelsList(context.Background()) {
+		ids[m.ID] = true
+	}
+
+	if !ids["oc/jev-1.13-free"] {
+		t.Errorf("buildModelsList dropped the noAuth catalog with every connection inactive: %d models, no oc/jev-1.13-free", len(ids))
+	}
+	if hasPrefixID(ids, "kr/") {
+		t.Errorf("buildModelsList published the inactive kiro connection's models")
 	}
 }

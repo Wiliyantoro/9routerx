@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // HandleGetProviderOverrides handles GET /api/providers/{id}/overrides.
@@ -34,20 +34,26 @@ func (h *DashboardHandler) HandleGetProviderOverrides(w http.ResponseWriter, r *
 		return
 	}
 	headers := map[string]string{}
+	seatBudgetMs := 0
 	if override != nil {
 		headers = override.Headers
+		seatBudgetMs = override.SeatBudgetMs
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"provider":       canonical,
 		"headers":        headers,
+		"seatBudgetMs":   seatBudgetMs,
 		"builtinHeaders": builtinProviderHeaders(canonical),
 		"blockedHeaders": blockedOverrideHeaderNames(),
 	})
 }
 
 // HandleSaveProviderOverrides handles PUT /api/providers/{id}/overrides with
-// body { headers: {name: value} }. An empty payload clears the override, which
-// is why there is no DELETE route: the payload already says "nothing".
+// body { headers: {name: value}, seatBudgetMs?: number }. Each field is optional
+// and patched on its own: omitting one keeps the stored value, sending headers
+// {} clears the headers only, sending seatBudgetMs 0 clears the budget only, and
+// an empty body {} clears the whole override (the documented clear, which is why
+// there is no DELETE route: the payload already says "nothing").
 func (h *DashboardHandler) HandleSaveProviderOverrides(w http.ResponseWriter, r *http.Request) {
 	provider := overrideProviderParam(r)
 	if provider == "" {
@@ -64,7 +70,8 @@ func (h *DashboardHandler) HandleSaveProviderOverrides(w http.ResponseWriter, r 
 	defer func() { _ = r.Body.Close() }()
 
 	var payload struct {
-		Headers map[string]string `json:"headers"`
+		Headers      map[string]string `json:"headers"`
+		SeatBudgetMs *int              `json:"seatBudgetMs"`
 	}
 	// A malformed body is a clear error, not a silent clear: an operator who
 	// typed a payload and got back "saved" with nothing applied would not find
@@ -74,10 +81,54 @@ func (h *DashboardHandler) HandleSaveProviderOverrides(w http.ResponseWriter, r 
 		return
 	}
 
-	override, err := db.NormalizeProviderOverrides(payload.Headers)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+	if payload.Headers == nil && payload.SeatBudgetMs == nil {
+		// Empty payload: the documented clear.
+		if err := h.Repo.SetProviderOverride(canonical, nil); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
+			"provider":     canonical,
+			"headers":      map[string]string{},
+			"seatBudgetMs": 0,
+		})
 		return
+	}
+
+	// Start from what is stored so an omitted field keeps its value: saving the
+	// headers form must not wipe a seat budget the operator set elsewhere.
+	existing, err := h.Repo.GetProviderOverride(canonical)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	headers := map[string]string{}
+	seatBudgetMs := 0
+	if existing != nil {
+		headers = existing.Headers
+		seatBudgetMs = existing.SeatBudgetMs
+	}
+	if payload.Headers != nil {
+		normalized, nerr := db.NormalizeProviderOverrides(payload.Headers)
+		if nerr != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, nerr.Error())
+			return
+		}
+		headers = map[string]string{}
+		if normalized != nil && normalized.Headers != nil {
+			headers = normalized.Headers
+		}
+	}
+	if payload.SeatBudgetMs != nil {
+		if *payload.SeatBudgetMs < 0 {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "seatBudgetMs must be zero or greater")
+			return
+		}
+		seatBudgetMs = *payload.SeatBudgetMs
+	}
+	var override *db.ProviderOverrides
+	if len(headers) > 0 || seatBudgetMs > 0 {
+		override = &db.ProviderOverrides{Headers: headers, SeatBudgetMs: seatBudgetMs}
 	}
 	if err := h.Repo.SetProviderOverride(canonical, override); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -88,8 +139,9 @@ func (h *DashboardHandler) HandleSaveProviderOverrides(w http.ResponseWriter, r 
 		saved = override.Headers
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"provider": canonical,
-		"headers":  saved,
+		"provider":     canonical,
+		"headers":      saved,
+		"seatBudgetMs": seatBudgetMs,
 	})
 }
 

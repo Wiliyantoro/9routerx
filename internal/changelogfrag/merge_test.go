@@ -38,6 +38,23 @@ func TestMergeRejectsUnusableTag(t *testing.T) {
 	}
 }
 
+func TestMergeDoesNotTreatReadErrorsAsFirstRelease(t *testing.T) {
+	root := newRepo(t, map[string]string{".changes/219-chat.md": "### chat fix"})
+	if err := os.MkdirAll(filepath.Join(root, MainFile), 0o755); err != nil {
+		t.Fatalf("make unreadable changelog: %v", err)
+	}
+
+	if _, err := Merge(root, "v1.9.11", mergeTime); err == nil {
+		t.Fatal("Merge succeeded despite an unreadable CHANGELOG.md")
+	}
+	if err := ApplyMerge(root, "v1.9.11", mergeTime); err == nil {
+		t.Fatal("ApplyMerge succeeded despite an unreadable CHANGELOG.md")
+	}
+	if _, err := os.Stat(filepath.Join(root, Dir, "219-chat.md")); err != nil {
+		t.Fatalf("fragment removed after a failed merge: %v", err)
+	}
+}
+
 func TestMerge(t *testing.T) {
 	frags := map[string]string{
 		"CHANGELOG.md":         released,

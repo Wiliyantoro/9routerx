@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 type opencodeServerRecord struct {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // addStrictPool stores a pool whose proxy refuses every tunnel, so a request

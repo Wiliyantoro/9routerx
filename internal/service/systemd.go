@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // unitName is the service name under the user manager. Releases before the

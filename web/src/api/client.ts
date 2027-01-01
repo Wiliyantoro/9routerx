@@ -34,6 +34,10 @@ export interface ProviderConnection {
   updatedAt: string
   /** Masked hint of the stored credential; the raw secret is never listed. */
   apiKeyMasked?: string
+  /** RFC3339 UTC — connection is rate-limit-locked and skipped until then. */
+  rateLimitedUntil?: string
+  /** RFC3339 UTC — OAuth credential is locked and skipped until then. */
+  oauthLockedUntil?: string
   testStatus?: string | null
   lastError?: string | null
   lastErrorModel?: string | null
@@ -41,6 +45,8 @@ export interface ProviderConnection {
   displayName?: string | null
   assignedModel?: string | null
   providerSpecificData?: { assignedModel?: string | null; [key: string]: unknown }
+  /** Weighted scheduling weight (B8): 0 = excluded, absent = egalitarian. */
+  scheduleWeight?: number | null
 }
 
 export interface ComboModelTestResult {
@@ -485,6 +491,8 @@ export interface Settings {
   /** Serve requests from the account that frees up first when all are cooling down. */
   forceFallback?: boolean
   enableObservability?: boolean
+  /** Store untruncated request messages and response content in new request details. */
+  disablePayloadTruncation?: boolean
   /** Proxy harvester daemon (default off: it dials public proxy feeds). */
   proxyHarvestEnabled?: boolean
   proxyHarvestTarget?: number
@@ -493,9 +501,35 @@ export interface Settings {
   systemPromptEnabled?: boolean
   systemPromptPrefix?: string
   systemPromptSuffix?: string
-  outboundProxyEnabled?: boolean
-  outboundProxyUrl?: string
-  outboundNoProxy?: string
+  /** Response watermark footer appended to the API-key completion lanes. */
+  watermarkEnabled?: boolean
+  watermarkText?: string
+  /** Strip a recognised upstream provider footer from the answer before the watermark footer is added. */
+  watermarkStripProviders?: boolean
+  /** Per-provider-account admission bounds (0 = built-in default). */
+  providerMaxConcurrency?: number
+  providerMaxQueue?: number
+  /** Quota wait (B2): hold an exhausted combo request for the earliest reset. */
+  quotaWaitEnabled?: boolean
+  quotaWaitMaxSeconds?: number
+  /** Context-window fallback (B7): reroute a combo to a candidate that fits. */
+  contextWindowFallbackEnabled?: boolean
+  /** Weighted credential scheduling (B8); per-connection weights live in data.scheduleWeight. */
+  weightedCredentialScheduling?: boolean
+  /** Reversible compaction (B10): park oversized output behind a ref marker. */
+  reversibleCompaction?: boolean
+  /** Per-attempt seat budget in ms (0 = off). */
+  seatAttemptBudgetMs?: number
+  /** Serve the lightweight statusline JSON at /api/statusline. */
+  statuslineEnabled?: boolean
+  /** Allow provider base URLs on private/loopback addresses. */
+  allowPrivateProviderURLs?: boolean
+  /** Uptime Kuma / Push-Monitor heartbeat. */
+  uptimeKumaEnabled?: boolean
+  uptimeKumaPushUrl?: string
+  uptimeKumaInterval?: number
+  /** Global hidden-model list, a JSON array string of patterns. */
+  hiddenModels?: string
   providerStrategies?: Record<string, ProviderStrategyConfig>
   /**
    * Sidebar layout: the entry ids the operator hid, and the arrangement they
@@ -609,6 +643,8 @@ export interface SecurityLogSummary {
 export interface ProviderOverridesResponse {
   provider: string
   headers: Record<string, string>
+  /** Per-provider seat budget override in ms (0 = use the global setting). */
+  seatBudgetMs?: number
   builtinHeaders: Record<string, string>
   blockedHeaders: string[]
 }
@@ -787,6 +823,11 @@ export interface ProxyPool {
   latency?: number
   lastTestedAt?: string | null
   boundConnectionCount?: number
+  /** Who pins the pool: connections (name + provider) and provider strategies. */
+  usedBy?: {
+    connections?: Array<{ id: string; name?: string; provider?: string }>
+    providers?: string[]
+  }
   createdAt?: string
   updatedAt?: string
   [key: string]: unknown
@@ -964,6 +1005,8 @@ export interface ConnectionUsageResponse {
   plan?: string
   quotas?: Record<string, ConnectionQuotaInfo> | ConnectionQuotaInfo[]
   error?: string
+  /** Operator-facing message the usage endpoint may carry alongside an error. */
+  message?: string
 }
 
 // Usage dashboard (Details section): heatmap cells, lifetime cards, node health.
@@ -1079,7 +1122,10 @@ export interface FreebuffSessionSwitchResponse {
 }
 
 export interface FreebuffSessionStatusResponse {
-  status: 'active' | 'none' | 'unauthorized' | 'banned' | 'country_blocked'
+  // 'queued' is emitted by the freebuff session backend while a slot is being
+  // provisioned (internal/handlers/oauth/freebuff_session.go); the banner and
+  // the provider detail view branch on it.
+  status: 'active' | 'queued' | 'none' | 'unauthorized' | 'banned' | 'country_blocked'
   /** Account this report describes — set so the UI can name it. */
   connectionId?: string
   connectionName?: string
@@ -1862,6 +1908,16 @@ export const api = {
     request<{ success: boolean }>(`/api/combos/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  /**
+   * (Re)build the strongest-first combo from the chat models this gateway can
+   * actually reach, ranked by the model intelligence table. Upserts one row
+   * (`auto-intelligence`) and saves it on the `intelligence` strategy.
+   */
+  buildAutoIntelligenceCombo: (limit?: number) =>
+    request<{ status: string; id: string; name: string; models: string[]; count: number }>(
+      `/api/combos/auto-intelligence${limit ? `?limit=${encodeURIComponent(String(limit))}` : ''}`,
+      { method: 'POST' }
+    ),
   /** Dry-run a rule list: what it would add, remove and own. Writes nothing. */
   previewComboRules: (id: string, matchRules: SmartRule[]) =>
     request<ComboRulesPreview>(`/api/combos/${encodeURIComponent(id)}/smart/preview`, {
@@ -1907,6 +1963,66 @@ export const api = {
     }>('/api/models/meta'),
 
   // API Keys
+  // Combo generation actions: rebuild the free-tier combo, build per-family
+  // combos, and import the Cursor/Claude preset combos. These endpoints
+  // existed with no UI before.
+  autoFreeCombo: () =>
+    request<{ status: string; id: string; models: string[] }>('/api/combos/auto-free', { method: 'POST' }),
+  autoFamilyCombos: () =>
+    request<{ status: string; created: string[]; count: number }>('/api/combos/auto-family', { method: 'POST' }),
+  getComboPresets: (source: string) =>
+    request<{
+      source: string
+      items: { name: string; models: string[]; exists: boolean }[]
+      toCreate: number
+      toSkip: number
+    }>(`/api/combos/presets?source=${encodeURIComponent(source)}`),
+  createComboPresets: (source: string) =>
+    request<{
+      source: string
+      created: string[]
+      skipped: string[]
+      createdCount: number
+      skippedCount: number
+    }>('/api/combos/presets', { method: 'POST', body: JSON.stringify({ source }) }),
+  // Apply one plan to many API keys in a single transaction.
+  applyPlanToKeys: (planId: string, keyIds: string[]) =>
+    request<{ applied: number; planId: string }>(
+      `/api/plans/${encodeURIComponent(planId)}/apply-keys`,
+      { method: 'POST', body: JSON.stringify({ keyIds }) }
+    ),
+  // models.dev model-catalog sync: status + manual trigger.
+  getCatalogSyncStatus: () =>
+    request<{
+      running: boolean
+      lastSync: string
+      lastError: string
+      etag: string
+      modelCount: number
+      url: string
+      intervalMs: number
+    }>('/api/models/catalog-sync'),
+  triggerCatalogSync: () =>
+    request<{ success: boolean; result?: { syncedAt?: string; modelCount?: number } }>(
+      '/api/models/catalog-sync',
+      { method: 'POST' }
+    ),
+  // Pi CLI settings writer (writes the 9router provider block into models.json).
+  getPiSettings: () =>
+    request<{
+      installed: boolean
+      config: unknown
+      has9Router?: boolean
+      configPath?: string
+      message?: string
+    }>('/api/cli-tools/pi-settings'),
+  savePiSettings: (payload: { baseUrl: string; apiKey?: string; model?: string }) =>
+    request<{ success: boolean; message?: string; configPath?: string }>('/api/cli-tools/pi-settings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resetPiSettings: () =>
+    request<{ success: boolean; message?: string }>('/api/cli-tools/pi-settings', { method: 'DELETE' }),
   getApiKeys: () => request<APIKey[]>('/api/keys'),
   createApiKey: (payload: { name?: string; machineId?: string; key?: string }) =>
     request<{ success: boolean; id: string; key: string; revealable: boolean }>('/api/keys', {
@@ -2039,7 +2155,7 @@ export const api = {
   // F-5 credential vault
   getVaultStatus: () => request<VaultStatus>('/api/vault/status'),
   rotateVault: (masterKey: string) =>
-    request<{ status: string; rewrapped: number; failures: string[] }>('/api/vault/rotate', {
+    request<{ status: string; rewrapped: number; failures: string[]; keyActive?: boolean; previousRetired?: boolean }>('/api/vault/rotate', {
       method: 'POST',
       body: JSON.stringify({ masterKey }),
     }),
@@ -2217,6 +2333,15 @@ export const api = {
     }),
   /** Upstream GET /api/models/alias — full alias map (compatible pages merge custom + legacy rows). */
   getModelAliases: () => request<{ aliases: Record<string, string> }>('/api/models/alias'),
+  /**
+   * How many models the gateway can call right now (connection-scoped catalog).
+   *
+   * Dashboard-scoped: the engine route (GET /api/models?connected=1) demands an
+   * API key, and its 401 against a session cookie is treated as an expired
+   * session, bouncing the operator to login.
+   */
+  getAvailableModels: () =>
+    request<{ count: number; connections: number; mode: string }>('/api/models/available'),
   /** Upstream PUT /api/models/alias {model, alias}. */
   setModelAlias: (model: string, alias: string) =>
     request<{ success: boolean }>('/api/models/alias', {
@@ -2404,10 +2529,13 @@ export const api = {
    */
   getProviderOverrides: (providerId: string) =>
     request<ProviderOverridesResponse>(`/api/providers/${encodeURIComponent(providerId)}/overrides`),
-  saveProviderOverrides: (providerId: string, headers: Record<string, string>) =>
-    request<{ provider: string; headers: Record<string, string> }>(
+  saveProviderOverrides: (
+    providerId: string,
+    payload: { headers?: Record<string, string>; seatBudgetMs?: number }
+  ) =>
+    request<{ provider: string; headers: Record<string, string>; seatBudgetMs?: number }>(
       `/api/providers/${encodeURIComponent(providerId)}/overrides`,
-      { method: 'PUT', body: JSON.stringify({ headers }) },
+      { method: 'PUT', body: JSON.stringify(payload) },
     ),
   // OAuth Flows
   initiateFreebuff: () => request<FreebuffInitiateResponse>('/api/oauth/freebuff/initiate', { method: 'POST' }),

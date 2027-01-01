@@ -2,14 +2,14 @@
 package executor
 
 import (
-	"9routerx/proxy/internal/log"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
 	"regexp"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ExtractSimpleText extracts text from jsontext.Value (string or array[text]).

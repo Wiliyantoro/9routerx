@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Qoder chat payload — port of open-sse/executors/qoder.js: extractText,

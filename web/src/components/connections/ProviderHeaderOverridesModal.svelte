@@ -29,6 +29,9 @@
   let saving = $state(false)
   let error = $state('')
   let saved = $state(false)
+  // Per-provider seat budget override (seatBudgetMs). 0 = use the global
+  // Seat Attempt Budget setting; a positive value overrides it for this provider.
+  let seatBudgetText = $state('0')
 
   let blockedSet = $derived(new Set(blocked.map((b) => b.toLowerCase())))
   let hasRows = $derived(rows.some((r) => r.key.trim() !== ''))
@@ -80,6 +83,8 @@
       blocked = data.blockedHeaders ?? []
       rows = Object.entries(data.headers ?? {}).map(([key, value]) => ({ key, value }))
       if (rows.length === 0) rows = [{ key: '', value: '' }]
+      const budget = typeof data.seatBudgetMs === 'number' && data.seatBudgetMs > 0 ? data.seatBudgetMs : 0
+      seatBudgetText = String(budget)
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
       rows = [{ key: '', value: '' }]
@@ -87,6 +92,14 @@
       loading = false
     }
   }
+
+  let seatBudget = $derived.by(() => {
+    const raw = seatBudgetText.trim()
+    if (raw === '') return 0
+    const n = Number(raw)
+    return Number.isInteger(n) && n >= 0 ? n : NaN
+  })
+  let seatBudgetInvalid = $derived(!Number.isFinite(seatBudget))
 
   function addRow() {
     rows = [...rows, { key: '', value: '' }]
@@ -98,14 +111,15 @@
   }
 
   async function save() {
-    if (saving || tooMany || anyRowError) return
+    if (saving || tooMany || anyRowError || seatBudgetInvalid) return
     saving = true
     error = ''
     saved = false
     try {
-      await api.saveProviderOverrides(providerId, payload)
+      await api.saveProviderOverrides(providerId, { headers: payload, seatBudgetMs: seatBudget })
       const next = Object.entries(payload)
       rows = next.length > 0 ? next.map(([key, value]) => ({ key, value })) : [{ key: '', value: '' }]
+      seatBudgetText = String(seatBudget)
       saved = true
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
@@ -219,6 +233,24 @@
           <span class="text-[11px] text-text-muted">{Object.keys(payload).length} / {MAX_HEADERS}</span>
         </div>
 
+        <div class="mt-4 rounded-lg border border-border bg-surface-2/40 p-3">
+          <label class="mb-1 block text-xs font-semibold text-text-main" for="provider-seat-budget">{t('Seat budget (ms)')}</label>
+          <input
+            id="provider-seat-budget"
+            type="number"
+            min="0"
+            step="100"
+            value={seatBudgetText}
+            oninput={(e) => (seatBudgetText = (e.currentTarget as HTMLInputElement).value)}
+            class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-text-main outline-none focus:border-primary"
+          />
+          {#if seatBudgetInvalid}
+            <p class="mt-1 text-[11px] text-red-600 dark:text-red-400">{t('Seat budget must be a non-negative whole number of milliseconds.')}</p>
+          {:else}
+            <p class="mt-1 text-[11px] text-text-muted">{t('Overrides the global Seat Attempt Budget for this provider. 0 uses the global setting.')}</p>
+          {/if}
+        </div>
+
         {#if tooMany}
           <p class="mt-2 text-[11px] text-red-600 dark:text-red-400">At most {MAX_HEADERS} headers.</p>
         {/if}
@@ -239,7 +271,7 @@
         <button
           type="button"
           onclick={save}
-          disabled={saving || loading || tooMany || anyRowError || (!hasRows && saved)}
+          disabled={saving || loading || tooMany || anyRowError || seatBudgetInvalid || (!hasRows && saved)}
           class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save headers'}

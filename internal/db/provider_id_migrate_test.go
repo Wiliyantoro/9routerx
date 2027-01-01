@@ -7,9 +7,9 @@ func TestMigrateLegacyProviderIDs(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
 
 	if err := repo.CreateProviderConnectionFull(
-		"conn-legacy", "ollama-cloud", "apikey", "legacy@example.com", nil, "{}",
+		"conn-ollama-cloud", "ollama-cloud", "apikey", "cloud@example.com", nil, "{}",
 	); err != nil {
-		t.Fatalf("seed legacy connection: %v", err)
+		t.Fatalf("seed ollama-cloud connection: %v", err)
 	}
 	if err := repo.CreateProviderConnectionFull(
 		"conn-canonical", "ollama", "apikey", "canonical@example.com", nil, "{}",
@@ -36,7 +36,7 @@ func TestMigrateLegacyProviderIDs(t *testing.T) {
 		connID string
 		want   string
 	}{
-		{"legacy id rewritten to canonical", "conn-legacy", "ollama"},
+		{"live ollama-cloud id untouched", "conn-ollama-cloud", "ollama-cloud"},
 		{"already-canonical row untouched", "conn-canonical", "ollama"},
 		{"unrelated provider untouched", "conn-other", "antigravity"},
 		{"renamed muse-web connection", "conn-yiyan-legacy", "yiyan-web"},
@@ -57,12 +57,12 @@ func TestMigrateLegacyProviderIDs(t *testing.T) {
 	if err := MigrateLegacyProviderIDs(repo.db); err != nil {
 		t.Fatalf("second MigrateLegacyProviderIDs failed: %v", err)
 	}
-	conn, err := repo.GetProviderConnectionByID("conn-legacy")
+	conn, err := repo.GetProviderConnectionByID("conn-yiyan-legacy")
 	if err != nil {
 		t.Fatalf("GetProviderConnectionByID after second run: %v", err)
 	}
-	if conn.Provider != "ollama" {
-		t.Errorf("Provider after second run = %q, want %q", conn.Provider, "ollama")
+	if conn.Provider != "yiyan-web" {
+		t.Errorf("Provider after second run = %q, want %q", conn.Provider, "yiyan-web")
 	}
 }
 

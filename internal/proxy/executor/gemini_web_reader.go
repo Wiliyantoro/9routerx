@@ -43,7 +43,7 @@ func newGeminiWebLineReader(ctx context.Context, body io.Reader) *geminiWebLineR
 // is what unblocks this goroutine when the consumer stopped early — so it never
 // outlives the turn.
 func (r *geminiWebLineReader) read(body io.Reader) {
-	scanner := bufio.NewScanner(body)
+	scanner := bufio.NewScanner(cappedStream(body))
 	// One frame repeats the whole answer so far, so the longest line grows with
 	// the answer. The buffer is sized for the largest observed turn rather than
 	// left at the scanner's 64 KB default, which a long answer exceeds.

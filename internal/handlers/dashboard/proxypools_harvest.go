@@ -3,6 +3,7 @@ package dashboard
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,8 +13,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxyprobe"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxyprobe"
 )
 
 // Proxy pool harvest (N14): paste a batch of candidate proxies, and the pool
@@ -115,7 +116,11 @@ func (h *DashboardHandler) HandleHarvestProxyPool(w http.ResponseWriter, r *http
 		// alive scores EVERY added entry, true or false; the membership test
 		// below must walk this map, not a filtered copy of the survivors, or
 		// a dead entry fails the "scored" check and falls through to keep.
-		alive := probeCandidates(r.Context(), h, added)
+		alive, err := probeCandidates(r.Context(), h, added)
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "proxy probe incomplete; pool not updated")
+			return
+		}
 		kept := make([]string, 0, len(final))
 		for _, u := range final {
 			if scored, wasScored := alive[u]; wasScored {
@@ -137,6 +142,14 @@ func (h *DashboardHandler) HandleHarvestProxyPool(w http.ResponseWriter, r *http
 			}
 			results = append(results, map[string]any{"url": u, "status": status})
 		}
+	}
+
+	// Before writing anything, make sure the caller is still there. A
+	// cancelled request context makes in-flight probes fail for the wrong
+	// reason, and treating those as dead would prune live candidates.
+	if err := r.Context().Err(); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "proxy probe aborted; pool not updated")
+		return
 	}
 
 	if err := h.Repo.UpdateProxyPool(id, map[string]any{"urls": final}); err != nil {
@@ -185,19 +198,24 @@ func normalizeProxyCandidate(raw string) string {
 // probeCandidates scores the batch concurrently through the pool test's own
 // dual-target probe, so a harvest verdict agrees with the verdict the test
 // button would give the same entry.
-func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []string) map[string]bool {
+func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []string) (map[string]bool, error) {
 	out := make(map[string]bool, len(candidates))
 	var mu sync.Mutex
-	jobs := make(chan string)
+	jobs := make(chan string, len(candidates))
 	var wg sync.WaitGroup
-	workerCtx, cancel := context.WithTimeout(ctx, harvestProbeTimeout)
-	defer cancel()
+	// One deadline per candidate inside the worker, not one deadline for
+	// the whole batch: a 500-entry batch with 8 workers can outlast a single
+	// batch-wide deadline, and a probe cancelled by that deadline scores
+	// false, indistinguishable from a dead proxy.
 	for i := 0; i < harvestProbeWorkers; i++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("proxy-harvest-probe")
 			defer wg.Done()
 			for candidate := range jobs {
-				ok := probeOneCandidate(workerCtx, h, candidate)
+				candidateCtx, cancel := context.WithTimeout(ctx, harvestProbeTimeout)
+				ok := probeOneCandidate(candidateCtx, h, candidate)
+				cancel()
 				mu.Lock()
 				out[candidate] = ok
 				mu.Unlock()
@@ -209,7 +227,16 @@ func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []stri
 	}
 	close(jobs)
 	wg.Wait()
-	return out
+	// A cancelled parent context (client disconnect, server shutdown) is
+	// not a verdict: refuse to score the batch instead of returning false
+	// for every probe it interrupted.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("proxy probe aborted: %w", err)
+	}
+	if len(out) != len(candidates) {
+		return nil, fmt.Errorf("proxy probe incomplete: %d of %d candidates scored", len(out), len(candidates))
+	}
+	return out, nil
 }
 
 // harvestProbeTimeout bounds one candidate's dual probe; it mirrors the pool

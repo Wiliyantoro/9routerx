@@ -336,6 +336,47 @@ func TestReconcileRemembersManualRemoval(t *testing.T) {
 	}
 }
 
+func TestReconcileRefreshesPresenceAfterRemoval(t *testing.T) {
+	// A later rule matching a model the previous rule just removed must see
+	// the slot as free. A stale presence entry made it record the model in
+	// Resolved without putting it in the combo, so the next pass treated it
+	// as an operator removal and excluded it permanently.
+	models := []string{"ds/a", "ds/b"}
+	rules := []Rule{
+		{
+			ID: "r1", Pattern: "ds/b", Mode: ModeGlob, Effect: EffectInclude,
+			Enabled: true, MaxMembers: 20, Resolved: []string{"ds/a", "ds/b"},
+		},
+		{
+			ID: "r2", Pattern: "ds/a", Mode: ModeGlob, Effect: EffectInclude,
+			Enabled: true, MaxMembers: 20,
+		},
+	}
+	candidates := []Candidate{
+		cand("ds/a", KindLLM, true, true),
+		cand("ds/b", KindLLM, true, true),
+	}
+
+	got, gotRules, _, err := Reconcile(models, rules, candidates)
+	if err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	if !slices.Contains(got, "ds/a") {
+		t.Fatalf("models = %v, want ds/a re-added by the later rule", got)
+	}
+	if slices.Contains(gotRules[1].Excluded, "ds/a") {
+		t.Fatalf("excluded = %v, want ds/a not marked removed", gotRules[1].Excluded)
+	}
+
+	again, _, changed, err := Reconcile(got, gotRules, candidates)
+	if err != nil {
+		t.Fatalf("Reconcile again: %v", err)
+	}
+	if changed || !slices.Contains(again, "ds/a") {
+		t.Fatalf("second pass: models = %v, changed = %v; want ds/a kept", again, changed)
+	}
+}
+
 func TestReconcileKindGate(t *testing.T) {
 	rules := []Rule{{ID: "r1", Pattern: "ds/*", Mode: ModeGlob, Effect: EffectInclude, Enabled: true, MaxMembers: 20}}
 	candidates := []Candidate{

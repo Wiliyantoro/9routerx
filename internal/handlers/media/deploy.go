@@ -4,6 +4,8 @@ package media
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -14,8 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 const (
@@ -31,12 +34,130 @@ const (
 	denoPollAttempts = 30
 )
 
+// Relay functions are deployed with two values baked in:
+//   - a per-deployment shared secret the gateway sends in x-relay-secret, so a
+//     deployed relay is not an open proxy for anyone who learns its URL;
+//   - an optional allowlist of target hosts (deploy request `allowedHosts`).
+//     When non-empty, x-relay-target must name one of them (or a subdomain) or
+//     the relay answers 403 before dialing anything.
+//
+// An empty allowlist keeps the pre-existing any-host behaviour; the secret is
+// still required on every request.
+const (
+	relayAuthPlaceholder         = "__9R_RELAY_SECRET__"
+	relayAllowedHostsPlaceholder = "__9R_RELAY_ALLOWED_HOSTS__"
+)
+
+// newRelaySecret returns the random shared secret baked into a deployed relay.
+func newRelaySecret() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// relayAllowedHosts normalizes an allowlist of target hosts: lower-case,
+// trimmed, no duplicates. Entries are hostnames, never schemes or paths.
+func relayAllowedHosts(hosts []string) []string {
+	out := make([]string, 0, len(hosts))
+	seen := make(map[string]bool, len(hosts))
+	for _, raw := range hosts {
+		host := strings.ToLower(strings.TrimSpace(raw))
+		if host == "" || seen[host] {
+			continue
+		}
+		seen[host] = true
+		out = append(out, host)
+	}
+	return out
+}
+
+// relayScript bakes the shared secret and target allowlist into a relay
+// function source.
+func relayScript(code, secret string, allowedHosts []string) string {
+	hostsJSON, _ := json.Marshal(relayAllowedHosts(allowedHosts))
+	code = strings.ReplaceAll(code, relayAuthPlaceholder, secret)
+	return strings.ReplaceAll(code, relayAllowedHostsPlaceholder, string(hostsJSON))
+}
+
 // Relay function source code deployed to Vercel.
 // Forwards requests to target URL specified in x-relay-target header.
-const vercelRelayCode = `
+const relayGuardJS = `
+// Validate the FINAL url, not just the target header: relayPath may contain
+// "@host" or "//host" and change the authority.
+function targetUrlOf(target, relayPath) {
+  try {
+    const url = new URL(target.replace(/\/$/, "") + relayPath);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!isAllowedHost(url.host.toLowerCase())) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+// Follow redirects only after validating every hop. Non-idempotent requests
+// are never replayed (their body has already been consumed).
+async function guardedFetch(startUrl, init) {
+  let url = startUrl;
+  let current = init;
+  for (let hop = 0; hop < 5; hop++) {
+    const response = await fetch(url, { ...current, redirect: "manual" });
+    if (response.status < 300 || response.status >= 400) return response;
+    const location = response.headers.get("location");
+    if (!location) return response;
+    if (current.method !== "GET" && current.method !== "HEAD") {
+      return new Response(JSON.stringify({ error: "Relay refused redirect for " + current.method }), {
+        status: 502,
+        headers: { "content-type": "application/json", "x-relay-error": "redirect-refused" },
+      });
+    }
+    const next = new URL(location, url);
+    if ((next.protocol !== "https:" && next.protocol !== "http:") || !isAllowedHost(next.host.toLowerCase())) {
+      return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+        status: 403,
+        headers: { "content-type": "application/json", "x-relay-error": "target-not-allowed" },
+      });
+    }
+    url = next;
+    current = { ...current, method: "GET", body: undefined };
+    delete current.duplex;
+  }
+  return new Response(JSON.stringify({ error: "Too many relay redirects" }), {
+    status: 502,
+    headers: { "content-type": "application/json", "x-relay-error": "too-many-redirects" },
+  });
+}
+`
+
+const vercelRelayCode = relayGuardJS + `
 export const config = { runtime: "edge" };
 
+const RELAY_SECRET = "__9R_RELAY_SECRET__";
+const ALLOWED_HOSTS = __9R_RELAY_ALLOWED_HOSTS__;
+
+function hostOf(target) {
+  try {
+    return new URL(target).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function isAllowedHost(host) {
+  if (ALLOWED_HOSTS.length === 0) return true;
+  return ALLOWED_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed));
+}
+
 export default async function handler(req) {
+  if (req.headers.get("x-relay-secret") !== RELAY_SECRET) {
+    return new Response(JSON.stringify({ error: "Unauthorized relay request" }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
   const target = req.headers.get("x-relay-target");
   const relayPath = req.headers.get("x-relay-path") || "/";
   if (!target) {
@@ -46,7 +167,27 @@ export default async function handler(req) {
     });
   }
 
-  const targetUrl = target.replace(/\/$/, "") + relayPath;
+  const targetHost = hostOf(target);
+  if (!targetHost) {
+    return new Response(JSON.stringify({ error: "Invalid x-relay-target header" }), {
+      status: 400,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  if (!isAllowedHost(targetHost)) {
+    return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  const targetUrl = targetUrlOf(target, relayPath);
+  if (!targetUrl) {
+    return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+      status: 403,
+      headers: { "content-type": "application/json", "x-relay-error": "target-not-allowed" },
+    });
+  }
 
   // Lossless forwarding (upstream 6af26a9): copy to a plain object
   // first so no header is dropped, then strip only routing keys.
@@ -54,10 +195,11 @@ export default async function handler(req) {
   for (const [k, v] of req.headers.entries()) rawHeaders[k] = v;
   delete rawHeaders["x-relay-target"];
   delete rawHeaders["x-relay-path"];
+  delete rawHeaders["x-relay-secret"];
   delete rawHeaders["host"];
   const headers = rawHeaders;
 
-  const response = await fetch(targetUrl, {
+  const response = await guardedFetch(targetUrl, {
     method: req.method,
     headers,
     body: req.method !== "GET" && req.method !== "HEAD" ? req.body : undefined,
@@ -73,8 +215,31 @@ export default async function handler(req) {
 
 // Relay worker source code deployed to Cloudflare.
 const cloudflareRelayCode = `
+const RELAY_SECRET = "__9R_RELAY_SECRET__";
+const ALLOWED_HOSTS = __9R_RELAY_ALLOWED_HOSTS__;
+
+function hostOf(target) {
+  try {
+    return new URL(target).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function isAllowedHost(host) {
+  if (ALLOWED_HOSTS.length === 0) return true;
+  return ALLOWED_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed));
+}
+
 export default {
   async fetch(request, env, ctx) {
+    if (request.headers.get("x-relay-secret") !== RELAY_SECRET) {
+      return new Response(JSON.stringify({ error: "Unauthorized relay request" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    }
+
     const target = request.headers.get("x-relay-target");
     const relayPath = request.headers.get("x-relay-path") || "/";
 
@@ -85,7 +250,27 @@ export default {
       });
     }
 
-    const targetUrl = target.replace(/\/$/, "") + relayPath;
+    const targetHost = hostOf(target);
+    if (!targetHost) {
+      return new Response(JSON.stringify({ error: "Invalid x-relay-target header" }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (!isAllowedHost(targetHost)) {
+      return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    }
+
+    const targetUrl = targetUrlOf(target, relayPath);
+  if (!targetUrl) {
+    return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+      status: 403,
+      headers: { "content-type": "application/json", "x-relay-error": "target-not-allowed" },
+    });
+  }
     const newRequestInit = {
       method: request.method,
       headers: new Headers(request.headers),
@@ -98,10 +283,11 @@ export default {
 
     newRequestInit.headers.delete("x-relay-target");
     newRequestInit.headers.delete("x-relay-path");
+    newRequestInit.headers.delete("x-relay-secret");
     newRequestInit.headers.delete("host");
 
     try {
-      const response = await fetch(targetUrl, newRequestInit);
+      const response = await guardedFetch(targetUrl, newRequestInit);
       return new Response(response.body, {
         status: response.status,
         headers: response.headers,
@@ -117,7 +303,30 @@ export default {
 `
 
 // Relay worker source code deployed to Deno.
-const denoRelayCode = `Deno.serve(async (request) => {
+const denoRelayCode = `const RELAY_SECRET = "__9R_RELAY_SECRET__";
+const ALLOWED_HOSTS = __9R_RELAY_ALLOWED_HOSTS__;
+
+function hostOf(target) {
+  try {
+    return new URL(target).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function isAllowedHost(host) {
+  if (ALLOWED_HOSTS.length === 0) return true;
+  return ALLOWED_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed));
+}
+
+Deno.serve(async (request) => {
+  if (request.headers.get("x-relay-secret") !== RELAY_SECRET) {
+    return new Response(JSON.stringify({ error: "Unauthorized relay request" }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
   const target = request.headers.get("x-relay-target");
   const relayPath = request.headers.get("x-relay-path") || "/";
 
@@ -128,10 +337,31 @@ const denoRelayCode = `Deno.serve(async (request) => {
     });
   }
 
-  const targetUrl = target.replace(/\/$/, "") + relayPath;
+  const targetHost = hostOf(target);
+  if (!targetHost) {
+    return new Response(JSON.stringify({ error: "Invalid x-relay-target header" }), {
+      status: 400,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  if (!isAllowedHost(targetHost)) {
+    return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  const targetUrl = targetUrlOf(target, relayPath);
+  if (!targetUrl) {
+    return new Response(JSON.stringify({ error: "Target host is not allowed by this relay" }), {
+      status: 403,
+      headers: { "content-type": "application/json", "x-relay-error": "target-not-allowed" },
+    });
+  }
   const newHeaders = new Headers(request.headers);
   newHeaders.delete("x-relay-target");
   newHeaders.delete("x-relay-path");
+  newHeaders.delete("x-relay-secret");
   newHeaders.delete("host");
 
   const init = {
@@ -145,7 +375,7 @@ const denoRelayCode = `Deno.serve(async (request) => {
   }
 
   try {
-    const response = await fetch(targetUrl, init);
+    const response = await guardedFetch(targetUrl, init);
     return new Response(response.body, {
       status: response.status,
       headers: response.headers,
@@ -263,14 +493,16 @@ func isDenoTerminalStatus(status string) bool {
 
 // POST /api/proxy-pools/vercel-deploy
 func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	var reqBody struct {
-		VercelToken string `json:"vercelToken"`
-		ProjectName string `json:"projectName"`
+		VercelToken  string   `json:"vercelToken"`
+		ProjectName  string   `json:"projectName"`
+		AllowedHosts []string `json:"allowedHosts"`
 	}
 	if err := json.Unmarshal(body, &reqBody); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON body")
@@ -282,6 +514,11 @@ func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request
 		return
 	}
 	projectName := relayProjectName(reqBody.ProjectName)
+	secret, err := newRelaySecret()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate relay secret")
+		return
+	}
 
 	pkgJSON, _ := json.Marshal(map[string]any{"name": projectName, "version": "1.0.0"})
 	vercelJSON, _ := json.Marshal(map[string]any{
@@ -290,7 +527,7 @@ func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request
 	deployBody, _ := json.Marshal(map[string]any{
 		"name": projectName,
 		"files": []any{
-			map[string]any{"file": "api/relay.js", "data": vercelRelayCode},
+			map[string]any{"file": "api/relay.js", "data": relayScript(vercelRelayCode, secret, reqBody.AllowedHosts)},
 			map[string]any{"file": "package.json", "data": string(pkgJSON)},
 			map[string]any{"file": "vercel.json", "data": string(vercelJSON)},
 		},
@@ -353,7 +590,8 @@ func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request
 	deployURL := "https://" + handlerutil.GetString(ready, "url")
 
 	pool, err := h.Repo.InsertProxyPool(db.ProxyPoolData{
-		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "vercel", StrictProxy: false,
+		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "vercel", StrictProxy: false, RelaySecret: secret,
+		AllowedHosts: relayAllowedHosts(reqBody.AllowedHosts),
 	})
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -364,15 +602,17 @@ func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request
 
 // POST /api/proxy-pools/deno-deploy
 func (h *MediaHandler) HandleDenoDeploy(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	var reqBody struct {
-		DenoToken   string `json:"denoToken"`
-		OrgDomain   string `json:"orgDomain"`
-		ProjectName string `json:"projectName"`
+		DenoToken    string   `json:"denoToken"`
+		OrgDomain    string   `json:"orgDomain"`
+		ProjectName  string   `json:"projectName"`
+		AllowedHosts []string `json:"allowedHosts"`
 	}
 	if err := json.Unmarshal(body, &reqBody); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON body")
@@ -389,6 +629,11 @@ func (h *MediaHandler) HandleDenoDeploy(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	projectName := relayProjectName(reqBody.ProjectName)
+	secret, err := newRelaySecret()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate relay secret")
+		return
+	}
 
 	createBody, _ := json.Marshal(map[string]any{
 		"slug":   projectName,
@@ -418,7 +663,7 @@ func (h *MediaHandler) HandleDenoDeploy(w http.ResponseWriter, r *http.Request) 
 
 	deployBody, _ := json.Marshal(map[string]any{
 		"assets": map[string]any{
-			"main.ts": map[string]any{"kind": "file", "content": denoRelayCode, "encoding": "utf-8"},
+			"main.ts": map[string]any{"kind": "file", "content": relayScript(denoRelayCode, secret, reqBody.AllowedHosts), "encoding": "utf-8"},
 		},
 	})
 	status, raw, err = platformRequest(r.Context(), h.Client, http.MethodPost, denoV2API+"/apps/"+app.ID+"/deploy", denoToken, deployBody)
@@ -453,7 +698,8 @@ func (h *MediaHandler) HandleDenoDeploy(w http.ResponseWriter, r *http.Request) 
 	deployURL := fmt.Sprintf("https://%s.%s.deno.net", projectName, orgSlug)
 
 	pool, err := h.Repo.InsertProxyPool(db.ProxyPoolData{
-		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "deno", StrictProxy: false,
+		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "deno", StrictProxy: false, RelaySecret: secret,
+		AllowedHosts: relayAllowedHosts(reqBody.AllowedHosts),
 	})
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -476,15 +722,17 @@ func deleteDenoApp(ctx context.Context, client *http.Client, token, appID string
 
 // POST /api/proxy-pools/cloudflare-deploy
 func (h *MediaHandler) HandleCloudflareDeploy(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	var reqBody struct {
-		AccountID   string `json:"accountId"`
-		APIToken    string `json:"apiToken"`
-		ProjectName string `json:"projectName"`
+		AccountID    string   `json:"accountId"`
+		APIToken     string   `json:"apiToken"`
+		ProjectName  string   `json:"projectName"`
+		AllowedHosts []string `json:"allowedHosts"`
 	}
 	if err := json.Unmarshal(body, &reqBody); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON body")
@@ -497,6 +745,26 @@ func (h *MediaHandler) HandleCloudflareDeploy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	projectName := relayProjectName(reqBody.ProjectName)
+	// A redeploy of the same project must update its pool, not create a second
+	// one, and must keep the secret the running worker already expects.
+	var existingPool map[string]any
+	if pools, err := h.Repo.ListProxyPools(); err == nil {
+		for _, p := range pools {
+			if name, _ := p["name"].(string); name == projectName {
+				existingPool = p
+				break
+			}
+		}
+	}
+	secret, _ := existingPool["relaySecret"].(string)
+	if secret == "" {
+		var err error
+		secret, err = newRelaySecret()
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate relay secret")
+			return
+		}
+	}
 	workerScriptURL := fmt.Sprintf("%s/accounts/%s/workers/scripts/%s", cfAPI, accountID, projectName)
 
 	// Upload Worker Script (Cloudflare requires multipart/form-data).
@@ -506,7 +774,7 @@ func (h *MediaHandler) HandleCloudflareDeploy(w http.ResponseWriter, r *http.Req
 	indexHdr.Set("Content-Disposition", `form-data; name="index.js"; filename="index.js"`)
 	indexHdr.Set("Content-Type", "application/javascript+module")
 	indexPart, _ := mw.CreatePart(indexHdr)
-	_, _ = indexPart.Write([]byte(cloudflareRelayCode))
+	_, _ = indexPart.Write([]byte(relayScript(cloudflareRelayCode, secret, reqBody.AllowedHosts)))
 
 	metaJSON, _ := json.Marshal(map[string]any{
 		"main_module":        "index.js",
@@ -573,8 +841,25 @@ func (h *MediaHandler) HandleCloudflareDeploy(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if existingPool != nil {
+		id, _ := existingPool["id"].(string)
+		if err := h.Repo.UpdateProxyPool(id, map[string]any{
+			"name": projectName, "proxyUrl": deployURL, "type": "cloudflare",
+			"allowedHosts": relayAllowedHosts(reqBody.AllowedHosts), "isActive": true,
+			"relaySecret": secret,
+		}); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		existingPool["proxyUrl"] = deployURL
+		existingPool["allowedHosts"] = relayAllowedHosts(reqBody.AllowedHosts)
+		existingPool["isActive"] = true
+		handlerutil.WriteJSON(w, http.StatusCreated, map[string]any{"proxyPool": existingPool, "deployUrl": deployURL})
+		return
+	}
 	pool, err := h.Repo.InsertProxyPool(db.ProxyPoolData{
-		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "cloudflare", StrictProxy: false,
+		Name: projectName, ProxyURL: deployURL, NoProxy: "", Type: "cloudflare", StrictProxy: false, RelaySecret: secret,
+		AllowedHosts: relayAllowedHosts(reqBody.AllowedHosts),
 	})
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())

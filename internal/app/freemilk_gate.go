@@ -3,8 +3,8 @@ package app
 import (
 	"log"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
 )
 
 // resolveFreeMilkEnabled is the runtime gate. A stored settings row always
@@ -24,21 +24,35 @@ func resolveFreeMilkEnabled(repo *db.Repo, envDefault bool) bool {
 	return envDefault
 }
 
+// freemilkSeedRead is a seam for the seed race test. Production leaves it a
+// no-op.
+var freemilkSeedRead = func() {}
+
 // seedFreeMilkEnabled copies the env value into settings only when the key has
 // never been stored. Settings are restored before this runs, so a dashboard
-// toggle (or a restored backup) is never overwritten on restart.
+// toggle (or a restored backup) is never overwritten on restart. The presence
+// check and the write run in one locked settings transaction, so a concurrent
+// dashboard save cannot be overwritten from a stale read.
 func seedFreeMilkEnabled(repo *db.Repo, envDefault bool) {
 	if repo == nil {
 		return
 	}
-	raw, err := repo.GetSettingsRaw()
+	// Fast path: an existing key needs no write at all, so a restart does not
+	// bump the settings generation and invalidate every settings cache.
+	if raw, err := repo.GetSettingsRaw(); err == nil {
+		if _, ok := raw["freemilkEnabled"]; ok {
+			return
+		}
+	}
+	freemilkSeedRead()
+	err := repo.MutateSettingsRaw(func(existing map[string]any) error {
+		if _, ok := existing["freemilkEnabled"]; ok {
+			return nil
+		}
+		existing["freemilkEnabled"] = envDefault
+		return nil
+	})
 	if err != nil {
-		return
-	}
-	if _, ok := raw["freemilkEnabled"]; ok {
-		return
-	}
-	if err := repo.UpdateSettingsRaw(map[string]any{"freemilkEnabled": envDefault}); err != nil {
 		log.Printf("[freemilk] seeding freemilkEnabled failed: %v", err)
 	}
 }

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func TestUdioHelpers(t *testing.T) {

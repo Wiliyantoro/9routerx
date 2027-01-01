@@ -20,11 +20,11 @@ import (
 
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/app"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/app"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // The whole package shares ONE application instance, started by TestMain and

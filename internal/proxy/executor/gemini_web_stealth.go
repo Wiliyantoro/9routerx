@@ -15,7 +15,7 @@ import (
 	tls_client "github.com/bogdanfinn/tls-client"
 	"github.com/bogdanfinn/tls-client/profiles"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // geminiWebRotateTimeout bounds one rotation call. The endpoint answers in
@@ -55,8 +55,8 @@ var geminiWebTLSProfile = profiles.Chrome_150_PSK
 // read back off it and given to the tls-client. Without that the operator's
 // egress assignment would silently not apply to this provider — the request
 // would leave from the host IP while the dashboard showed it as proxied.
-func newGeminiWebStealthClient(reference *http.Client, origin, credential string) (*geminiWebStealthClient, error) {
-	proxyURL := geminiWebProxyFrom(reference)
+func newGeminiWebStealthClient(reference *http.Client, origin, credential string, jar tls_client.CookieJar) (*geminiWebStealthClient, error) {
+	proxyURL, _ := geminiWebEgress(reference)
 	// The dialer carries the gateway's SSRF guard: the TLS client dials the
 	// site, the content-push service, and whatever upload URL the server names,
 	// so each resolved address is judged at connect time (DNS rebinding is only
@@ -77,7 +77,7 @@ func newGeminiWebStealthClient(reference *http.Client, origin, credential string
 		// Chrome shuffles its TLS extension order per connection; a fingerprint
 		// with a fixed order is itself distinctive.
 		tls_client.WithRandomTLSExtensionOrder(),
-		tls_client.WithCookieJar(tls_client.NewCookieJar()),
+		tls_client.WithCookieJar(jar),
 		tls_client.WithDialer(dialer),
 		// The site answers a magic-prefixed line stream, not a redirect chain;
 		// following one would hide the real response behind a login page.
@@ -100,30 +100,71 @@ func newGeminiWebStealthClient(reference *http.Client, origin, credential string
 
 // geminiWebProxyFrom recovers the proxy a connection was assigned.
 //
-// The chat path resolves the pool into the transport before the executor runs, so
-// this reads it back rather than looking anything up: there is no second source
-// of truth to disagree with. An unproxied connection yields "" and the client
-// dials direct.
+// An egress that cannot be pinned is reported as "", but callers that dial must
+// use geminiWebEgress and refuse the request instead: silently dialing direct
+// would publish the operator's address.
 func geminiWebProxyFrom(reference *http.Client) string {
-	if reference == nil {
-		return ""
+	proxyURL, _ := geminiWebEgress(reference)
+	return proxyURL
+}
+
+// geminiWebProxyResolver is the shape a pool transport exposes: the member it
+// would dial rotates per request, so no single URL can be pinned.
+type geminiWebProxyResolver interface {
+	Proxy(*http.Request) (*url.URL, error)
+}
+
+// geminiWebEgress recovers the single egress a connection was assigned.
+//
+// ok is false when the client can only be honored per request (a rotating pool)
+// or wraps one in a strict-proxy marker. The stealth client caches one TLS stack
+// per session, so it cannot follow that rotation; refusing is the only truthful
+// answer, and it keeps the request from falling back to the host's own IP.
+func geminiWebEgress(reference *http.Client) (string, bool) {
+	if reference == nil || reference.Transport == nil {
+		return "", true
 	}
-	transport, ok := reference.Transport.(*http.Transport)
-	if !ok || transport.Proxy == nil {
-		return ""
+	if proxy.ForbidsDirectReplay(reference) {
+		return "", false
+	}
+	// The chat path wraps its transport in a fallback layer, so the egress is
+	// read from what that layer dials first rather than from the wrapper.
+	roundTripper := reference.Transport
+	for {
+		fallback, ok := roundTripper.(*proxy.FallbackTransport)
+		if !ok {
+			break
+		}
+		if fallback.Base == nil {
+			return "", true
+		}
+		roundTripper = fallback.Base
+	}
+	if _, pooled := roundTripper.(geminiWebProxyResolver); pooled {
+		return "", false
+	}
+	transport, ok := roundTripper.(*http.Transport)
+	if !ok {
+		return "", false
+	}
+	if transport.Proxy == nil {
+		return "", true
 	}
 	// The proxy function is asked for a URL to a fixed placeholder target. It
-	// resolves per scheme and host, and a pool's answer does not vary by the
-	// upstream it is relaying to.
+	// resolves per scheme and host, and a single proxy's answer does not vary by
+	// the upstream it is relaying to.
 	target, err := url.Parse(geminiWebOrigin)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	proxyURL, err := transport.Proxy(&http.Request{URL: target})
-	if err != nil || proxyURL == nil {
-		return ""
+	if err != nil {
+		return "", false
 	}
-	return proxyURL.String()
+	if proxyURL == nil {
+		return "", true
+	}
+	return proxyURL.String(), true
 }
 
 // do issues one request through the stealth stack.
@@ -156,10 +197,17 @@ func (s *geminiWebStealthClient) seedCredential(origin, credential string) {
 	if err != nil {
 		return
 	}
+	// The jar is shared by every egress session for this credential, and the
+	// site rotates __Secure-1PSIDTS in it. Only names the jar is missing are
+	// seeded: writing the configured value back would undo a rotation.
+	present := make(map[string]bool)
+	for _, cookie := range s.client.GetCookies(u) {
+		present[cookie.Name] = true
+	}
 	cookies := make([]*fhttp.Cookie, 0, 8)
 	for _, part := range strings.Split(credential, ";") {
 		name, value, found := strings.Cut(strings.TrimSpace(part), "=")
-		if !found || strings.TrimSpace(name) == "" {
+		if !found || strings.TrimSpace(name) == "" || present[strings.TrimSpace(name)] {
 			continue
 		}
 		cookies = append(cookies, &fhttp.Cookie{
@@ -171,6 +219,41 @@ func (s *geminiWebStealthClient) seedCredential(origin, credential string) {
 	if len(cookies) > 0 {
 		s.client.SetCookies(u, cookies)
 	}
+}
+
+// geminiWebJars are the cookie jars shared by every egress session of one
+// credential and origin. The TLS stacks must differ per egress; the cookies
+// must not, or a rotation seen by one session is lost to the next.
+//
+// Callers hold geminiWebSessionMu. A jar with no session referencing it is
+// stale (all its sessions were evicted, or a test reset the map) and is
+// replaced on the next acquire.
+var geminiWebJars = map[string]tls_client.CookieJar{}
+
+func geminiWebJarFor(key string) tls_client.CookieJar {
+	for _, session := range geminiWebSessions {
+		if session != nil && session.jarKey == key {
+			if jar := geminiWebJars[key]; jar != nil {
+				return jar
+			}
+		}
+	}
+	delete(geminiWebJars, key)
+	jar := tls_client.NewCookieJar()
+	geminiWebJars[key] = jar
+	return jar
+}
+
+func geminiWebReleaseJar(key string) {
+	if key == "" {
+		return
+	}
+	for _, session := range geminiWebSessions {
+		if session != nil && session.jarKey == key {
+			return
+		}
+	}
+	delete(geminiWebJars, key)
 }
 
 // geminiWebSessionCookieNames are the Google session cookies the site's own

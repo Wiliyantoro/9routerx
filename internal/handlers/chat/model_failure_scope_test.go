@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // A second call must reach the same upstream while the first model cools down.
@@ -111,6 +111,11 @@ func TestKeyFailureStillParksConnection(t *testing.T) {
 			conn, err := h.Repo.GetProviderConnectionByID("shared")
 			if err != nil || conn == nil {
 				t.Fatalf("read connection: %v", err)
+			}
+			// A 429 parks the key behind the account cooldown; it must not
+			// deactivate the row, or the key could never come back on its own.
+			if conn.IsActive != 1 {
+				t.Error("key error deactivated the key")
 			}
 			if until, ok := db.ConnectionCooldownUntil(conn.Data); !ok || !until.After(time.Now()) {
 				t.Fatal("missing account cooldown")

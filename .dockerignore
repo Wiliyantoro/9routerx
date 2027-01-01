@@ -29,3 +29,23 @@ data
 graphify-out
 stitch-screens
 stitch-screenshots
+
+# SC-06: mirror the secret-bearing patterns .gitignore already knows about, with
+# `**/` so they match in subdirectories too — a slashless entry only matches the
+# context root, and `COPY . .` in the Dockerfile would otherwise ship local
+# secrets into the builder layer (and the GHA cache, mode=max).
+**/.demo
+**/.demo/
+**/.ds-token
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+.worktrees
+**/.worktrees
+.dockerignore.local
+docker-compose.local.yml

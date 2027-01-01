@@ -16,15 +16,16 @@ import (
 	"github.com/urfave/cli/v2"
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/app"
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/dashboard"
-	"9routerx/proxy/internal/handoff"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/app"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/dashboard"
+	"github.com/yanstd888/9routerx/internal/handoff"
+	"github.com/yanstd888/9routerx/internal/mcpserver"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // binaryName lets the same executable answer to `opencode-go`, so a renamed
@@ -39,7 +40,7 @@ func binaryName() string {
 func main() {
 	// Only set a soft memory limit when the operator opted in; the Go default
 	// stays in place otherwise so existing installations keep their behaviour.
-	if err := app.ApplyMemoryLimit(os.Getenv("9ROUTERX_GOMEMLIMIT")); err != nil {
+	if err := app.ApplyMemoryLimit(config.MemoryLimitFromEnvOrFile()); err != nil {
 		log.Printf("invalid 9ROUTERX_GOMEMLIMIT: %v", err)
 	}
 	self := binaryName()
@@ -88,6 +89,28 @@ func main() {
 			},
 		},
 		Commands: []*cli.Command{
+			{
+				Name:  "mcp",
+				Usage: "Run the MCP server over stdio (requires ROUTERX_MCP_TOKEN; no HTTP gateway)",
+				Action: func(cCtx *cli.Context) error {
+					if os.Getenv("ROUTERX_MCP_TOKEN") == "" {
+						return fmt.Errorf("mcp: ROUTERX_MCP_TOKEN is not set; server disabled")
+					}
+					if err := config.ValidateEnvFile(".env"); err != nil {
+						return err
+					}
+					cfg := config.LoadConfig()
+					conn, err := db.OpenDatabase(cfg.DatabasePath)
+					if err != nil {
+						return fmt.Errorf("open database: %w", err)
+					}
+					defer func() { _ = conn.Close() }()
+					if err := db.EnsureCoreSchema(conn); err != nil {
+						return fmt.Errorf("ensure schema: %w", err)
+					}
+					return mcpserver.NewMCPServer(db.NewRepo(conn)).ServeStdio(cCtx.Context)
+				},
+			},
 			newConnectCommand(),
 			newReset2FACommand(),
 			{
@@ -282,7 +305,10 @@ func main() {
 	}
 	app.Commands = append(app.Commands, syncBundleCommands()...)
 	if err := app.Run(os.Args); err != nil {
-		log.Fatal(err)
+		// runServer closes LOG_FILE when it returns, so log.Fatal here would
+		// write the error to a closed file. stderr is always open.
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -305,9 +331,10 @@ func foregroundOrBackground(cCtx *cli.Context) error {
 	if cCtx.Bool("service-process") {
 		return runServer(cCtx)
 	}
-	// On a terminal, bare `9routerx` offers the interface picker; without one
-	// (service unit, container, pipe) it boots the server as before.
-	if stdinIsTerminal() {
+	// Bare `9routerx` starts the gateway in the foreground, so the operator
+	// does not have to pick from the interactive menu. Set 9ROUTERX_MENU=1 to
+	// restore the old interactive picker.
+	if stdinIsTerminal() && os.Getenv("9ROUTERX_MENU") == "1" {
 		return runMenu(cCtx)
 	}
 	return runServer(cCtx)

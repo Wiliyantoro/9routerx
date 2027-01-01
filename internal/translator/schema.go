@@ -5,7 +5,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // cleanGeminiSchema recursively removes JSON Schema Draft 7/8 keywords

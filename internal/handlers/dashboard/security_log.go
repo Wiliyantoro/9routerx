@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/securitylog"
 )
 
 // maxSecurityLogLimit caps the ?limit= parameter. The default already covers

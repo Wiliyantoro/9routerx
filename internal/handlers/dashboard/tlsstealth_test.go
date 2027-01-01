@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/tlsstealth"
+	"github.com/yanstd888/9routerx/internal/tlsstealth"
 )
 
 // TestGetTLSStealthStatusBanner pins GET /api/tls-stealth/status: the payload

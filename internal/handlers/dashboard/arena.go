@@ -12,11 +12,11 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Model arena (N18b): run one prompt against several of the operator's own
@@ -45,6 +45,7 @@ type arenaResult struct {
 	Tokens    int64  `json:"tokens,omitempty"`
 	Error     string `json:"error,omitempty"`
 	Skipped   string `json:"skipped,omitempty"`
+	done      bool
 }
 
 // HandleArenaRun handles POST /api/arena/run {prompt, members, maxTokens?}.
@@ -82,15 +83,17 @@ func (h *DashboardHandler) HandleArenaRun(w http.ResponseWriter, r *http.Request
 	results := make([]arenaResult, len(req.Members))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	jobs := make(chan int)
+	jobs := make(chan int, len(req.Members))
 	runCtx, cancel := context.WithTimeout(r.Context(), arenaRequestTimeout)
 	defer cancel()
 	for worker := 0; worker < arenaMaxWorkers; worker++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("arena")
 			defer wg.Done()
 			for idx := range jobs {
 				res := h.arenaRunOne(runCtx, req.Members[idx], req.Prompt, maxTokens)
+				res.done = true
 				mu.Lock()
 				results[idx] = res
 				mu.Unlock()
@@ -102,6 +105,11 @@ func (h *DashboardHandler) HandleArenaRun(w http.ResponseWriter, r *http.Request
 	}
 	close(jobs)
 	wg.Wait()
+	for i := range results {
+		if !results[i].done {
+			results[i] = arenaResult{Member: req.Members[i], Error: "worker did not produce a result"}
+		}
+	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"results": results,
@@ -255,6 +263,10 @@ func (h *DashboardHandler) arenaBaseURL(alias string, conn *models.ProviderConne
 // same /v1 handling the connection probe's URL derivation uses: a base that
 // already ends in /v1 gets just the path appended.
 func arenaChatEndpoint(base string) string {
+	base = strings.TrimRight(base, "/")
+	if strings.HasSuffix(base, "/chat/completions") {
+		return base
+	}
 	if strings.HasSuffix(base, "/v1") {
 		return base + "/chat/completions"
 	}

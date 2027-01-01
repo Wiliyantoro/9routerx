@@ -11,27 +11,30 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/piivault"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/piivault"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // Dashboard client headers, matching the Next dashboard settings/database route.
@@ -63,6 +66,50 @@ var authSettingKeys = []string{
 	"requireLogin", "authMode", "ssoType", "totp",
 	"oidcIssuerUrl", "oidcClientId", "oidcClientSecret",
 	"samlEntryPoint", "samlCert",
+	// AZ-02: the password-change path (newPassword/currentPassword) is the
+	// other way to take over the dashboard from a write token; it is admin-only
+	// exactly like the auth keys above.
+	"newPassword", "currentPassword",
+	// Session-revival and host-trust switches (M-01): reviving revoked
+	// sessions, opening provider URLs to the LAN, and the tunnel credentials.
+	"sessionRevokedBefore", "allowPrivateProviderURLs",
+	"tunnelToken", "tunnelCfApiToken", "tailscaleAuthKey", "proxyUrl",
+}
+
+// scopedWriteSettingKeys is the allowlist of settings a non-admin dashboard
+// access token (write scope) may change (M-01). Everything else — including
+// keys added later — is admin-only by default, so a forgotten entry fails
+// closed instead of granting a write token control of the host.
+var scopedWriteSettingKeys = map[string]bool{
+	"fallbackStrategy": true, "stickyRoundRobinLimit": true, "forceFallback": true,
+	"comboStrategy": true, "comboStickyRoundRobinLimit": true, "comboStrategies": true,
+	"comboCapabilityGrouping": true, "providerStrategies": true, "providerThinking": true,
+	"providerOverrides": true, "capacityAdapter": true,
+	"rtkEnabled": true, "rtkMode": true, "rtkIntensity": true, "rtkMaxLines": true,
+	"rtkMaxChars": true, "rtkDeduplicate": true, "rtkCategories": true, "rtkFilters": true,
+	"rtkRawRetention": true,
+	"cavemanEnabled":  true, "cavemanMode": true, "cavemanLevel": true,
+	"cavemanAutoClarity": true, "cavemanLanguage": true, "cavemanInputMode": true,
+	"cavemanPreserveKeywords": true,
+	"ponytailEnabled":         true, "ponytailLevel": true, "adhdEnabled": true, "adhdLevel": true,
+	"antislopLevel":   true,
+	"headroomEnabled": true, "headroomUrl": true, "headroomCodeAware": true,
+	"headroomKompress": true, "headroomTimeoutMs": true,
+	"semanticCacheEnabled": true, "semanticCacheTTL": true, "semanticCacheMaxEntries": true,
+	"enableObservability": true, "observabilityMode": true, "disablePayloadTruncation": true, "retentionDays": true,
+	"maxRequestRecords": true, "usageHistoryRetentionDays": true,
+	"displayCurrency": true, "navVisibility": true, "hiddenModels": true,
+	"watermarkEnabled": true, "watermarkText": true, "watermarkStripProviders": true,
+	"systemPromptEnabled": true, "systemPromptPrefix": true, "systemPromptSuffix": true,
+	"defaultRpm": true, "defaultTpm": true, "defaultConcurrency": true,
+	"rateWindowSeconds":      true,
+	"providerMaxConcurrency": true, "providerMaxQueue": true,
+	"quotaWaitEnabled": true, "quotaWaitMaxSeconds": true,
+	"contextWindowFallbackEnabled": true, "weightedCredentialScheduling": true,
+	"reversibleCompaction": true, "seatAttemptBudgetMs": true, "statuslineEnabled": true,
+	"uptimeKumaEnabled": true, "uptimeKumaPushUrl": true, "uptimeKumaInterval": true,
+	"proxyHarvestEnabled": true, "proxyHarvestTarget": true, "proxyHarvestLoopMinutes": true,
+	"freemilkEnabled": true, "webExecMaxReqPerMin": true,
 }
 
 // callerMayWriteAuthSettings reports whether the request may change
@@ -82,6 +129,22 @@ func writePlainError(w http.ResponseWriter, status int, message string) {
 // secretSettingKeys are stripped from responses so credentials never leave the
 // server (Next strips password + oidcClientSecret from GET /api/settings).
 var secretSettingKeys = []string{"password", "oidcClientSecret", "jwtSecret"}
+
+// exportSecretSettingKeys are stripped from the JSON export only (M-03): the
+// TOTP enrollment (secret + backup-code hashes) is 2FA material, and the
+// tunnel / Cloudflare / Tailscale credentials are host credentials a config
+// export must not carry. GET /api/settings keeps its own sanitiser for them.
+var exportSecretSettingKeys = []string{"totp", "tunnelToken", "tunnelCfApiToken", "tailscaleAuthKey"}
+
+// importFormatVersion is the export payload format this build reads.
+const importFormatVersion = 1
+
+// importSectionKeys are the sections an export payload can carry. A payload
+// with none of them is not a 9RouterX export and is refused before any wipe.
+var importSectionKeys = []string{
+	"settings", "providerConnections", "providerNodes", "proxyPools", "apiKeys",
+	"combos", "modelAliases", "customModels", "mitmAlias", "pricing", "connectionSecrets",
+}
 
 // HandleGetSettings handles GET /api/settings.
 // Reads raw settings data map minus secret keys, mirroring the Next dashboard.
@@ -119,6 +182,18 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		for _, key := range authSettingKeys {
 			if _, ok := updates[key]; ok {
 				handlerutil.WriteJSONErrorCode(w, http.StatusForbidden, "forbidden", "Admin scope required to change "+key)
+				return
+			}
+		}
+	}
+
+	// M-01: a scoped access token writes only allowlisted operator settings;
+	// anything else is admin-only by default. Sessions, the CLI token and the
+	// open-install caller carry no access token and are untouched.
+	if scope, ok := middleware.AccessTokenScope(h.Repo, r); ok && scope != db.DashboardTokenScopeAdmin {
+		for key := range updates {
+			if !scopedWriteSettingKeys[key] {
+				handlerutil.WriteJSONErrorCode(w, http.StatusForbidden, "forbidden", "Token scope does not allow changing setting "+key)
 				return
 			}
 		}
@@ -221,6 +296,9 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 	if _, touched := updates["watermarkText"]; touched {
 		middleware.InvalidateWatermark()
 	}
+	if _, touched := updates["watermarkStripProviders"]; touched {
+		middleware.InvalidateWatermark()
+	}
 
 	// Provider admission gate: the live controller keeps the bounds it was
 	// built with, so a concurrency/queue change is pushed to it here rather
@@ -242,11 +320,7 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	if h.TokenSaver != nil {
-		if s, err := h.Repo.GetSettings(); err == nil && s != nil {
-			h.TokenSaver.UpdateFromSettings(s)
-		}
-	}
+	h.refreshTokenSaver()
 
 	updated, err := h.Repo.GetSettingsRaw()
 	if err != nil {
@@ -254,6 +328,18 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, sanitizeSettings(updated))
+}
+
+// refreshTokenSaver republishes the stored token-saver policy (RTK mode and
+// intensity, Headroom settings) to the live config. Used after writes that
+// bypass the settings handler's own update: a history rollback.
+func (h *DashboardHandler) refreshTokenSaver() {
+	if h.TokenSaver == nil {
+		return
+	}
+	if s, err := h.Repo.GetSettings(); err == nil && s != nil {
+		h.TokenSaver.UpdateFromSettings(s)
+	}
 }
 
 // HandleExportDatabase handles GET /api/settings/database (backup download).
@@ -351,11 +437,34 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	if err := validateImportPayload(payload); err != nil {
+		writePlainError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateImportRows(payload); err != nil {
+		writePlainError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	dryRun := isDryRun(r)
+	// F-04: a real import takes a VACUUM INTO snapshot first and reports the
+	// path, so a wrong file is recoverable even after the wipe commits.
+	snapshot := ""
+	if !dryRun {
+		snap, snapErr := h.preImportSnapshot(r.Context())
+		if snapErr != nil {
+			writePlainError(w, http.StatusInternalServerError, "pre-import snapshot failed: "+snapErr.Error())
+			return
+		}
+		snapshot = snap
+	}
 	report, err := h.importDatabase(r.Context(), payload, dryRun)
 	if err != nil {
 		writePlainError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if snapshot != "" {
+		report["snapshot"] = snapshot
 	}
 
 	// upstream re-applies the outbound proxy env here; the Go runtime has no
@@ -472,7 +581,10 @@ func (h *DashboardHandler) HandleProxyTest(w http.ResponseWriter, r *http.Reques
 // one.
 func (h *DashboardHandler) changeDashboardPassword(currentPassword, newPassword string) error {
 	raw, err := h.Repo.GetSettingsRaw()
-	if err != nil || raw == nil {
+	if err != nil {
+		return fmt.Errorf("read settings: %w", err)
+	}
+	if raw == nil {
 		raw = map[string]any{}
 	}
 	hash, _ := raw["password"].(string)
@@ -505,19 +617,29 @@ func (h *DashboardHandler) changeDashboardPassword(currentPassword, newPassword 
 // bcrypt hash wins, otherwise INITIAL_PASSWORD wins, otherwise the well-known
 // "123456" default (upstream DEFAULT_PASSWORD) is accepted.
 func (h *DashboardHandler) verifyDashboardPassword(password string) bool {
+	ok, _ := h.verifyDashboardPasswordErr(password)
+	return ok
+}
+
+// verifyDashboardPasswordErr is verifyDashboardPassword with the storage error
+// kept separate from a wrong password: callers that reserve a login attempt
+// must release it on an infrastructure failure instead of counting a 503 as a
+// failed credential.
+func (h *DashboardHandler) verifyDashboardPasswordErr(password string) (bool, error) {
 	if password == "" {
-		return false
+		return false, nil
 	}
-	if raw, err := h.Repo.GetSettingsRaw(); err == nil {
-		if hash, _ := raw["password"].(string); hash != "" {
-			return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
-		}
+	if raw, err := h.Repo.GetSettingsRaw(); err != nil {
+		log.Error("auth", "password verify settings read failed", "error", err)
+		return false, fmt.Errorf("password verify settings read: %w", err)
+	} else if hash, _ := raw["password"].(string); hash != "" {
+		return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil, nil
 	}
 	initial := config.LoadConfig().InitialPassword
 	if initial == "" {
 		initial = defaultInitialPassword
 	}
-	return subtle.ConstantTimeCompare([]byte(initial), []byte(password)) == 1
+	return subtle.ConstantTimeCompare([]byte(initial), []byte(password)) == 1, nil
 }
 
 // trustedRequest reports whether the caller is a local CLI client, which the
@@ -528,10 +650,11 @@ func trustedRequest(r *http.Request) bool {
 	return auth.ValidCLIToken(r.Header.Get(cliTokenHeader))
 }
 
-// exportAuthorized gates the backup download. A dashboard session is enough on
-// its own, matching every other dashboard read; the re-typed password header and
-// the local CLI token remain valid ways in for a caller that is not carrying a
-// session, and an instance with no password set at all has nothing to protect.
+// exportAuthorized gates the backup download. A dashboard session, the local
+// CLI token, or a re-typed password (step-up) are the only ways in. The old
+// `|| !auth.RequireLogin` branch let anyone who could reach the port download
+// the whole database on a login-off install just by sending a dummy password
+// header (M-02); the export stays locked even when the dashboard itself is open.
 func (h *DashboardHandler) exportAuthorized(r *http.Request) bool {
 	if trustedRequest(r) {
 		return true
@@ -539,7 +662,7 @@ func (h *DashboardHandler) exportAuthorized(r *http.Request) bool {
 	if h.stepUpPasswordAccepted(r, r.Header.Get(passwordHeader)) {
 		return true
 	}
-	return auth.SessionValid(r) || !auth.RequireLogin(h.Repo)
+	return auth.SessionValid(r)
 }
 
 // stepUpPasswordAccepted verifies a re-typed dashboard password on a
@@ -556,10 +679,16 @@ func (h *DashboardHandler) stepUpPasswordAccepted(r *http.Request, password stri
 	// route's per-client lockout: otherwise the login route stops guessing
 	// after five failures while this one verifies bcrypt without limit.
 	ip := auth.LoginClientIP(r)
-	if locked, _ := auth.ReserveLoginAttempt(ip); locked {
+	locked, _, cancelAttempt := auth.ReserveLoginAttemptCancelable(ip)
+	if locked {
 		return false
 	}
-	if !h.verifyDashboardPassword(password) {
+	ok, err := h.verifyDashboardPasswordErr(password)
+	if err != nil {
+		cancelAttempt()
+		return false
+	}
+	if !ok {
 		return false
 	}
 	auth.RecordLoginSuccess(ip)
@@ -607,6 +736,11 @@ var numericSettingKeys = []string{
 	"semanticCacheTTL", "semanticCacheMaxEntries",
 	"stickyRoundRobinLimit", "comboStickyRoundRobinLimit",
 	"proxyHarvestTarget", "proxyHarvestLoopMinutes",
+	// Operator-facing numeric settings that gained a Settings UI: the
+	// admission bounds, the quota-wait ceiling, the per-attempt seat budget
+	// and the Uptime Kuma heartbeat interval.
+	"providerMaxConcurrency", "providerMaxQueue", "quotaWaitMaxSeconds",
+	"seatAttemptBudgetMs", "uptimeKumaInterval",
 }
 
 func validateNumericSettings(updates map[string]any) error {
@@ -615,8 +749,19 @@ func validateNumericSettings(updates map[string]any) error {
 		if !ok || v == nil {
 			continue
 		}
-		switch v.(type) {
-		case float64, int, int64:
+		switch n := v.(type) {
+		case float64:
+			if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n != math.Trunc(n) {
+				return fmt.Errorf("setting %s must be a non-negative whole number", key)
+			}
+		case int:
+			if n < 0 {
+				return fmt.Errorf("setting %s must be a non-negative whole number", key)
+			}
+		case int64:
+			if n < 0 {
+				return fmt.Errorf("setting %s must be a non-negative whole number", key)
+			}
 		default:
 			return fmt.Errorf("setting %s must be a number", key)
 		}
@@ -700,6 +845,19 @@ func stripSecretSettings(raw map[string]any) map[string]any {
 	for _, key := range secretSettingKeys {
 		delete(out, key)
 	}
+	for _, key := range exportSecretSettingKeys {
+		delete(out, key)
+	}
+	return out
+}
+
+// settingsSecretKeys is the full list of credential-bearing settings: the
+// ones GET /api/settings strips plus the ones only the export strips. Restore
+// reads the live values of all of them so a stripped key is not deleted.
+func settingsSecretKeys() []string {
+	out := make([]string, 0, len(secretSettingKeys)+len(exportSecretSettingKeys))
+	out = append(out, secretSettingKeys...)
+	out = append(out, exportSecretSettingKeys...)
 	return out
 }
 
@@ -719,8 +877,8 @@ func readSettingsSecrets(tx *sql.Tx) (map[string]any, error) {
 	if err := json.Unmarshal([]byte(data), &raw); err != nil {
 		return nil, err
 	}
-	secrets := make(map[string]any, len(secretSettingKeys))
-	for _, key := range secretSettingKeys {
+	secrets := make(map[string]any, len(settingsSecretKeys()))
+	for _, key := range settingsSecretKeys() {
 		if v, ok := raw[key]; ok && v != nil {
 			secrets[key] = v
 		}
@@ -857,6 +1015,10 @@ func protectExportSlot(h *DashboardHandler, wrapped, ciphertext string) (string,
 // databaseExport is the backup payload shape shared with the Next dashboard so
 // a backup taken on one runtime restores on the other.
 type databaseExport struct {
+	Format              string                   `json:"format"`
+	Version             int                      `json:"version"`
+	Kind                string                   `json:"kind"`
+	Excluded            []string                 `json:"excluded"`
 	Settings            map[string]any           `json:"settings,omitempty"`
 	ProviderConnections []map[string]any         `json:"providerConnections"`
 	ConnectionSecrets   []ConnectionSecretExport `json:"connectionSecrets,omitempty"`
@@ -894,6 +1056,17 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 	defer tx.Rollback() //nolint:errcheck // read-only; nothing to salvage
 
 	out := &databaseExport{
+		// F-06 / M-03: the export is a configuration export, not a full
+		// backup — it names itself, its version and what it deliberately
+		// leaves out, so a restore operator knows what the file is.
+		Format:  "9routerx-export",
+		Version: importFormatVersion,
+		Kind:    "config-export",
+		Excluded: []string{
+			"usage history", "dashboard tokens", "plans", "teams", "guardrails",
+			"audit log", "security log", "request details", "sessions", "batches/files",
+			"totp enrollment", "tunnel/cloudflare/tailscale credentials",
+		},
 		ProviderConnections: []map[string]any{},
 		ProviderNodes:       []map[string]any{},
 		ProxyPools:          []map[string]any{},
@@ -1089,7 +1262,9 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	}
 
 	wipes := []string{
-		`DELETE FROM settings`,
+		// F-04: the settings row is NOT wiped up front. When the payload has
+		// no settings section the live row stays as-is; when it has one the
+		// upsert below replaces it (merged with the live secrets).
 		`DELETE FROM providerConnections`,
 		`DELETE FROM providerNodes`,
 		`DELETE FROM proxyPools`,
@@ -1407,18 +1582,29 @@ func headerLimitWarnings(payload map[string]any) []any {
 func importReport(payload map[string]any) map[string]any {
 	report := map[string]any{}
 	accesses := map[string]int{}
+	sections := map[string]any{}
 	for _, table := range []string{"providerConnections", "providerNodes", "proxyPools", "apiKeys", "combos"} {
 		items, _ := payload[table].([]any)
-		accepted := 0
+		accepted, skipped, duplicates := 0, 0, 0
+		seen := map[string]bool{}
 		for _, item := range items {
 			row, ok := item.(map[string]any)
 			if !ok {
+				skipped++
 				continue
 			}
-			if table == "apiKeys" {
-				if id, _ := row["id"].(string); id == "" {
-					continue
+			id, _ := row["id"].(string)
+			if table == "apiKeys" && id == "" {
+				skipped++
+				continue
+			}
+			if id != "" {
+				if seen[id] {
+					duplicates++
 				}
+				seen[id] = true
+			}
+			if table == "apiKeys" {
 				models := importAllowlist(row)
 				switch {
 				case len(models) == 0:
@@ -1432,9 +1618,158 @@ func importReport(payload map[string]any) map[string]any {
 			accepted++
 		}
 		report[table] = accepted
+		sections[table] = map[string]int{"accepted": accepted, "skipped": skipped, "duplicates": duplicates}
 	}
 	report["apiKeyAccess"] = accesses
+	report["sections"] = sections
 	return report
+}
+
+// validateImportPayload refuses a payload that is not a 9RouterX export before
+// any wipe runs (F-04): `{}` and any JSON that carries none of the known
+// sections is rejected, and a present format/version marker must match what
+// this build reads. Legacy payloads without a marker are accepted when they
+// carry at least one known section.
+func validateImportPayload(payload map[string]any) error {
+	if len(payload) == 0 {
+		return fmt.Errorf("import payload is empty: refusing to wipe the database")
+	}
+	if rawFormat, present := payload["format"]; present {
+		format, _ := rawFormat.(string)
+		if format != "9routerx-export" {
+			return fmt.Errorf("unsupported export format %q", format)
+		}
+		if rawVersion, ok := payload["version"]; ok {
+			n, err := strictImportInt(rawVersion, "version")
+			if err != nil || n > importFormatVersion {
+				return fmt.Errorf("unsupported export version %v (this build reads up to %d)", rawVersion, importFormatVersion)
+			}
+		}
+	}
+	for _, key := range importSectionKeys {
+		if _, ok := payload[key]; ok {
+			return nil
+		}
+	}
+	return fmt.Errorf("payload carries no recognised 9RouterX export section")
+}
+
+// importLimitIntFields lists the limit/quota columns whose value must be a
+// non-negative integer: a malformed value used to coerce to 0, which means
+// unlimited on every limit column (F-07). They are validated before the wipe
+// and rejected as an error instead.
+var importLimitIntFields = map[string][]string{
+	"providerNodes": {"rpmLimit", "tpmLimit", "concurrencyLimit", "tokenQuota", "queueTimeoutMs", "quotaResetId"},
+	"apiKeys": {"rateLimitRPM", "rateLimitTPM", "rateLimitConcurrency", "tokenQuota", "queueTimeoutMs",
+		"limitMicros", "limitTokens", "alertPct", "usedCount", "quotaResetId",
+		"requestLimit", "usedRequests", "requestResetInterval"},
+	"combos": {"budgetLimitMicros"},
+}
+
+// importBoolFields lists boolean columns where a malformed value would be
+// coerced to false. hardCutoff=false turns the quota cutoff off, so a string
+// or a number other than 0/1 is rejected instead of silently disabling it.
+var importBoolFields = map[string][]string{
+	"apiKeys": {"hardCutoff"},
+}
+
+func validateImportRows(payload map[string]any) error {
+	for table, fields := range importLimitIntFields {
+		items, _ := payload[table].([]any)
+		for i, item := range items {
+			row, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, field := range fields {
+				if _, err := strictImportInt(row[field], field); err != nil {
+					id, _ := row["id"].(string)
+					return fmt.Errorf("%s[%d] (id %q): %w", table, i, id, err)
+				}
+			}
+		}
+	}
+	for table, fields := range importBoolFields {
+		items, _ := payload[table].([]any)
+		for i, item := range items {
+			row, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, field := range fields {
+				if err := strictImportBool(row[field], field); err != nil {
+					id, _ := row["id"].(string)
+					return fmt.Errorf("%s[%d] (id %q): %w", table, i, id, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// strictImportInt parses a non-negative integer field for the import; a
+// negative, fractional, string or otherwise malformed value is an error, not
+// a silent 0.
+func strictImportInt(v any, field string) (int, error) {
+	switch t := v.(type) {
+	case nil:
+		return 0, nil
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) || t < 0 || t != math.Trunc(t) {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %v", field, v)
+		}
+		return int(t), nil
+	case int:
+		if t < 0 {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %d", field, t)
+		}
+		return t, nil
+	case int64:
+		if t < 0 {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %d", field, t)
+		}
+		return int(t), nil
+	case string:
+		return 0, fmt.Errorf("%s must be a number, got %q", field, t)
+	default:
+		return 0, fmt.Errorf("%s must be a number, got %T", field, v)
+	}
+}
+
+// strictImportBool validates a boolean import column. Only a real bool or the
+// integers 0/1 are accepted; a missing field keeps the zero value.
+func strictImportBool(v any, field string) error {
+	switch t := v.(type) {
+	case nil, bool:
+		return nil
+	case float64:
+		if t == 0 || t == 1 {
+			return nil
+		}
+	case int:
+		if t == 0 || t == 1 {
+			return nil
+		}
+	case int64:
+		if t == 0 || t == 1 {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s must be a boolean, got %v (%T)", field, v, v)
+}
+
+// preImportSnapshot writes a VACUUM INTO copy of the live database next to the
+// backups and returns its path (F-04).
+func (h *DashboardHandler) preImportSnapshot(ctx context.Context) (string, error) {
+	dir := filepath.Join(config.ResolveDataDir(), "backups")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, fmt.Sprintf("pre-import-%s-%d.sqlite", time.Now().UTC().Format("20060102-150405"), time.Now().UTC().Nanosecond()))
+	if err := h.Repo.VacuumInto(ctx, path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // writeKVPayload restores kv rows for one scope. keyed scopes store a map of
@@ -1616,11 +1951,42 @@ func normalizeBool(row map[string]any, key string) {
 }
 
 // boolToInt converts a JSON boolean backup value back to SQLite 0/1.
+// Unknown shapes default to disabled (0) and are logged, never enabled.
 func boolToInt(v any) int {
-	if b, ok := v.(bool); ok && !b {
+	switch b := v.(type) {
+	case bool:
+		if b {
+			return 1
+		}
+		return 0
+	case float64:
+		if b == 1 {
+			return 1
+		}
+		if b != 0 {
+			log.Warn("settings", "boolean column has non-0/1 number, defaulting to disabled", "value", b)
+		}
+		return 0
+	case int:
+		if b == 1 {
+			return 1
+		}
+		if b != 0 {
+			log.Warn("settings", "boolean column has non-0/1 number, defaulting to disabled", "value", b)
+		}
+		return 0
+	case int64:
+		if b == 1 {
+			return 1
+		}
+		if b != 0 {
+			log.Warn("settings", "boolean column has non-0/1 number, defaulting to disabled", "value", b)
+		}
+		return 0
+	default:
+		log.Warn("settings", "boolean column has unexpected type, defaulting to disabled", "type", fmt.Sprintf("%T", v))
 		return 0
 	}
-	return 1
 }
 
 // stringDefault returns v when it is a non-empty string, otherwise fallback

@@ -2,8 +2,8 @@
 package mitm
 
 import (
-	"9routerx/proxy/internal/log"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
 	"os"
 )
 

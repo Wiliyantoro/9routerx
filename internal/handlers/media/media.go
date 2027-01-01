@@ -2,22 +2,22 @@
 package media
 
 import (
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/usagetracker"
 	"bytes"
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -481,20 +481,25 @@ func (h *MediaHandler) forwardSystemoneRequest(w http.ResponseWriter, r *http.Re
 	resp, err := client.Do(req)
 	if err != nil && r.Context().Err() == nil {
 		// Transport-level failure only (proxy block, DNS, reset): retry once
-		// direct before failing. A real upstream status (e.g. 403 account
+		// direct before failing, but never around an assigned proxy (see
+		// directReplayError). A real upstream status (e.g. 403 account
 		// verification) must surface — retrying direct against the same
 		// target would mask it. A canceled request is neither: the caller is
 		// gone, so the retry would make a fresh connection for nobody.
-		directReq, err2 := http.NewRequestWithContext(r.Context(), http.MethodPost, targetURL, bytes.NewReader(finalBody))
-		if err2 == nil {
-			directReq.Header = req.Header.Clone()
-			resp2, err3 := directHTTPClient.Do(directReq)
-			if err3 == nil {
-				if resp != nil {
-					_ = resp.Body.Close()
+		if refusal := directReplayError(client, req, err); refusal != nil {
+			err = refusal
+		} else {
+			directReq, err2 := http.NewRequestWithContext(r.Context(), http.MethodPost, targetURL, bytes.NewReader(finalBody))
+			if err2 == nil {
+				directReq.Header = req.Header.Clone()
+				resp2, err3 := directHTTPClient.Do(directReq)
+				if err3 == nil {
+					if resp != nil {
+						_ = resp.Body.Close()
+					}
+					resp = resp2
+					err = nil
 				}
-				resp = resp2
-				err = nil
 			}
 		}
 	}
@@ -980,7 +985,7 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	modelInfo, err := h.ChatH.ResolveModel(model)
 	if err != nil {
 		log.Warn("media", "resolve model failed", "endpoint", endpoint, "model", model, "error", err)
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "could not resolve model")
 		return
 	}
 	log.Debug("media", "forward request", "endpoint", endpoint, "model", model, "provider", modelInfo.Provider, "resolvedModel", modelInfo.Model)
@@ -1193,7 +1198,13 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 				continue
 			}
 			for k, v := range r.Header {
+				if !forwardableUpstreamHeader(k) {
+					continue
+				}
 				req.Header[k] = v
+			}
+			for k, v := range providerCfg.StaticHeaders {
+				req.Header.Set(k, v)
 			}
 			handlerutil.SetAuthHeader(req, apiKey, providerCfg.AuthHeader, providerCfg.AuthScheme)
 			client, clientErr := h.ChatH.GetClientForConnection(connData)
@@ -1604,6 +1615,9 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	}
 
 	for k, v := range r.Header {
+		if !forwardableUpstreamHeader(k) {
+			continue
+		}
 		req.Header[k] = v
 	}
 	req.Header.Del("Host")
@@ -1781,6 +1795,12 @@ func buildSystemoneURL(override, cfgURL, cfgPath string) string {
 		return base + "/systemone"
 	}
 	path := strings.TrimRight(cfgPath, "/")
+	if path == "" {
+		return base
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
 	if strings.HasSuffix(base, path) {
 		return base
 	}

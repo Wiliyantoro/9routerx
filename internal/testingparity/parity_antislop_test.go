@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/tokensaver/antislop"
+	"github.com/yanstd888/9routerx/internal/tokensaver/antislop"
 )
 
 // parity_antislop_test.go pins the Anti-slop prompt to the serenhope reference

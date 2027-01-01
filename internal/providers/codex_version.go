@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // CodexCLIVersionDefault is the static pin: the codex CLI build OpenAI's

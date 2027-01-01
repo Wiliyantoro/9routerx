@@ -9,8 +9,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 // daemonURL is the address the background daemon is expected to answer on.

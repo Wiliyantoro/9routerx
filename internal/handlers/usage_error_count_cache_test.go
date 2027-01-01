@@ -10,7 +10,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // seedErrorDetail writes one failed requestDetails row at a chosen instant.

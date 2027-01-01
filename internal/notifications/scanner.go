@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/updater"
-	"9routerx/proxy/internal/webhooks"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/updater"
+	"github.com/yanstd888/9routerx/internal/webhooks"
 )
 
 // fanout sends one freshly written feed entry to the operator's webhook

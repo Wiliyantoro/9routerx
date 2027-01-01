@@ -24,10 +24,10 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/cursorsession"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // AgentService field numbers (upstream executor.js + cursorProtobuf.js).
@@ -631,7 +631,21 @@ func pbFirstRaw(fields []pbField, num int) []byte {
 
 // cursorDecodeAgentValue decodes google.protobuf.Value bytes back to a Go
 // value (upstream decodeAgentValue).
+// cursorMaxAgentValueDepth caps how deep a nested google.protobuf.Value may
+// be decoded. Each level costs only a few wire bytes, so a small frame can
+// nest hundreds of thousands of levels; without the cap the recursion exhausts
+// the goroutine stack (fatal, not recoverable) — EX-01. A legitimate Value
+// never comes close to 100.
+const cursorMaxAgentValueDepth = 100
+
 func cursorDecodeAgentValue(b []byte) any {
+	return cursorDecodeAgentValueDepth(b, 0)
+}
+
+func cursorDecodeAgentValueDepth(b []byte, depth int) any {
+	if depth > cursorMaxAgentValueDepth {
+		return nil
+	}
 	fields := pbDecode(b)
 	if _, ok := pbFirst(fields, cursorValueNull); ok {
 		return nil
@@ -654,7 +668,7 @@ func cursorDecodeAgentValue(b []byte) any {
 			pair := pbDecode(entry.Val)
 			key := pbFirstStr(pair, cursorStructKey)
 			if key != "" {
-				out[key] = cursorDecodeAgentValue(pbFirstRaw(pair, cursorStructValue))
+				out[key] = cursorDecodeAgentValueDepth(pbFirstRaw(pair, cursorStructValue), depth+1)
 			}
 		}
 		return out
@@ -663,7 +677,7 @@ func cursorDecodeAgentValue(b []byte) any {
 		var list []any
 		for _, item := range pbDecode(f.Val) {
 			if item.Num == cursorListItem {
-				list = append(list, cursorDecodeAgentValue(item.Val))
+				list = append(list, cursorDecodeAgentValueDepth(item.Val, depth+1))
 			}
 		}
 		return list

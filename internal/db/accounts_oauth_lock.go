@@ -3,11 +3,13 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // OAuth rejection cooldown (OmniRoute #14917).
@@ -143,8 +145,42 @@ func (r *Repo) RecordConnectionOAuthFailure(connID string, status int, errText s
 	if connID == "" {
 		return time.Time{}, 0, nil
 	}
+	ctx := context.Background()
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return time.Time{}, 0, fmt.Errorf("lock connection oauth %s: acquire connection: %w", connID, err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	// The read and the write must be one critical section: two rejections that
+	// both read the same count would otherwise write the same value, and a
+	// concurrent clear could be undone by a stale read. BEGIN IMMEDIATE takes
+	// the write lock before the read, so later callers see the earlier write.
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return time.Time{}, 0, fmt.Errorf("lock connection oauth %s: begin: %w", connID, err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+		}
+	}()
+
 	now := time.Now().UTC()
-	lockedUntil, failures := r.connectionOAuthState(connID)
+	lockedUntil, failures := time.Time{}, 0
+	var rawData string
+	switch err := conn.QueryRowContext(ctx, "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&rawData); {
+	case err == nil:
+		if raw, ok := parseConnData(rawData); ok {
+			lockedUntil, _ = readTimestampField(raw, "oauthLockedUntil")
+			if count, ok := raw["oauthFailureCount"].(float64); ok && count >= 0 {
+				failures = int(count)
+			}
+		}
+	case errors.Is(err, sql.ErrNoRows):
+	default:
+		return time.Time{}, 0, fmt.Errorf("lock connection oauth %s: read state: %w", connID, err)
+	}
 	if !lockedUntil.After(now) {
 		failures++
 	}
@@ -158,7 +194,7 @@ func (r *Repo) RecordConnectionOAuthFailure(connID string, status int, errText s
 	if err != nil {
 		return time.Time{}, 0, fmt.Errorf("marshal last error for %s: %w", connID, err)
 	}
-	_, err = r.db.ExecContext(context.Background(),
+	_, err = conn.ExecContext(ctx,
 		`UPDATE providerConnections
 		 SET data = json_set(data,
 		   '$.oauthLockedUntil', ?,
@@ -171,6 +207,10 @@ func (r *Repo) RecordConnectionOAuthFailure(connID string, status int, errText s
 	if err != nil {
 		return time.Time{}, 0, fmt.Errorf("lock connection oauth %s: %w", connID, err)
 	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return time.Time{}, 0, fmt.Errorf("lock connection oauth %s: commit: %w", connID, err)
+	}
+	committed = true
 	return until, failures, nil
 }
 

@@ -127,6 +127,45 @@ func TestFindCookieDBRefusesAPathOutsideBrowserDirs(t *testing.T) {
 	}
 }
 
+// TestFindCookieDBRefusesProfileHintsThatEscape proves the profile segment of
+// a browser hint cannot step outside the browser's user-data directory.
+func TestFindCookieDBRefusesProfileHintsThatEscape(t *testing.T) {
+	userData := chromeUserDataDir(t)
+	for _, p := range []string{
+		filepath.Join(filepath.Dir(userData), "Network", "Cookies"),
+		filepath.Join(filepath.Dir(filepath.Dir(userData)), "x", "Network", "Cookies"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("make the escaped profile: %v", err)
+		}
+		if err := os.WriteFile(p, []byte("sqlite"), 0o600); err != nil {
+			t.Fatalf("write the escaped database: %v", err)
+		}
+	}
+	for _, hint := range []string{"chrome:..", "chrome:../../x", ".."} {
+		got, err := FindCookieDB(hint)
+		if err == nil || got != "" {
+			t.Errorf("FindCookieDB(%q) = %q, %v; want the hint refused", hint, got, err)
+		}
+	}
+
+	profile := filepath.Join(userData, "Profile 4", "Network")
+	if err := os.MkdirAll(profile, 0o755); err != nil {
+		t.Fatalf("make the profile: %v", err)
+	}
+	want := filepath.Join(profile, "Cookies")
+	if err := os.WriteFile(want, []byte("sqlite"), 0o600); err != nil {
+		t.Fatalf("write the database: %v", err)
+	}
+	got, err := FindCookieDB("chrome:Profile 4")
+	if err != nil {
+		t.Fatalf("FindCookieDB() error = %v", err)
+	}
+	if got != want {
+		t.Errorf("FindCookieDB() = %q, want %q", got, want)
+	}
+}
+
 // TestCopyFileRefusesAnOversizedDatabase proves the copy is bounded
 // (F-3b1f247d4a): a hint that passes the directory check must still not make
 // the process copy an arbitrarily large file.

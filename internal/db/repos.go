@@ -46,38 +46,32 @@ type Repo struct {
 	// F-2 budget columns. The answer is a property of the schema, which does
 	// not change while the process runs, and the probe sits on the dashboard's
 	// boot path — so it runs once, like settingsCache.
-	budgetColsOnce sync.Once
-	budgetCols     bool
+	budgetColsProbe schemaProbe
 	// perKeyColsOnce/perKeyCols cache whether the apiKeys table carries the
 	// serenhope per-key governance columns (dailyCostLimit and friends). The
 	// answer is a property of the schema like budgetCols, so it probes once
 	// per Repo and every key read afterward picks the matching column list.
-	perKeyColsOnce sync.Once
-	perKeyCols     bool
+	perKeyColsProbe schemaProbe
 	// usageTeamColOnce/usageTeamCol cache whether usageHistory carries the
 	// tenant cost-center column (billingTeamId). InsertUsageHistory stamps it
 	// when present and drops the stamp when not, the same degradation the
 	// quotaResetId readers use for a database the additive pass never reached.
-	usageTeamColOnce sync.Once
-	usageTeamCol     bool
+	usageTeamColProbe schemaProbe
 	// usageComboColOnce/usageComboCol cache whether usageHistory carries the
 	// combo budget attribution column (comboName). The insert stamps it when
 	// present and drops the stamp when not, the same degradation the
 	// billingTeamId column uses on a schema the additive pass never reached.
-	usageComboColOnce sync.Once
-	usageComboCol     bool
+	usageComboColProbe schemaProbe
 	// combosBudgetOnce/combosBudgetCols cache whether the combos table
 	// carries the N3 spending-ceiling columns; every combos read picks its
 	// column list by the answer instead of failing on a hand-built fixture.
-	combosBudgetOnce sync.Once
-	combosBudgetCols bool
+	combosBudgetProbe schemaProbe
 	// apiKeyUsageMu guards the batched per-key usage counters
-	// (apiKeyUsagePending / apiKeyUsageLastFlush) that RecordApiKeyUsage
-	// aggregates between flushes. It lives on the Repo for the same reason
-	// settingsCache does: the pending increments belong to one database.
-	apiKeyUsageMu        sync.Mutex
-	apiKeyUsagePending   map[string]*apiKeyUsageDelta
-	apiKeyUsageLastFlush time.Time
+	// (apiKeyUsagePending) that RecordApiKeyUsage aggregates between flushes.
+	// It lives on the Repo for the same reason settingsCache does: the pending
+	// increments belong to one database.
+	apiKeyUsageMu      sync.Mutex
+	apiKeyUsagePending map[string]*apiKeyUsageDelta
 	// guardrailPolicyGen bumps on every guardrail policy write, so a policy
 	// resolution cached by the chat path can tell its answer predates the
 	// write without polling the table on every request.

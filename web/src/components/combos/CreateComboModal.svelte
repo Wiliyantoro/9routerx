@@ -1,5 +1,6 @@
 <!-- 9RouterX — source port and modifications by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../../lib/i18n.svelte'
   import {
     ArrowDown,
@@ -81,20 +82,20 @@
     onUpdateModels,
   }: Props = $props()
 
-  let modalName = $state(editingCombo?.name || '')
+  let modalName = $state(untrack(() => editingCombo?.name || ''))
   let modalNameError = $state('')
   // Seeded once per open: the modal is remounted by the {#key} in CombosView.
-  let timeoutInput = $state<string | number | null>(String(timeoutMsToSeconds(responseTimeoutMs) || ''))
+  let timeoutInput = $state<string | number | null>(untrack(() => String(timeoutMsToSeconds(responseTimeoutMs) || '')))
   let timeoutMs = $derived(secondsToTimeoutMs(timeoutInput))
-  let graceInput = $state<string | number | null>(graceMsToSeconds(responseGraceMs))
+  let graceInput = $state<string | number | null>(untrack(() => graceMsToSeconds(responseGraceMs)))
   let graceMs = $derived(graceSecondsToMs(graceInput))
   // Spending ceiling: empty = unbounded. The period select is disabled while
   // no ceiling is armed, mirroring how the grace input depends on the timeout.
-  let budgetInput = $state<string | number | null>(budgetLimitUsd != null ? String(budgetLimitUsd) : '')
+  let budgetInput = $state<string | number | null>(untrack(() => budgetLimitUsd != null ? String(budgetLimitUsd) : ''))
   let budgetUsd = $derived(
     budgetInput === '' || budgetInput === null ? null : Number(budgetInput)
   )
-  let budgetPeriod = $state(budgetPeriodSeed)
+  let budgetPeriod = $state(untrack(() => budgetPeriodSeed))
   let budgetError = $derived(
     budgetUsd !== null && (!Number.isFinite(budgetUsd) || budgetUsd < 0)
       ? 'Enter 0 or more USD, or leave empty for unbounded'
@@ -117,7 +118,7 @@
 
   // Smart rules. The modal is remounted per open (the {#key} block in
   // CombosView), so reading the stored list once here is the reset.
-  let rules = $state<SmartRule[]>(parseSmartRules(editingCombo?.matchRules))
+  let rules = $state<SmartRule[]>(untrack(() => parseSmartRules(editingCombo?.matchRules)))
   let rulePreview = $state<ComboRulesPreview | null>(null)
   let rulePreviewError = $state('')
   // Load matching models: the write half of the preview. The button only
@@ -791,10 +792,10 @@
                 </div>
               {/if}
               {#if caps.vision}
-                <Eye class="w-3 h-3 text-blue-500 shrink-0" title={t('Vision — Supports image input')} />
+                <span title={t('Vision — Supports image input')} class="inline-flex"><Eye class="w-3 h-3 text-blue-500 shrink-0" /></span>
               {/if}
               {#if caps.reasoning}
-                <Brain class="w-3 h-3 text-amber-500 shrink-0" title={t('Reasoning — Supports reasoning / thinking')} />
+                <span title={t('Reasoning — Supports reasoning / thinking')} class="inline-flex"><Brain class="w-3 h-3 text-amber-500 shrink-0" /></span>
               {/if}
               <div class="flex shrink-0 items-center gap-0.5">
                 <button

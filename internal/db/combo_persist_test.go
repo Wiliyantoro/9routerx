@@ -5,8 +5,31 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/yanstd888/9routerx/internal/models"
 )
+
+// TestComboColumnListMatchesScanShape pins the invariant callers now enforce
+// by caching one probe result: the projection and scan destination counts must
+// match for both the legacy and budgeted schemas.
+func TestComboColumnListMatchesScanShape(t *testing.T) {
+	for _, withBudget := range []bool{false, true} {
+		columns := len(strings.Split(comboColumnList(withBudget), ","))
+		var destinations int
+		err := scanCombo(func(dest ...any) error {
+			destinations = len(dest)
+			return nil
+		}, &models.Combo{}, withBudget)
+		if err != nil {
+			t.Fatalf("withBudget=%v: scanCombo: %v", withBudget, err)
+		}
+		if destinations != columns {
+			t.Fatalf("withBudget=%v: scan destinations = %d, columns = %d", withBudget, destinations, columns)
+		}
+	}
+}
 
 // TestCreateComboWithMetaRollsBackOnRulesFailure pins F4: the row, its budget
 // and its rules land in one transaction. A combos table without the rule column

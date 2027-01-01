@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Tool-loop watchdog (N2): an agent stuck producing the same tool call with
@@ -141,6 +141,21 @@ func toolLoopCheck(sessionID string, signature string) (action string) {
 		for k, s := range toolLoopSessions {
 			if now.Sub(s.lastSeen) > toolLoopSessionTTL {
 				delete(toolLoopSessions, k)
+			}
+		}
+		// Every entry can still be fresh inside the TTL window. The cap is a
+		// hard bound, so make room by dropping the least recently seen session
+		// rather than growing without limit.
+		if _, exists := toolLoopSessions[sessionID]; !exists && len(toolLoopSessions) >= toolLoopMaxSessions {
+			var oldestKey string
+			var oldestSeen time.Time
+			for k, s := range toolLoopSessions {
+				if oldestKey == "" || s.lastSeen.Before(oldestSeen) {
+					oldestKey, oldestSeen = k, s.lastSeen
+				}
+			}
+			if oldestKey != "" {
+				delete(toolLoopSessions, oldestKey)
 			}
 		}
 	}

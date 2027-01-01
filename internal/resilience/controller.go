@@ -2,8 +2,8 @@
 package resilience
 
 import (
-	"9routerx/proxy/internal/fairshare"
 	"context"
+	"github.com/yanstd888/9routerx/internal/fairshare"
 	"sync"
 	"time"
 )
@@ -77,6 +77,8 @@ func (c *Controller) SemaphoreOptions() SemaphoreOptions {
 type Decision struct {
 	// Allowed is whether the request may proceed to the upstream.
 	Allowed bool
+	// Probe is the HALF_OPEN probe token when this admission consumed one.
+	Probe *ProbeToken
 	// RetryAfter is how long until the provider's breaker admits a probe. Zero
 	// when the breaker is not the reason for the refusal.
 	RetryAfter time.Duration
@@ -88,10 +90,11 @@ type Decision struct {
 // reserving anything. Use Reserve to actually take a slot.
 func (c *Controller) Admit(provider, accountKey, proxyHash string) Decision {
 	b := BreakerFor(provider, c.Breaker)
-	if !b.Allow() {
+	allowed, probe := b.AllowProbe()
+	if !allowed {
 		return Decision{RetryAfter: b.RetryAfter(), Reason: "breaker"}
 	}
-	return Decision{Allowed: true}
+	return Decision{Allowed: true, Probe: probe}
 }
 
 // Reserve takes the account's concurrency slot for the duration of the request.
@@ -105,16 +108,27 @@ func (c *Controller) Admit(provider, accountKey, proxyHash string) Decision {
 // semaphore refusal (queue full or wait timed out) also returns (nil, false) so
 // the caller can fall back to the next connection.
 func (c *Controller) Reserve(ctx context.Context, provider, accountKey, proxyHash string) (func(), bool) {
-	if d := c.Admit(provider, accountKey, proxyHash); !d.Allowed {
-		return nil, false
+	release, _, ok := c.ReserveProbe(ctx, provider, accountKey, proxyHash)
+	return release, ok
+}
+
+// ReserveProbe is Reserve plus the HALF_OPEN probe token. Callers that can
+// abandon a request before reporting an outcome release the token on
+// cancellation so the slot is returned without extending the provider cooldown.
+func (c *Controller) ReserveProbe(ctx context.Context, provider, accountKey, proxyHash string) (func(), *ProbeToken, bool) {
+	d := c.Admit(provider, accountKey, proxyHash)
+	if !d.Allowed {
+		return nil, nil, false
 	}
 	release, err := Acquire(ctx, SemaphoreKey(provider, accountKey, proxyHash), c.SemaphoreOptions())
 	if err != nil {
 		// The slot was refused, which is not a provider failure: the breaker
-		// must not be charged for this account's queue being full.
-		return nil, false
+		// must not be charged for this account's queue being full. Return the
+		// probe slot too, or the breaker waits for a probe that never ran.
+		d.Probe.Release()
+		return nil, nil, false
 	}
-	return release, true
+	return release, d.Probe, true
 }
 
 // ReserveForKey is Reserve with the client key's fair-share weight attached
@@ -123,14 +137,45 @@ func (c *Controller) Reserve(ctx context.Context, provider, accountKey, proxyHas
 // ledger the drain is the FIFO order Reserve always ran. The breaker is
 // consulted first, exactly as Reserve does.
 func (c *Controller) ReserveForKey(ctx context.Context, provider, accountKey, proxyHash, clientKey string) (func(), bool) {
-	if d := c.Admit(provider, accountKey, proxyHash); !d.Allowed {
-		return nil, false
+	release, _, ok := c.ReserveForKeyProbe(ctx, provider, accountKey, proxyHash, clientKey)
+	return release, ok
+}
+
+// ReserveForKeyProbe is ReserveForKey plus the HALF_OPEN probe token.
+func (c *Controller) ReserveForKeyProbe(ctx context.Context, provider, accountKey, proxyHash, clientKey string) (func(), *ProbeToken, bool) {
+	d := c.Admit(provider, accountKey, proxyHash)
+	if !d.Allowed {
+		return nil, nil, false
 	}
 	release, err := AcquireWeighted(ctx, SemaphoreKey(provider, accountKey, proxyHash), c.SemaphoreOptions(), fairshare.Share(clientKey))
 	if err != nil {
-		return nil, false
+		d.Probe.Release()
+		return nil, nil, false
 	}
-	return release, true
+	return release, d.Probe, true
+}
+
+// ReportProbeSuccess records a successful HALF_OPEN probe against the provider
+// breaker and releases the account slot. The breaker closes only if the token
+// still belongs to the current HALF_OPEN cycle.
+func (c *Controller) ReportProbeSuccess(provider, accountKey, proxyHash string, release func(), probe *ProbeToken) {
+	if release != nil {
+		release()
+	}
+	BreakerFor(provider, c.Breaker).RecordProbeSuccess(probe)
+}
+
+// ReportProbeFailure records a failed HALF_OPEN probe against the provider
+// breaker and releases the account slot. The token binds the failure to the
+// cycle it was admitted in, so a straggler cannot reopen a newer cycle.
+func (c *Controller) ReportProbeFailure(provider, accountKey, proxyHash string, release func(), probe *ProbeToken, status int) {
+	if release != nil {
+		release()
+	}
+	if status != 0 && !IsProviderFailureStatus(status) {
+		return
+	}
+	BreakerFor(provider, c.Breaker).RecordProbeFailure(probe)
 }
 
 // ReportSuccess records a successful upstream call against the provider breaker

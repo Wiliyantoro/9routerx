@@ -4,9 +4,9 @@ package chat
 import (
 	"context"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // resolveJailbreak returns the injection document for a request, or nil when

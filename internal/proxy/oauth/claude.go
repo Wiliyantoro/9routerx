@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 const claudeTokenURL = "https://api.anthropic.com/v1/oauth/token"
@@ -39,7 +39,7 @@ func refreshClaude(ctx context.Context, p *Params) (*TokenResult, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := p.Client.Do(req)
+	resp, err := refreshHTTPClient(p.Client).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("claude POST: %w", err)
 	}

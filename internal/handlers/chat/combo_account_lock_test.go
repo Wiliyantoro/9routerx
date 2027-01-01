@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // comboLockSeedConnection inserts one connection for comboLockRetryable

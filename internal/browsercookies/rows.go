@@ -97,6 +97,7 @@ type chromiumRow struct {
 func readChromiumRows(ctx context.Context, db *sql.DB, domain string) ([]chromiumRow, error) {
 	rows, err := db.QueryContext(ctx, `SELECT host_key, name, encrypted_value, value, COALESCE(has_expires, 0), COALESCE(expires_utc, 0)
 		FROM cookies WHERE host_key = ? OR host_key LIKE ?`, domain, "%."+domain)
+	hasExpiryColumns := err == nil
 	if err != nil {
 		// An older table has no expiry columns.
 		rows, err = db.QueryContext(ctx, `SELECT host_key, name, encrypted_value, value FROM cookies WHERE host_key = ? OR host_key LIKE ?`, domain, "%."+domain)
@@ -110,16 +111,20 @@ func readChromiumRows(ctx context.Context, db *sql.DB, domain string) ([]chromiu
 	var out []chromiumRow
 	for rows.Next() {
 		var row chromiumRow
-		var hasExpires int64
-		if err := rows.Scan(&row.host, &row.name, &row.encrypted, &row.plain, &hasExpires, &row.expiresUTC); err != nil {
-			continue
-		}
-		if hasExpires != 0 && row.expiresUTC > 0 {
-			unixSec := (row.expiresUTC / 1_000_000) - chromiumEpochOffsetSec
-			if unixSec <= now {
-				continue
+		if hasExpiryColumns {
+			var hasExpires int64
+			if err := rows.Scan(&row.host, &row.name, &row.encrypted, &row.plain, &hasExpires, &row.expiresUTC); err != nil {
+				return nil, err
 			}
-			row.expiresUnix = unixSec
+			if hasExpires != 0 && row.expiresUTC > 0 {
+				unixSec := (row.expiresUTC / 1_000_000) - chromiumEpochOffsetSec
+				if unixSec <= now {
+					continue
+				}
+				row.expiresUnix = unixSec
+			}
+		} else if err := rows.Scan(&row.host, &row.name, &row.encrypted, &row.plain); err != nil {
+			return nil, err
 		}
 		out = append(out, row)
 	}

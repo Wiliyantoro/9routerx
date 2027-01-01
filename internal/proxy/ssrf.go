@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/netguard"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/netguard"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -89,10 +89,36 @@ func NewSafeDialer() *net.Dialer {
 func NewSafeDialerForProxy(proxyURL string) *net.Dialer {
 	if proxyURL != "" {
 		if u, err := url.Parse(proxyURL); err == nil && u.Host != "" {
-			return newSafeDialerForProxy(newProxyAllowlist(u.Host))
+			return newSafeDialerForProxy(newProxyAllowlist(proxyAllowlistHost(u)))
 		}
 	}
 	return NewSafeDialer()
+}
+
+// proxyAllowlistHost renders a proxy URL's host as "host:port" with the
+// scheme's default port when the URL omitted one (M-05). A bare host used to
+// exempt that host on EVERY port — including the dashboard's own — for any
+// target that resolved to it; the dial address always carries a port, so the
+// allowlist must too.
+func proxyAllowlistHost(u *url.URL) string {
+	if u == nil || u.Host == "" {
+		return ""
+	}
+	if _, _, err := net.SplitHostPort(u.Host); err == nil {
+		return u.Host
+	}
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "https":
+			port = "443"
+		case "socks5", "socks5h", "socks4", "socks4a":
+			port = "1080"
+		default:
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
 
 // proxyAllowlist holds the outbound-proxy endpoints a transport is allowed to
@@ -140,6 +166,12 @@ func newProxyAllowlist(hosts ...string) *proxyAllowlist {
 // resolves to a public IP is never blocked to begin with.
 func (a *proxyAllowlist) allow(hostPort string) {
 	if a == nil || hostPort == "" {
+		return
+	}
+	// A bare host (no port) must never exempt every port on that address
+	// (M-05). Callers normalise through proxyAllowlistHost; an entry without a
+	// port is dropped here rather than widening the exemption.
+	if _, _, err := net.SplitHostPort(hostPort); err != nil {
 		return
 	}
 	a.mu.Lock()
@@ -359,7 +391,7 @@ func ambientProxyURL() *url.URL {
 // ambientProxyAllowlist permits the environment's own proxy endpoint.
 func ambientProxyAllowlist() *proxyAllowlist {
 	if u := ambientProxyURL(); u != nil {
-		return newProxyAllowlist(u.Host)
+		return newProxyAllowlist(proxyAllowlistHost(u))
 	}
 	return nil
 }
@@ -556,7 +588,7 @@ func NewSafeTransportForProxy(proxyURL string) *http.Transport {
 	if proxyURL != "" {
 		if u, err := url.Parse(proxyURL); err == nil && u.Host != "" {
 			t.Proxy = http.ProxyURL(u)
-			t.DialContext = newSafeDialerForProxyWithCache(newProxyAllowlist(u.Host), sharedAddrCache).DialContext
+			t.DialContext = newSafeDialerForProxyWithCache(newProxyAllowlist(proxyAllowlistHost(u)), sharedAddrCache).DialContext
 			return t
 		}
 	}

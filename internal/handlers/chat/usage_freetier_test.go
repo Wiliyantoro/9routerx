@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // TestLogUsage_IncrementsFreeTierCounter pins the FASE 10.1 hook: a successful

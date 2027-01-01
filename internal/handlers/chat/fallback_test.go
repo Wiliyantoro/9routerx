@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/tokensaver"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
 )
 
 // seedConnDB inserts a single active connection for the given provider pointing at upstream.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // seedBurnRowAt writes one usageHistory row at a chosen instant. The burn
@@ -79,5 +79,58 @@ func TestBurnRateServedFromCachedWindow(t *testing.T) {
 	third := burnRateJSON(t, repo)
 	if got := burnNumber(third, "tokens"); got != 500 {
 		t.Errorf("tokens with an out-of-window row = %v, want 500", got)
+	}
+}
+
+// TestBurnRateErrorLeavesCacheUnchanged pins the error path of the delta
+// advance: when the second read fails, the aged-out rows must not already have
+// been subtracted nor the cutoff advanced, otherwise the cache holds a window
+// that looks fresh (new cutoff, old watermark) but was never reconciled.
+func TestBurnRateErrorLeavesCacheUnchanged(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	resetBurnRateCache()
+	t.Cleanup(resetBurnRateCache)
+
+	base := time.Now().UTC().Truncate(time.Second)
+	seedBurnRowAt(t, repo, base.Add(-2*time.Hour), 200, 100, 0.40)
+	// Ages out of the window on the next call, so the advance has real work to
+	// do before the second read fails.
+	seedBurnRowAt(t, repo, base.Add(-24*time.Hour+time.Minute), 10, 5, 0.01)
+
+	if _, _, err := burnRates.totals(repo, base); err != nil {
+		t.Fatalf("warm totals: %v", err)
+	}
+	burnRates.mu.Lock()
+	warmTokens, warmCost := burnRates.tokens, burnRates.cost
+	warmCutoff, warmWatermark := burnRates.cutoff, burnRates.watermark
+	burnRates.mu.Unlock()
+
+	// A cost the float64 scan rejects makes the delta read fail, after the
+	// aged-out read has already run.
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO usageHistory (timestamp, provider, model, connectionId, apiKey, endpoint, promptTokens, completionTokens, cost, status, tokens)
+		 VALUES (?, 'openai', 'gpt-5.5', 'conn-1', 'sk-1', '/v1/chat/completions', 1, 1, 'not-a-number', 'success', '{}')`,
+		base.Add(time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatalf("seed unscannable row: %v", err)
+	}
+
+	if _, _, err := burnRates.totals(repo, base.Add(2*time.Minute)); err == nil {
+		t.Fatal("totals error = nil, want the delta read to fail")
+	}
+
+	burnRates.mu.Lock()
+	gotTokens, gotCost := burnRates.tokens, burnRates.cost
+	gotCutoff, gotWatermark := burnRates.cutoff, burnRates.watermark
+	burnRates.mu.Unlock()
+
+	if gotTokens != warmTokens || gotCost != warmCost {
+		t.Errorf("totals after a failed read = (%d, %v), want the warmed (%d, %v)", gotTokens, gotCost, warmTokens, warmCost)
+	}
+	if gotCutoff != warmCutoff {
+		t.Errorf("cutoff after a failed read = %q, want the warmed %q", gotCutoff, warmCutoff)
+	}
+	if gotWatermark != warmWatermark {
+		t.Errorf("watermark after a failed read = %q, want the warmed %q", gotWatermark, warmWatermark)
 	}
 }

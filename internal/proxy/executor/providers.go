@@ -2,7 +2,6 @@
 package executor
 
 import (
-	"9routerx/proxy/internal/log"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -11,6 +10,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
 	"io"
 	"math"
 	"net/http"
@@ -22,10 +22,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // jsonErrorBody renders an error payload as JSON.

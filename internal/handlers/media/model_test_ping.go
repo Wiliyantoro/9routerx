@@ -2,12 +2,12 @@
 package media
 
 import (
-	"9routerx/proxy/internal/db"
 	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // The dashboard's per-model Test button pings a model through the same endpoint

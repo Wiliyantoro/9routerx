@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // newPoolTransport builds the transport shape the chat handler caches per

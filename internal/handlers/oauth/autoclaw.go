@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // AutoClaw's desktop client signs every model request with a client-side
@@ -232,8 +232,8 @@ func (h *OAuthHandler) HandleAutoclawExchange(w http.ResponseWriter, r *http.Req
 		DeviceID    string `json:"deviceId"`
 		Name        string `json:"name"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	if body.Code == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing code parameter")

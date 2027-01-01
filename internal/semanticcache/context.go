@@ -4,7 +4,7 @@ package semanticcache
 import (
 	"context"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 type cachedReqKey struct{}

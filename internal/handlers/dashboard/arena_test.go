@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // arenaFixture boots a handler with one active API-key connection pointing at
@@ -124,6 +124,50 @@ func TestArenaRunSkipsNonAPIKeyMembers(t *testing.T) {
 	// cookie member must not.
 	if dialed != 1 {
 		t.Errorf("the arena dialed %d members, want exactly the API-key one", dialed)
+	}
+}
+
+// A member that completes with an empty Member string must keep its result:
+// the old completeness check tested Member == "", so it overwrote a real
+// answer (here the skip reason) with "worker did not produce a result". The
+// done flag is what distinguishes an unfinished slot from a finished one.
+func TestArenaRunKeepsCompletedResultWithEmptyMember(t *testing.T) {
+	_, router, cleanup := arenaFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the arena dialed for an invalid member")
+	})
+	defer cleanup()
+
+	res := arenaCall(t, router, map[string]any{
+		"prompt":  "hi",
+		"members": []string{""},
+	})
+	first := res["results"].([]any)[0].(map[string]any)
+	if first["skipped"] != "member is not an alias/model pair" {
+		t.Errorf("skipped = %v, want the member-shape reason", first["skipped"])
+	}
+	if first["error"] != nil {
+		t.Errorf("error = %v, want no incomplete-worker error", first["error"])
+	}
+}
+
+// A worker that panics leaves its slot unfinished; the handler must mark that
+// slot instead of returning a zero result. The nil Repo makes the first arena
+// lookup panic inside the worker goroutine.
+func TestArenaRunMarksUnfinishedWorker(t *testing.T) {
+	h := &DashboardHandler{}
+	router := chi.NewRouter()
+	router.Post("/api/arena/run", h.HandleArenaRun)
+
+	res := arenaCall(t, router, map[string]any{
+		"prompt":  "hi",
+		"members": []string{"alias/model"},
+	})
+	first := res["results"].([]any)[0].(map[string]any)
+	if first["member"] != "alias/model" {
+		t.Errorf("member = %v, want the requested member", first["member"])
+	}
+	if first["error"] != "worker did not produce a result" {
+		t.Errorf("error = %v, want the unfinished-worker marker", first["error"])
 	}
 }
 

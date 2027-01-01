@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // ConnectURLOptions are the inputs to URL validation that are not the URL

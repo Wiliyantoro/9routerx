@@ -23,7 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type Config struct {
@@ -101,8 +101,7 @@ const (
 // eventProbe reads the fields that carry content across the three wire shapes
 // the gateway serves: Chat Completions, Claude Messages and Responses.
 type eventProbe struct {
-	Type  string          `json:"type"`
-	Error json.RawMessage `json:"error"`
+	Type string `json:"type"`
 	// OpenAI chat
 	Choices []struct {
 		Text  string `json:"text"` // legacy completions
@@ -138,16 +137,20 @@ func classifyEvent(payload []byte) eventKind {
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("[DONE]")) {
 		return evNone
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
+		return evNone
+	}
+	if rawJSONHasValue(raw["error"]) {
+		return evError
+	}
+	var typ string
+	if err := json.Unmarshal(raw["type"], &typ); err == nil && (typ == "error" || typ == "response.failed") {
+		return evError
+	}
 	var ev eventProbe
 	if err := json.Unmarshal(trimmed, &ev); err != nil {
 		return evNone
-	}
-	switch ev.Type {
-	case "error", "response.failed":
-		return evError
-	}
-	if rawJSONHasValue(ev.Error) {
-		return evError
 	}
 
 	if len(ev.Choices) > 0 {
@@ -341,16 +344,32 @@ func loadPayloadFile(path string) ([]byte, error) {
 }
 
 // completeBody reports whether a response carries a terminal event or a
-// well-formed JSON document. A body cut short by maxBody, a dead socket, or a
-// proxy that stopped mid-stream is not a success — counting it as one is how a
-// truncated run reports a fake speedup.
+// well-formed JSON document, and no error event. A body cut short by maxBody,
+// a dead socket, or a proxy that stopped mid-stream is not a success — and
+// neither is a 200 carrying an error payload: the request failed, only the
+// transport succeeded. Counting either as success is how a truncated or
+// rejected run reports a fake speedup.
 func completeBody(stream bool, body []byte) bool {
 	if len(body) == 0 {
 		return false
 	}
 	if !stream {
 		var v any
-		return json.Unmarshal(body, &v) == nil
+		if err := json.Unmarshal(body, &v); err != nil {
+			return false
+		}
+		return classifyEvent(body) != evError
+	}
+	errored := false
+	_ = proxy.ScanStreamEvents(bytes.NewReader(body), func(ev proxy.SSEEvent) bool {
+		if ev.Event == "error" || classifyEvent(ev.Data) == evError {
+			errored = true
+			return false
+		}
+		return true
+	})
+	if errored {
+		return false
 	}
 	return bytes.Contains(body, []byte("data: [DONE]")) ||
 		bytes.Contains(body, []byte(`"type":"message_stop"`)) ||

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 const modelLockPrefix = "modelLock_"
@@ -31,9 +31,15 @@ func modelLockDataKey(model string) string {
 // Also stores backoffLevel. Matches Next.js markAccountUnavailable.
 // The stored data is readable by the shared Next.js dashboard.
 func (r *Repo) LockConnectionModel(connID, model string, durationSec int, backoffLevel int) error {
+	return r.LockConnectionModelContext(context.Background(), connID, model, durationSec, backoffLevel)
+}
+
+// LockConnectionModelContext is LockConnectionModel bound to the caller's
+// context.
+func (r *Repo) LockConnectionModelContext(ctx context.Context, connID, model string, durationSec int, backoffLevel int) error {
 	lockedUntil := time.Now().UTC().Add(time.Duration(durationSec) * time.Second).Format(time.RFC3339)
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := r.db.ExecContext(context.Background(),
+	_, err := r.db.ExecContext(ctx,
 		`UPDATE providerConnections SET data = json_set(data, ?, ?, '$.backoffLevel', ?), updatedAt = ? WHERE id = ?`,
 		modelLockDataKey(model), lockedUntil, backoffLevel, now, connID,
 	)
@@ -215,8 +221,14 @@ func (r *Repo) IsConnectionModelLocked(connID, model string) (bool, error) {
 // modelLock_<model> to null and resetting backoffLevel to 0.
 // Matches Next.js clearAccountError behavior.
 func (r *Repo) UnlockConnectionModel(connID, model string) error {
+	return r.UnlockConnectionModelContext(context.Background(), connID, model)
+}
+
+// UnlockConnectionModelContext is UnlockConnectionModel bound to the caller's
+// context.
+func (r *Repo) UnlockConnectionModelContext(ctx context.Context, connID, model string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := r.db.ExecContext(context.Background(),
+	_, err := r.db.ExecContext(ctx,
 		`UPDATE providerConnections SET data = json_set(data, ?, json('null'), '$.backoffLevel', 0), updatedAt = ? WHERE id = ?`,
 		modelLockDataKey(model), now, connID,
 	)
@@ -270,8 +282,14 @@ func (r *Repo) ResetConnectionHealthState(connID string) error {
 // GetConnectionBackoffLevel reads the backoffLevel from a connection's data.
 // Returns 0 when not set or on error.
 func (r *Repo) GetConnectionBackoffLevel(connID string) int {
+	return r.GetConnectionBackoffLevelContext(context.Background(), connID)
+}
+
+// GetConnectionBackoffLevelContext is GetConnectionBackoffLevel bound to the
+// caller's context.
+func (r *Repo) GetConnectionBackoffLevelContext(ctx context.Context, connID string) int {
 	var rawData string
-	err := r.db.QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&rawData)
+	err := r.db.QueryRowContext(ctx, "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&rawData)
 	if err != nil {
 		return 0
 	}

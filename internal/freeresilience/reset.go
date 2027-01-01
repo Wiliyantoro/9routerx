@@ -33,6 +33,12 @@ const (
 	KeylessCooldownMax  = 15 * time.Minute
 )
 
+// maxResetHeaderSeconds is the largest whole-second value whose nanosecond
+// product still fits in a time.Duration. The bound is computed with integer
+// division: comparing against float64(math.MaxInt64/time.Second) avoids the
+// 2^63 rounding that would turn a clamp into MinInt64.
+const maxResetHeaderSeconds = float64(math.MaxInt64 / int64(time.Second))
+
 // ResetForRegime computes when a provider that just hit its limit is expected
 // to serve again, from the regime the catalogue documents for it.
 //
@@ -177,8 +183,12 @@ func ResetHeaderDuration(header http.Header, now time.Time) (time.Duration, bool
 		if v == "" {
 			continue
 		}
-		// Delta seconds: "60", "1.5".
+		// Delta seconds: "60", "1.5". An unbounded value ("Inf", "1e308")
+		// overflows the nanosecond product, so clamp before converting.
 		if secs, err := strconv.ParseFloat(v, 64); err == nil && secs > 0 {
+			if secs >= maxResetHeaderSeconds {
+				return time.Duration(math.MaxInt64), true
+			}
 			return time.Duration(secs * float64(time.Second)), true
 		}
 		// HTTP date.

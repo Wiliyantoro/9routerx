@@ -21,8 +21,8 @@ package policy
 import (
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // PlanSource loads one plan by id. *db.Repo satisfies it.

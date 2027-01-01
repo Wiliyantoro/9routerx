@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 const (

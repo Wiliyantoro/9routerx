@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // AlertEventType is the webhook event the daily alert dispatches. It is not

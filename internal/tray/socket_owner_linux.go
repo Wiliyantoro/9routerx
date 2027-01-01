@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 // init installs the Linux L2 lookup: the only platform in x/sys where "which

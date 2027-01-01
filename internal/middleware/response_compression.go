@@ -117,7 +117,22 @@ func (c *compressingResponseWriter) Flush() {
 }
 
 func (c *compressingResponseWriter) finish() {
+	if !c.wroteHeader {
+		c.wroteHeader = true
+		c.status = http.StatusOK
+	}
+	if c.status == 0 {
+		c.status = http.StatusOK
+	}
 	if c.passthrough {
+		c.flushBuffered()
+		return
+	}
+	// The handler may have already encoded the body (the static-asset handler
+	// serves pre-compressed .br/.gz files and sets Content-Encoding). Gzipping
+	// again and relabelling would corrupt it.
+	if c.Header().Get("Content-Encoding") != "" {
+		c.ResponseWriter.WriteHeader(c.status)
 		c.flushBuffered()
 		return
 	}

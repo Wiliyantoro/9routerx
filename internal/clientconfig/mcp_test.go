@@ -45,7 +45,11 @@ func TestMCPServersReachTheClientsThatCarryThem(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read target: %v", err)
 			}
-			for _, want := range []string{"files", "npx", "server-filesystem", "s3cret"} {
+			wantName := "files"
+			if tool == "crush" {
+				wantName = "9router-files"
+			}
+			for _, want := range []string{wantName, "npx", "server-filesystem", "s3cret"} {
 				if !strings.Contains(string(b), want) {
 					t.Errorf("%s: config missing %q:\n%s", tool, want, b)
 				}

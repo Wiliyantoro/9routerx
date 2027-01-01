@@ -43,15 +43,7 @@ var auditClock = func() time.Time { return time.Now().UTC() }
 // the error — but the entry is still written as completely as the caller
 // provided it.
 func (r *Repo) InsertAuditLog(ctx context.Context, entry AuditLogEntry) error {
-	if entry.Timestamp == "" {
-		entry.Timestamp = auditClock().Format(time.RFC3339Nano)
-	}
-	if _, err := r.db.ExecContext(ctx,
-		`INSERT INTO auditLog (timestamp, actor, action, target, beforeJSON, afterJSON, ip)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		entry.Timestamp, entry.Actor, entry.Action, entry.Target,
-		entry.BeforeJSON, entry.AfterJSON, entry.IP,
-	); err != nil {
+	if err := r.RecordAuditChainEntry(ctx, entry); err != nil {
 		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil
@@ -122,12 +114,18 @@ func (r *Repo) PruneAuditLogs(ctx context.Context, retentionDays int) (int64, er
 
 // ClearAuditLogsBefore deletes every audit entry stamped before cutoff. An
 // RFC3339 timestamp is required so a value from the UI cannot drop the whole
-// table by accident when it is meant to be partial.
+// table by accident when it is meant to be partial. The cutoff is normalized
+// to UTC before the string comparison (stored stamps are UTC) and a future
+// cutoff is rejected: it would otherwise delete the whole table.
 func (r *Repo) ClearAuditLogsBefore(ctx context.Context, cutoff string) (int64, error) {
-	if _, err := time.Parse(time.RFC3339, cutoff); err != nil {
+	parsed, err := time.Parse(time.RFC3339, cutoff)
+	if err != nil {
 		return 0, fmt.Errorf("clear audit logs: invalid RFC3339 cutoff %q: %w", cutoff, err)
 	}
-	return r.pruneAuditLogsBefore(ctx, cutoff)
+	if parsed.After(auditClock()) {
+		return 0, fmt.Errorf("clear audit logs: cutoff %q is in the future", cutoff)
+	}
+	return r.pruneAuditLogsBefore(ctx, parsed.UTC().Format(time.RFC3339Nano))
 }
 
 // ClearAllAuditLogs removes the entire audit trail. The hash-chain verify

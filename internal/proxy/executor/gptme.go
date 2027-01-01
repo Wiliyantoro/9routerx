@@ -15,9 +15,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // GPT.me keyless free lane (xrouter A1). The endpoint answers anonymously:
@@ -355,7 +355,7 @@ func ForwardGptme(w http.ResponseWriter, req *Request) error {
 // removed, and exactly one [DONE] terminates the stream. For a non-streaming
 // caller it aggregates instead, and an empty answer is a 502.
 func streamGptmeResponse(w http.ResponseWriter, upstream io.Reader, model string, isStream bool, promptTokens int) error {
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
 	flusher, isFlusher := w.(http.Flusher)

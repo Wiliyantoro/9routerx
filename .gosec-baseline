@@ -1,0 +1,1 @@
+652  # gosec issue baseline (linux CI count, gosec v2.31.0). Regenerate: go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0 && gosec -fmt json -out /tmp/gosec.json ./... && python3 -c 'import json;print(len(json.load(open("/tmp/gosec.json")).get("Issues") or []))' (on Windows prefix gosec with GOOS=linux; a local Windows scan reports 7 extra windows-only findings)

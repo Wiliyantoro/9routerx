@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // Upstream b08f12d5: the codex image lane resolves the ChatGPT plan at request

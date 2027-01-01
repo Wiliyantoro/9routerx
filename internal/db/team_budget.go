@@ -46,16 +46,25 @@ func (r *Repo) TeamUsageReport(ctx context.Context, teamID, startISO, endISO str
 	if r == nil || r.db == nil || teamID == "" {
 		return report, fmt.Errorf("teams: usage report: nil repo or empty team id")
 	}
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT COALESCE(apiKey, ''), COUNT(*),
-		        COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0),
-		        COALESCE(SUM(promptTokens), 0), COALESCE(SUM(completionTokens), 0),
-		        COALESCE(SUM(cost), 0)
-		   FROM usageHistory
-		  WHERE billingTeamId = ? AND timestamp >= ? AND timestamp <= ?
-		  GROUP BY COALESCE(apiKey, '')`,
-		teamID, startISO, endISO,
-	)
+	// Empty bounds mean unbounded: the MCP all-time report calls this with
+	// both bounds empty, and comparing timestamps to '' matches no row.
+	query := `SELECT COALESCE(apiKey, ''), COUNT(*),
+	        COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0),
+	        COALESCE(SUM(promptTokens), 0), COALESCE(SUM(completionTokens), 0),
+	        COALESCE(SUM(cost), 0)
+	   FROM usageHistory
+	  WHERE billingTeamId = ?`
+	args := []any{teamID}
+	if startISO != "" {
+		query += ` AND timestamp >= ?`
+		args = append(args, startISO)
+	}
+	if endISO != "" {
+		query += ` AND timestamp <= ?`
+		args = append(args, endISO)
+	}
+	query += ` GROUP BY COALESCE(apiKey, '')`
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return report, fmt.Errorf("teams: usage report %s: %w", teamID, err)
 	}

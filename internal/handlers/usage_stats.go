@@ -2,14 +2,14 @@
 package handlers
 
 import (
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
 	"database/sql"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 	"math"
 	"net/http"
 	"net/url"

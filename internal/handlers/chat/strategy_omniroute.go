@@ -2,9 +2,9 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/log"
 	"context"
 	"crypto/rand"
+	"github.com/yanstd888/9routerx/internal/log"
 	"math"
 	"math/big"
 	"sort"
@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/pricing"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/routing"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/routing"
 )
 
 // strategy_omniroute.go wires the four omniroute routing strategies into the

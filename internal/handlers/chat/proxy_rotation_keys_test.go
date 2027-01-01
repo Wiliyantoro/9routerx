@@ -4,7 +4,7 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // poolRotationDB builds a repo holding an active pool, plus a settings row with

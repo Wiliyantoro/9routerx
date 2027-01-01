@@ -251,6 +251,13 @@ func splitCells(line string, delim byte) []string {
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; {
 		case inQuote:
+			if c == '\\' && i+1 < len(line) {
+				// A backslash escape (GCF quoted strings and JSON
+				// attachments both use them): the next byte is data,
+				// never a quote or a delimiter.
+				i++
+				continue
+			}
 			if c == '"' {
 				// Lookahead: "" stays inside the quote, a lone " closes it.
 				if i+1 < len(line) && line[i+1] == '"' {

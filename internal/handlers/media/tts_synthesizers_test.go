@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 func TestTTS_EdgeTTS_Success(t *testing.T) {
@@ -176,6 +176,21 @@ func TestLiveTTS_Edge(t *testing.T) {
 	}
 	if len(audio) < 100 {
 		t.Errorf("expected > 100 bytes, got %d", len(audio))
+	}
+}
+
+func TestEdgeTTSSSML_EscapesMarkup(t *testing.T) {
+	ssml := edgeTTSSSML("Tom & Jerry <x>", "en-US-AriaNeural")
+	if !strings.Contains(ssml, "Tom &amp; Jerry &lt;x&gt;") {
+		t.Fatalf("text was not XML-escaped: %q", ssml)
+	}
+	if strings.Contains(ssml, "<x>") {
+		t.Fatalf("raw markup survived escaping: %q", ssml)
+	}
+
+	voiceSSML := edgeTTSSSML("hello", "en-US' onload='x")
+	if strings.Contains(voiceSSML, "onload='x") || !strings.Contains(voiceSSML, "onload=&#39;x") {
+		t.Fatalf("voice attribute was not XML-escaped: %q", voiceSSML)
 	}
 }
 

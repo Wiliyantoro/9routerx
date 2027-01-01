@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // authTestEnv pins the JWT secret and data dir so session cookies are
@@ -38,6 +38,7 @@ func postLogin(t *testing.T, h *DashboardHandler, password string) *httptest.Res
 	t.Helper()
 	body := `{"password":` + mustJSON(t, password) + `}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
+	req.Host = "127.0.0.1:20128"
 	rec := httptest.NewRecorder()
 	h.HandleAuthLogin(rec, req)
 	return rec

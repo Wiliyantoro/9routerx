@@ -4,7 +4,7 @@ package chat
 import (
 	"strings"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Model-family fallback grouping (N9): a combo ladder that crosses a model

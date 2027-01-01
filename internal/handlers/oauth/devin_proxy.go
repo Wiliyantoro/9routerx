@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 var devinLoopback = &codexProxy{port: devinLoopbackPort, sessions: map[string]*codexSession{}}

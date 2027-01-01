@@ -2,19 +2,24 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/middleware"
 	"bytes"
+	"errors"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/middleware"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // multimodalPath returns the sub-endpoint URL for a multimodal service.
@@ -29,7 +34,7 @@ func multimodalPath(cfg *providers.ProviderConfig, path string) string {
 	case path == "/audio/transcriptions" && cfg.STTURL != "":
 		return cfg.STTURL
 	case strings.HasPrefix(path, "/videos") && cfg.VideoURL != "":
-		return cfg.VideoURL
+		return strings.TrimRight(cfg.VideoURL, "/") + strings.TrimPrefix(path, "/videos")
 	}
 	if strings.Contains(cfg.BaseURL, "/chat/completions") {
 		return strings.Replace(cfg.BaseURL, "/chat/completions", path, 1)
@@ -103,6 +108,34 @@ func statusForModelErr(err error) int {
 	}
 }
 
+// upstreamErrorDetail drops the request URL from *url.Error: the console
+// buffer is readable by every dashboard session, and the URL can carry query
+// credentials. The operation and the transport cause keep the diagnostic value.
+func upstreamErrorDetail(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Op + " " + ue.Err.Error()
+	}
+	return err.Error()
+}
+
+// writeModelResolveError classifies err BEFORE replacing its text (the
+// classifier matches on substrings), logs the original chain, and answers with
+// a fixed sentence. Resolver errors can embed repo/driver text and connection
+// details, so only the status survives to the client.
+func writeModelResolveError(w http.ResponseWriter, err error) {
+	status := statusForModelErr(err)
+	log.Error("chat", "resolve model failed", "error", err)
+	msg := "could not resolve model"
+	switch status {
+	case http.StatusNotFound:
+		msg = "model or connection not found"
+	case http.StatusUnauthorized:
+		msg = "no API key available for this model"
+	}
+	handlerutil.WriteJSONError(w, status, msg)
+}
+
 // forwardMultimodal posts the request body to the given provider sub-path and
 // copies the upstream response (headers + body) back to the client unchanged.
 func (h *ChatHandler) forwardMultimodal(w http.ResponseWriter, r *http.Request, ctx *modelsProviderCtx, path string, body []byte) {
@@ -111,7 +144,8 @@ func (h *ChatHandler) forwardMultimodal(w http.ResponseWriter, r *http.Request, 
 
 	req, err := http.NewRequestWithContext(r.Context(), "POST", url, strings.NewReader(string(finalBody)))
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("create request: %v", err))
+		log.Error("chat", "build multimodal request failed", "error", upstreamErrorDetail(err), "path", path)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to build upstream request")
 		return
 	}
 	req.Header.Set(constants.HeaderContentType, constants.ContentTypeJSON)
@@ -119,7 +153,10 @@ func (h *ChatHandler) forwardMultimodal(w http.ResponseWriter, r *http.Request, 
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", err))
+		// net/http wraps transport failures as *url.Error, which repeats the
+		// full upstream URL; keep that in the log.
+		log.Error("chat", "multimodal upstream request failed", "error", upstreamErrorDetail(err), "path", path)
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "upstream request failed")
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -146,7 +183,7 @@ func (h *ChatHandler) HandleImages(w http.ResponseWriter, r *http.Request) {
 
 	_, ctx, err := h.resolveSingleModel(body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
 		return
 	}
 	h.forwardMultimodal(w, r, ctx, "/images/generations", body)
@@ -163,51 +200,155 @@ func (h *ChatHandler) HandleAudioSpeech(w http.ResponseWriter, r *http.Request) 
 
 	_, ctx, err := h.resolveSingleModel(body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
 		return
 	}
 	h.forwardMultimodal(w, r, ctx, "/audio/speech", body)
 }
 
+// formValueFromBody reads one field from an in-memory multipart or URL-encoded
+// form body, leaving the caller's bytes intact for forwarding.
+func formValueFromBody(body []byte, contentType, key string) string {
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(mediaType, "multipart/"):
+		boundary := params["boundary"]
+		if boundary == "" {
+			return ""
+		}
+		mr := multipart.NewReader(bytes.NewReader(body), boundary)
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				return ""
+			}
+			if part.FormName() == key {
+				val, _ := io.ReadAll(io.LimitReader(part, 1<<20))
+				_ = part.Close()
+				return string(val)
+			}
+			_ = part.Close()
+		}
+	case mediaType == "application/x-www-form-urlencoded":
+		values, err := url.ParseQuery(string(body))
+		if err != nil {
+			return ""
+		}
+		return values.Get(key)
+	default:
+		return ""
+	}
+}
+
+// rewriteMultipartFormField replaces one field in an in-memory multipart or
+// URL-encoded body while preserving every other part byte-for-byte.
+func rewriteMultipartFormField(body []byte, contentType, key, value string) ([]byte, error) {
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return body, nil
+	}
+	switch {
+	case strings.HasPrefix(mediaType, "multipart/"):
+		boundary := params["boundary"]
+		if boundary == "" {
+			return body, nil
+		}
+		mr := multipart.NewReader(bytes.NewReader(body), boundary)
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		if err := mw.SetBoundary(boundary); err != nil {
+			return nil, err
+		}
+		for {
+			part, err := mr.NextPart()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return nil, err
+			}
+			dst, err := mw.CreatePart(part.Header)
+			if err != nil {
+				_ = part.Close()
+				return nil, err
+			}
+			if part.FormName() == key {
+				_, err = io.WriteString(dst, value)
+			} else {
+				_, err = io.Copy(dst, part)
+			}
+			_ = part.Close()
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err := mw.Close(); err != nil {
+			return nil, err
+		}
+		return buf.Bytes(), nil
+	case mediaType == "application/x-www-form-urlencoded":
+		values, err := url.ParseQuery(string(body))
+		if err != nil {
+			return body, nil
+		}
+		values.Set(key, value)
+		return []byte(values.Encode()), nil
+	default:
+		return body, nil
+	}
+}
+
 // HandleAudioTranscriptions forwards /v1/audio/transcriptions (STT) requests upstream.
 func (h *ChatHandler) HandleAudioTranscriptions(w http.ResponseWriter, r *http.Request) {
-	model := r.FormValue("model")
-	if model == "" {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing model")
-		return
-	}
-
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
+
+	contentType := r.Header.Get(constants.HeaderContentType)
+	model := formValueFromBody(body, contentType, "model")
+	if model == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing model")
+		return
+	}
 	modelInfo, err := h.resolveModel(model)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		log.Error("chat", "resolve transcription model failed", "error", err)
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "could not resolve model")
 		return
 	}
 	_, ctx, err := h.buildProviderCtx(modelInfo)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
+		return
+	}
+	finalBody, err := rewriteMultipartFormField(body, contentType, "model", modelInfo.Model)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid multipart form data")
 		return
 	}
 
 	url := multimodalPath(ctx.providerCfg, "/audio/transcriptions")
-	req, err := http.NewRequestWithContext(r.Context(), "POST", url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(r.Context(), "POST", url, bytes.NewReader(finalBody))
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("create request: %v", err))
+		log.Error("chat", "build transcription request failed", "error", upstreamErrorDetail(err))
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to build upstream request")
 		return
 	}
-	if ct := r.Header.Get(constants.HeaderContentType); ct != "" {
-		req.Header.Set(constants.HeaderContentType, ct)
+	if contentType != "" {
+		req.Header.Set(constants.HeaderContentType, contentType)
 	}
 	handlerutil.SetAuthHeader(req, ctx.apiKey, ctx.providerCfg.AuthHeader, ctx.providerCfg.AuthScheme)
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", err))
+		log.Error("chat", "multimodal upstream request failed", "error", upstreamErrorDetail(err))
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "upstream request failed")
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -237,7 +378,7 @@ func (h *ChatHandler) HandleVideoGenerations(w http.ResponseWriter, r *http.Requ
 
 	_, ctx, err := h.resolveSingleModel(body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
 		return
 	}
 	h.forwardMultimodal(w, r, ctx, "/videos/generations", body)
@@ -255,7 +396,7 @@ func (h *ChatHandler) HandleVideoEdits(w http.ResponseWriter, r *http.Request) {
 
 	_, ctx, err := h.resolveSingleModel(body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
 		return
 	}
 	h.forwardMultimodal(w, r, ctx, "/videos/edits", body)
@@ -273,18 +414,36 @@ func (h *ChatHandler) HandleVideoExtensions(w http.ResponseWriter, r *http.Reque
 
 	_, ctx, err := h.resolveSingleModel(body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, statusForModelErr(err), err.Error())
+		writeModelResolveError(w, err)
 		return
 	}
 	h.forwardMultimodal(w, r, ctx, "/videos/extensions", body)
+}
+
+// validVideoRequestID reports whether id is a single safe path segment. The
+// id is concatenated into the upstream video URL that carries the provider
+// credential, and ServeMux hands PathValue the unescaped segment, so "../../x"
+// or "x?foo=bar" would otherwise rewrite the upstream path or query.
+func validVideoRequestID(id string) bool {
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	for _, c := range id {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // HandleVideoGet polls async video job status by request ID.
 // GET /v1/videos/{id}
 func (h *ChatHandler) HandleVideoGet(w http.ResponseWriter, r *http.Request) {
 	requestID := r.PathValue("id")
-	if requestID == "" {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing video request ID")
+	if !validVideoRequestID(requestID) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid video request ID")
 		return
 	}
 
@@ -312,7 +471,7 @@ func (h *ChatHandler) HandleVideoGet(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := h.getProviderConfig(p, connData)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "chat", "failed to load provider config", err, "provider", p)
 		return
 	}
 	apiKey := extractAPIKey(connData)
@@ -323,14 +482,16 @@ func (h *ChatHandler) HandleVideoGet(w http.ResponseWriter, r *http.Request) {
 
 	req, err := http.NewRequestWithContext(r.Context(), "GET", videoURL, nil)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("create request: %v", err))
+		log.Error("chat", "build video status request failed", "error", upstreamErrorDetail(err))
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to build upstream request")
 		return
 	}
 	handlerutil.SetAuthHeader(req, apiKey, cfg.AuthHeader, cfg.AuthScheme)
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", err))
+		log.Error("chat", "video status upstream request failed", "error", upstreamErrorDetail(err), "video_id", requestID)
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "upstream request failed")
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()

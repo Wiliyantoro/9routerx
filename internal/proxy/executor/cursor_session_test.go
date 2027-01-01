@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
 )
 
 // cursorTestDpopJWK builds a fresh P-256 private JWK and its signer.

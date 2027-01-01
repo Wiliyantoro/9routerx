@@ -4,9 +4,9 @@ package chat
 import (
 	"strings"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // An image sent turns ago still rides in the history of every later request,
@@ -59,7 +59,7 @@ var legacyMediaBlockTypes = map[string]bool{
 // input is returned untouched unless a strip actually changed something.
 func maybeStripLegacyMediaBytes(body []byte, candidates []string) []byte {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := json.UnmarshalNumbered(body, &req); err != nil {
 		return body
 	}
 	cleaned, changed := maybeStripLegacyMedia(req, candidates)

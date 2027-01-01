@@ -9,7 +9,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/reversiblerecall"
+	"github.com/yanstd888/9routerx/internal/reversiblerecall"
 )
 
 // Constants matching open-sse/translator/concerns/contextSqueezer.js

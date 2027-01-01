@@ -16,8 +16,11 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"io"
+	"os"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -105,16 +108,24 @@ func pbReadVarint(b []byte) (uint64, int) {
 	var v uint64
 	var shift uint
 	for i, c := range b {
+		// GS-01: a protobuf varint is at most 64 bits wide. A 10th byte above
+		// 1 (or a continuation past the 10th byte) would shift bits out of the
+		// uint64 and silently wrap; reject it as malformed.
+		if i == 9 && c > 1 {
+			return 0, 0
+		}
 		v |= uint64(c&0x7f) << shift
 		if c&0x80 == 0 {
 			return v, i + 1
 		}
 		shift += 7
 		if shift > 63 {
-			return v, i + 1
+			return 0, 0
 		}
 	}
-	return v, len(b)
+	// A truncated varint is malformed: report it (n == 0) instead of
+	// pretending the bytes we saw were a complete value.
+	return 0, 0
 }
 
 // pbDecode splits a protobuf message into fields, stopping at the first
@@ -141,7 +152,13 @@ func pbDecode(data []byte) []pbField {
 			pos += adv
 		case pbWireLen:
 			ln, m := pbReadVarint(data[pos:])
-			if m == 0 || pos+int(ln) > len(data) {
+			// GS-01: check the length against the bytes that remain AFTER the
+			// length varint (len(data)-pos-m) in uint64 before converting to
+			// int. The old `pos+int(ln) > len(data)` checked before `pos += m`
+			// and after an int conversion, so a length equal to the remaining
+			// bytes (or a huge varint wrapping negative) slipped through and
+			// the slice panicked.
+			if m == 0 || pos+m > len(data) || ln > uint64(len(data)-pos-m) {
 				return fields
 			}
 			pos += m
@@ -189,9 +206,16 @@ type cursorFrame struct {
 // incomplete tail (upstream decodeAgentFrames keeps the pending buffer
 // across reads).
 func cursorDecodeFrames(buf []byte) (frames []cursorFrame, rest []byte) {
+	maxFrame := uint64(cursorMaxFrameBytes())
 	for len(buf) >= 5 {
 		flags := buf[0]
 		length := binary.BigEndian.Uint32(buf[1:5])
+		if uint64(length) > maxFrame {
+			// GS-02: a frame that declares more than the cap can never be
+			// accepted; drop it instead of buffering until it arrives.
+			cursorOversizeFrames.Add(1)
+			return frames, nil
+		}
 		if uint64(len(buf)) < 5+uint64(length) {
 			break
 		}
@@ -207,19 +231,60 @@ func cursorDecodeFrames(buf []byte) (frames []cursorFrame, rest []byte) {
 	return frames, buf
 }
 
+// GS-02: decompression is capped. A small gzip/zlib frame can expand by
+// orders of magnitude; the cap bounds the output (and every frame buffer)
+// without rejecting real Cursor payloads. ROUTER_CURSOR_MAX_FRAME overrides
+// the default, clamped to [1 MiB, 64 MiB].
+const (
+	cursorDefaultMaxFrameBytes = 16 << 20
+	cursorMinMaxFrameBytes     = 1 << 20
+	cursorMaxMaxFrameBytes     = 64 << 20
+)
+
+// cursorOversizeFrames counts frames rejected for exceeding the frame cap.
+var cursorOversizeFrames atomic.Uint64
+
+// CursorOversizeFrames returns how many Cursor frames were dropped for
+// exceeding the frame size cap (the EX-02 / GS-02 metric).
+func CursorOversizeFrames() uint64 { return cursorOversizeFrames.Load() }
+
+func cursorMaxFrameBytes() int {
+	if raw := strings.TrimSpace(os.Getenv("ROUTER_CURSOR_MAX_FRAME")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil {
+			if n < cursorMinMaxFrameBytes {
+				n = cursorMinMaxFrameBytes
+			}
+			if n > cursorMaxMaxFrameBytes {
+				n = cursorMaxMaxFrameBytes
+			}
+			return n
+		}
+	}
+	return cursorDefaultMaxFrameBytes
+}
+
+// readCapped reads r up to the frame cap; ok=false when the payload is larger
+// than the cap (the extra byte distinguishes "exactly at the cap" from "over").
+func readCapped(r io.Reader) ([]byte, bool) {
+	limit := cursorMaxFrameBytes()
+	out, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
+	if err != nil || len(out) > limit {
+		cursorOversizeFrames.Add(1)
+		return nil, false
+	}
+	return out, true
+}
+
 // cursorGunzip inflates a gzip member, returning ok=false on a non-gzip
-// payload (a decode guard, mirroring the JS try/catch).
+// payload (a decode guard, mirroring the JS try/catch) or when the inflated
+// output exceeds the frame cap.
 func cursorGunzip(b []byte) ([]byte, bool) {
 	r, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, false
 	}
 	defer func() { _ = r.Close() }()
-	out, err := io.ReadAll(r)
-	if err != nil {
-		return nil, false
-	}
-	return out, true
+	return readCapped(r)
 }
 
 // cursorDecompressPayload mirrors upstream decompressPayload: a GZIP-flagged
@@ -246,19 +311,11 @@ func cursorZlibInflate(b []byte) ([]byte, bool) {
 		return nil, false
 	}
 	defer func() { _ = r.Close() }()
-	out, err := io.ReadAll(r)
-	if err != nil {
-		return nil, false
-	}
-	return out, true
+	return readCapped(r)
 }
 
 func cursorRawInflate(b []byte) ([]byte, bool) {
-	out, err := io.ReadAll(flate.NewReader(bytes.NewReader(b)))
-	if err != nil {
-		return nil, false
-	}
-	return out, true
+	return readCapped(flate.NewReader(bytes.NewReader(b)))
 }
 
 // ─── Chat lane (aiserver.v1.ChatService/StreamUnifiedChatWithTools) ─────────

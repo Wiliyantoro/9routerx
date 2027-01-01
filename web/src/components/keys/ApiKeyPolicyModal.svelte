@@ -1,5 +1,6 @@
 <!-- 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../../lib/i18n.svelte'
   import { api, type APIKey, type APIKeyPolicy, type Plan } from '../../api/client'
   import { Loader2, Save, X } from 'lucide-svelte'
@@ -15,36 +16,36 @@
 
   // 0 means unlimited everywhere, so the initial value of an unset column is
   // 0 rather than blank: the operator sees "no limit" without guessing.
-  let rpm = $state(apiKey.rateLimitRpm ?? 0)
-  let tpm = $state(apiKey.rateLimitTpm ?? 0)
-  let concurrency = $state(apiKey.rateLimitConcurrency ?? 0)
+  let rpm = $state(untrack(() => apiKey.rateLimitRpm ?? 0))
+  let tpm = $state(untrack(() => apiKey.rateLimitTpm ?? 0))
+  let concurrency = $state(untrack(() => apiKey.rateLimitConcurrency ?? 0))
   // The lifetime budget and the concurrency wait are the two governance columns
   // the modal gained alongside the per-window rates. Both read 0 as "unset":
   // no quota, and the server's default queue timeout.
-  let tokenQuota = $state(apiKey.tokenQuota ?? 0)
-  let queueTimeoutMs = $state(apiKey.queueTimeoutMs ?? 0)
+  let tokenQuota = $state(untrack(() => apiKey.tokenQuota ?? 0))
+  let queueTimeoutMs = $state(untrack(() => apiKey.queueTimeoutMs ?? 0))
 
   // serenhope per-key governance (port(serenhope)). The same "0 means
   // unlimited" convention; the whitelist renders as chips and is stored as a
   // JSON array string, the permissions field is a JSON object the operator
   // edits as text.
-  let dailyCostLimit = $state(apiKey.dailyCostLimit ?? 0)
-  let requestLimit = $state(apiKey.requestLimit ?? 0)
-  let requestResetInterval = $state(apiKey.requestResetInterval ?? 0)
-  let ipEntries = $state<string[]>(parseWhitelist(apiKey.ipWhitelist))
+  let dailyCostLimit = $state(untrack(() => apiKey.dailyCostLimit ?? 0))
+  let requestLimit = $state(untrack(() => apiKey.requestLimit ?? 0))
+  let requestResetInterval = $state(untrack(() => apiKey.requestResetInterval ?? 0))
+  let ipEntries = $state<string[]>(untrack(() => parseWhitelist(apiKey.ipWhitelist)))
   let ipDraft = $state('')
-  let systemPrompt = $state(apiKey.systemPrompt ?? '')
-  let permissions = $state(prettyPermissions(apiKey.permissions))
+  let systemPrompt = $state(untrack(() => apiKey.systemPrompt ?? ''))
+  let permissions = $state(untrack(() => prettyPermissions(apiKey.permissions)))
 
   // expiresAt is stored as RFC3339. The input is a plain datetime-local because
   // the browser needs a local time and the server needs UTC; convert at the edge
   // instead of asking the operator to type a timezone.
-  let expiresLocal = $state(toLocalInput(apiKey.expiresAt))
-  let metadata = $state(apiKey.metadata ?? '')
+  let expiresLocal = $state(untrack(() => toLocalInput(apiKey.expiresAt)))
+  let metadata = $state(untrack(() => apiKey.metadata ?? ''))
   // Renaming lives here rather than in the table's row menu: the issue asked
   // for one dialog per key that edits the name and shows the policy, so
   // splitting it across two dialogs would undo that.
-  let name = $state(apiKey.name ?? '')
+  let name = $state(untrack(() => apiKey.name ?? ''))
   let models = $state<string[]>([])
   let modelDraft = $state('')
   let isLoadingModels = $state(false)
@@ -62,7 +63,7 @@
   let hasLoadedHidden = $state(false)
   // F-3 plan assignment. The plan is part of this same policy, so it is loaded
   // on open next to the allowlist rather than behind a second dialog.
-  let planId = $state(apiKey.planId ?? '')
+  let planId = $state(untrack(() => apiKey.planId ?? ''))
   let plans = $state<Plan[]>([])
   let isLoadingPlans = $state(false)
 

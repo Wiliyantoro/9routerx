@@ -92,9 +92,75 @@ func pathLabel(path string) string {
 // ValidateJSONSchema checks a schema carried by a json_schema custom pattern.
 // The dashboard uses it before saving a policy so an invalid document cannot
 // become a silently skipped detector at runtime.
+//
+// This is the strict gate for new writes only. Runtime parsing stays lenient so
+// a stored schema with an unsupported node still enforces its valid siblings
+// instead of being dropped as a whole.
 func ValidateJSONSchema(schemaJSON string) error {
-	_, err := parseSchemaNode(schemaJSON)
-	return err
+	var raw any
+	if err := json.Unmarshal([]byte(schemaJSON), &raw); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	if raw == nil {
+		return fmt.Errorf("json_schema: invalid schema: schema must be a JSON object")
+	}
+	if err := validateRawSchema(raw, "$"); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	if _, err := parseSchemaNode(schemaJSON); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	return nil
+}
+
+// validateRawSchema checks the raw JSON tree so an explicit null can be told
+// apart from an omitted field, and every declared node has a supported type.
+func validateRawSchema(value any, path string) error {
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s: schema must be a JSON object", path)
+	}
+	typeValue, ok := obj["type"]
+	if !ok {
+		return fmt.Errorf("%s: missing type", path)
+	}
+	schemaType, ok := typeValue.(string)
+	if !ok {
+		return fmt.Errorf("%s: type must be a string", path)
+	}
+	switch schemaType {
+	case "object", "array", "string", "number", "boolean", "null":
+	default:
+		return fmt.Errorf("%s: unsupported type %q", path, schemaType)
+	}
+	if properties, ok := obj["properties"]; ok {
+		props, ok := properties.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s.properties: must be an object", path)
+		}
+		for name, child := range props {
+			if err := validateRawSchema(child, path+"."+name); err != nil {
+				return err
+			}
+		}
+	}
+	if items, ok := obj["items"]; ok {
+		if err := validateRawSchema(items, path+"[]"); err != nil {
+			return err
+		}
+	}
+	if required, ok := obj["required"]; ok {
+		list, ok := required.([]any)
+		if !ok {
+			return fmt.Errorf("%s.required: must be an array", path)
+		}
+		for _, item := range list {
+			if _, ok := item.(string); !ok {
+				return fmt.Errorf("%s.required: entries must be strings", path)
+			}
+		}
+	}
+	return nil
 }
 
 // parseSchemaNode decodes the schema JSON a custom pattern carries.

@@ -10,8 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
 )
 
 // sessionsRouter is the dashboard table over a temp database and a temp data
@@ -71,6 +71,18 @@ func TestHandleSessionMemoriesDefaultsToEmpty(t *testing.T) {
 	}
 	if len(parsed.Memories) != 0 {
 		t.Fatalf("memories = %+v, want none", parsed.Memories)
+	}
+}
+
+func TestMemoryStoreSharedPerHandler(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	repo, cleanup := setupTestDB(t)
+	t.Cleanup(cleanup)
+	h := NewDashboardHandler(repo)
+	first := h.memoryStore()
+	second := h.memoryStore()
+	if first != second {
+		t.Fatal("memoryStore returned a new store per call; its mutex cannot serialize concurrent distills")
 	}
 }
 

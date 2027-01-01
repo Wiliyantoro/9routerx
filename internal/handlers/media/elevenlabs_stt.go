@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 // elevenLabsSTTMaxResponseBytes bounds the Scribe answer, including the
@@ -257,11 +257,19 @@ func (h *MediaHandler) handleElevenLabsSTT(w http.ResponseWriter, r *http.Reques
 			if lastErr != nil {
 				return lastErr
 			}
-			return fmt.Errorf("no active connection for %s: %w", provider, err)
+			if err != nil {
+				return fmt.Errorf("no active connection for %s: %w", provider, err)
+			}
+			return fmt.Errorf("no active connection for %s", provider)
 		}
-		if attemptErr := h.tryElevenLabsSTTConn(w, r, form, conn, connData); attemptErr == nil {
+		attemptErr := h.tryElevenLabsSTTConn(w, r, form, conn, connData)
+		if attemptErr == nil {
 			return nil
-		} else if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
+		}
+		// Keep the previous failure when the probe policy asks for it, but
+		// never drop the only error we have: a nil lastErr would end the loop
+		// reporting success after a failed attempt.
+		if lastErr == nil || !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
 			lastErr = attemptErr
 		}
 		if usePinned {

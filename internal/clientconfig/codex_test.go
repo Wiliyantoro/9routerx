@@ -105,6 +105,24 @@ model_provider = "openai"
 	}
 }
 
+// Reset must not remove the user's own subagent model: the adapter never
+// writes agents.default_subagent_model.
+func TestCodexResetKeepsUserSubagentModel(t *testing.T) {
+	home := t.TempDir()
+	path := codexPaths(home).Files[0].Path
+	writeFixture(t, path, "[agents]\ndefault_subagent_model = \"gpt-5-mini\"\n")
+
+	if _, err := newCodexAdapter().Apply(Options{Home: home, BaseURL: "http://h:1", APIKey: "k", Model: "m"}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := newCodexAdapter().Reset(Options{Home: home}); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	if got := readFixture(t, path); !strings.Contains(got, `default_subagent_model = "gpt-5-mini"`) {
+		t.Errorf("Reset removed the user's subagent model:\n%s", got)
+	}
+}
+
 // The legacy agents.subagent key is removed by Apply, because leaving both it
 // and default_subagent_model gives Codex two answers.
 func TestCodexApplyDropsLegacySubagentKey(t *testing.T) {

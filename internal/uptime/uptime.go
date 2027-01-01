@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // DefaultInterval is how often a heartbeat is pushed when the operator has not

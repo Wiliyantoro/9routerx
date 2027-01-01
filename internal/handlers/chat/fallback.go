@@ -2,29 +2,29 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/headroom"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/providers/freemilk"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/reversiblerecall"
-	"9routerx/proxy/internal/securitylog"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/tokensaver"
-	"9routerx/proxy/internal/tokensaver/antislop"
-	"9routerx/proxy/internal/tracing"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/headroom"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/reversiblerecall"
+	"github.com/yanstd888/9routerx/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
+	"github.com/yanstd888/9routerx/internal/tokensaver/antislop"
+	"github.com/yanstd888/9routerx/internal/tracing"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 	"net/http"
 	"regexp"
 	"slices"
@@ -32,7 +32,7 @@ import (
 	"strings"
 	"time"
 
-	internalproxy "9routerx/proxy/internal/proxy"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // StatusClientClosedRequest is the canonical HTTP status for client connection aborts (nginx 499).
@@ -401,6 +401,10 @@ func (h *ChatHandler) handleAccountFallback(
 			continue
 		}
 
+		if isClientCanceled(ctx, lastErr) {
+			return &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
+		}
+
 		var ue *upstreamError
 		if !errors.As(lastErr, &ue) {
 			if !isProbe {
@@ -518,6 +522,9 @@ func (h *ChatHandler) handleAccountFallback(
 	if lastErr != nil {
 		if isProbe && lastFailedID != "" {
 			handlerutil.ProbeConnectionRecorderFrom(ctx).Set(lastFailedID)
+		}
+		if isClientCanceled(ctx, lastErr) {
+			return &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
 		}
 		return opencodeClosureError(provider, model, lastErr)
 	}
@@ -844,10 +851,13 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 
 	if connectionID != "" && provider != "ghe-copilot" && provider != "freemilk" {
 		rekey, _, err := h.refreshOAuthTokenIfExpired(connectionID, apiKey)
-		if err == nil {
-			apiKey = rekey
-		} else {
+		if err != nil {
 			log.Warn("fallback", "OAuth token refresh error", "conn", connectionID, "error", err)
+		}
+		// A failed persist still returns the rotated token: use it for this
+		// request instead of sending the expired one.
+		if rekey != "" {
+			apiKey = rekey
 		}
 	}
 	apiKey = NormalizeProviderToken(provider, apiKey)
@@ -1172,19 +1182,23 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	// A connection bound to a pool that cannot serve traffic must fail before
 	// anything is sent: the first request is the one that would otherwise
 	// escape from the real IP while the error only shows on the next attempt.
-	httpClient, clientErr := h.getClientForConnection(connData)
+	httpClient, clientErr := h.getClientForConnectionContext(ctx, connData)
 	if clientErr != nil {
-		// Marshalled, not concatenated: the pool name is user-supplied and a
-		// quote in it produced a body that no longer parsed as JSON, so both
-		// the client and the diagnostics reader saw "request failed" instead
-		// of why the egress refused the request.
-		errBody, mErr := json.Marshal(map[string]any{
-			"error": map[string]string{"type": "proxy_error", "message": clientErr.Error()},
-		})
-		if mErr != nil {
-			errBody = []byte(`{"error":{"type":"proxy_error","message":"proxy pool unavailable"}}`)
+		if errors.Is(clientErr, context.Canceled) {
+			fwdErr = &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
+		} else {
+			// Marshalled, not concatenated: the pool name is user-supplied and a
+			// quote in it produced a body that no longer parsed as JSON, so both
+			// the client and the diagnostics reader saw "request failed" instead
+			// of why the egress refused the request.
+			errBody, mErr := json.Marshal(map[string]any{
+				"error": map[string]string{"type": "proxy_error", "message": clientErr.Error()},
+			})
+			if mErr != nil {
+				errBody = []byte(`{"error":{"type":"proxy_error","message":"proxy pool unavailable"}}`)
+			}
+			fwdErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: errBody}
 		}
-		fwdErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: errBody}
 		// Failing closed on an unusable pool is a failed upstream attempt, and
 		// upstream records it: the same condition throws out of proxyFetch.js
 		// ("Proxy required but failed"), inside executor.execute, so chatCore.js
@@ -1345,15 +1359,23 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if errors.As(fwdErr, &ue) && ue.StatusCode == http.StatusUnauthorized && connectionID != "" && provider != "freemilk" {
 		var refreshedKey string
 		var rErr error
+		retryWithRefreshedToken := false
 		if provider == "ghe-copilot" {
 			connData, refreshedKey, rErr = h.prepareGHE(ctx, connectionID, connData, true, apiKey)
 			if rErr == nil {
 				providerCfg, rErr = h.getProviderConfig(provider, connData)
 			}
+			retryWithRefreshedToken = rErr == nil
 		} else {
 			refreshedKey, _, rErr = h.forceRefreshOAuthToken(connectionID)
+			if rErr != nil {
+				log.Warn("fallback", "reactive OAuth token refresh error", "conn", connectionID, "error", rErr)
+			}
+			// The rotated token is usable for this request even when its
+			// write-back failed, so do not discard it on that error.
+			retryWithRefreshedToken = refreshedKey != ""
 		}
-		if rErr == nil && refreshedKey != "" && refreshedKey != apiKey {
+		if retryWithRefreshedToken && refreshedKey != "" && refreshedKey != apiKey {
 			// forceRefreshOAuthToken persisted the refreshed provider fields;
 			// re-read them so the retry does not replay the pre-refresh
 			// ConnData (JetBrains authenticates with the rotated Grazie JWT).
@@ -1475,6 +1497,11 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 			log.Debug("fallback", "codex quota refresh failed", "conn", shortConnID(connectionID), "error", qErr)
 		}
 	}
+
+	// A retry after the first guardrail check can still stream into the same
+	// tap. Re-read its verdict here, after every retry path, so a stream cut on
+	// the retry is logged as a policy failure instead of a served turn.
+	fwdErr = guardrailStreamOutcome(gtap, fwdErr)
 
 	latencyMs := time.Since(start).Milliseconds()
 
@@ -1779,12 +1806,10 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 	// and a shared client would need a lock around every field read to stay
 	// correct. Compress itself fails open on every refusal, so the only cost of
 	// not caching is one struct allocation.
-	if h.TokenSaver.HeadroomEnabled() {
-		if url, timeoutMs := h.TokenSaver.HeadroomEndpoint(); url != "" {
-			client := headroom.NewClient(url, "", nil)
-			if next, did, err := client.Compress(ctx, out, "", timeoutMs); err == nil && did {
-				out = next
-			}
+	if enabled, url, timeoutMs, intensity := h.TokenSaver.HeadroomDispatch(); enabled && url != "" {
+		client := headroom.NewClient(url, "", nil)
+		if next, did, err := client.Compress(ctx, out, "", timeoutMs, intensity); err == nil && did {
+			out = next
 		}
 	}
 	// Global system prompt, last in the chain so the prefix stays the first

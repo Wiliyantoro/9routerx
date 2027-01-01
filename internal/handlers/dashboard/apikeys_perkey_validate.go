@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // apikeys_perkey_validate.go validates the serenhope per-key governance fields

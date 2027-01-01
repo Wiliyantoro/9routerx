@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // nodeIDPrefixes and providers.CompatibleNodeWires describe the same set of

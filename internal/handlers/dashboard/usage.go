@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/fetchgate"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/fetchgate"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Live quota reads are paced per provider (issue #30).

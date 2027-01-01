@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Watchdog timings, matching the upstream Node implementation so both

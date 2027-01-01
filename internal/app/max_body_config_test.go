@@ -4,7 +4,7 @@ package app
 import (
 	"testing"
 
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // TestProvideRouterUsesConfiguredBodyLimit pins A1: the router applies the

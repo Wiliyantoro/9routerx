@@ -129,9 +129,8 @@
       await api.createConnection({
         provider: provider.id,
         authType: 'apikey',
-        key: newConnKey.trim(),
+        apiKey: newConnKey.trim(),
         name: newConnName.trim() || undefined,
-        isActive: 1
       })
       showAddConnModal = false
       newConnKey = ''
@@ -279,10 +278,10 @@
     if (kind === 'webFetch') {
       return (provider as any).fetchConfig || null
     }
-    if (kind === 'tts') {
+    if ((kind as string) === 'tts') {
       return (provider as any).ttsConfig || null
     }
-    if (kind === 'stt') {
+    if ((kind as string) === 'stt') {
       return (provider as any).sttConfig || null
     }
     if (kind === 'embedding') {
@@ -353,9 +352,9 @@
       exampleInput = 'A serene lake at sunset'
     } else if (kind === 'image') {
       exampleInput = 'A cute cat wearing a hat'
-    } else if (kind === 'tts') {
+    } else if ((kind as string) === 'tts') {
       exampleInput = 'Hello, this is a text to speech test.'
-    } else if (kind === 'stt') {
+    } else if ((kind as string) === 'stt') {
       exampleInput = 'audio.mp3'
     } else if (kind === 'embedding') {
       exampleInput = 'The quick brown fox jumps over the lazy dog'
@@ -384,8 +383,8 @@
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:20128'
     if (kind === 'video') return `${origin}/v1/videos/generations`
     if (kind === 'image') return `${origin}/v1/images/generations`
-    if (kind === 'tts') return `${origin}/v1/audio/speech`
-    if (kind === 'stt') return `${origin}/v1/audio/transcriptions`
+    if ((kind as string) === 'tts') return `${origin}/v1/audio/speech`
+    if ((kind as string) === 'stt') return `${origin}/v1/audio/transcriptions`
     if (kind === 'embedding') return `${origin}/v1/embeddings`
     if (kind === 'systemone') return `${origin}/v1/systemone`
     if (kind === 'webSearch') return `${origin}/v1/search`
@@ -407,10 +406,10 @@
     if (kind === 'embedding') {
       return `curl -X POST ${origin}/v1/embeddings \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${key}" \\\n  -d '{"model":"${qualifiedModel}","input":"${exampleInput || 'The quick brown fox jumps over the lazy dog'}"}'`
     }
-    if (kind === 'tts') {
+    if ((kind as string) === 'tts') {
       return `curl -X POST ${origin}/v1/audio/speech \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${key}" \\\n  -d '{"model":"${qualifiedModel}/${selectedVoice || 'alloy'}","input":"${exampleInput || 'Hello, this is a text to speech test.'}"}' \\\n  --output speech.mp3`
     }
-    if (kind === 'stt') {
+    if ((kind as string) === 'stt') {
       return `curl -X POST ${origin}/v1/audio/transcriptions \\\n  -H "Authorization: Bearer ${key}" \\\n  -F "file=@${exampleInput || 'audio.mp3'}" \\\n  -F "model=${qualifiedModel}" \\\n  -F "response_format=${sttResponseFormat}"`
     }
     if (kind === 'systemone') {
@@ -445,8 +444,8 @@
   let defaultResponse = $derived.by(() => {
     if (kind === 'video') return `{\n  "data": [\n    { "url": "https://..." }\n  ]\n}`
     if (kind === 'image') return `{\n  "data": [\n    { "url": "https://...", "b64_json": "..." }\n  ]\n}`
-    if (kind === 'tts') return `// Audio generated (binary MP3)\n// Or response_format=json:\n{\n  "format": "mp3",\n  "audio": "//NExAANa..."\n}`
-    if (kind === 'stt') return `{\n  "text": "Hello world..."\n}`
+    if ((kind as string) === 'tts') return `// Audio generated (binary MP3)\n// Or response_format=json:\n{\n  "format": "mp3",\n  "audio": "//NExAANa..."\n}`
+    if ((kind as string) === 'stt') return `{\n  "text": "Hello world..."\n}`
     if (kind === 'embedding') return `{\n  "object": "list",\n  "data": [{\n    "object": "embedding",\n    "index": 0,\n    "embedding": [0.002301, -0.019212, 0.004815, ...]\n  }],\n  "model": "${selectedModelId || 'default'}",\n  "usage": { "prompt_tokens": 9, "total_tokens": 9 }\n}`
     if (kind === 'systemone') return `{\n  "model": "${selectedModelId || 'jev-1.13'}",\n  "answers": {\n    "is_urgent": { "type": "noul", "noul": 0.99 }\n  },\n  "usage": { "input_tokens": 312, "output_tokens": 48 }\n}`
     if (kind === 'webSearch') return `{\n  "results": [\n    { "title": "Example Domain", "url": "https://example.com", "snippet": "Hello world..." }\n  ]\n}`
@@ -493,7 +492,7 @@
           headers,
           body: JSON.stringify({ model: qualifiedModel, prompt: exampleInput, n: 1, size: 'auto', quality: 'auto', background: 'auto', image_detail: 'high', output_format: 'png' })
         })
-      } else if (kind === 'tts') {
+      } else if ((kind as string) === 'tts') {
         headers['Content-Type'] = 'application/json'
         res = await doFetch(`/v1/audio/speech?response_format=${ttsResponseFormat || 'json'}`, {
           method: 'POST',
@@ -505,7 +504,7 @@
             response_format: ttsResponseFormat || 'json'
           })
         })
-      } else if (kind === 'stt') {
+      } else if ((kind as string) === 'stt') {
         const formData = new FormData()
         formData.append('model', qualifiedModel)
         formData.append('response_format', sttResponseFormat || 'json')
@@ -897,9 +896,9 @@
   {/if}
 
   <!-- 6. Example Playground Card -->
-  {#if kind === 'tts'}
+  {#if (kind as string) === 'tts'}
     <TtsExampleCard providerId={provider.id} {apiKeys} {connections} />
-  {:else if kind === 'stt'}
+  {:else if (kind as string) === 'stt'}
     <SttExampleCard providerId={provider.id} {apiKeys} {connections} />
   {:else}
     <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
@@ -982,7 +981,7 @@
             {/if}
           </div>
         </div>
-      {:else if kind === 'tts'}
+      {:else if (kind as string) === 'tts'}
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
           <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Voice')}</span>
           <div class="w-full min-w-0 flex-1">
@@ -1050,7 +1049,7 @@
             {/if}
           </div>
         </div>
-      {:else if kind === 'stt'}
+      {:else if (kind as string) === 'stt'}
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
           <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Audio File')}</span>
           <div class="w-full min-w-0 flex-1">

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/keikey"
 )
 
 // createTestKey mints a key through the handler and returns its id and the

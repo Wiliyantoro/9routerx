@@ -4,8 +4,8 @@ package shared
 import (
 	"sync"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/tokensaver"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/tokensaver"
 )
 
 // TokenSaverConfig holds runtime-configurable token saver flags and levels.
@@ -107,6 +107,16 @@ func (c *TokenSaverConfig) SetRTK(v bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.rtkEnabled = v
+}
+
+// RTKIntensity returns the active RTK intensity ("minimal"|"standard"|"aggressive"|"extreme").
+func (c *TokenSaverConfig) RTKIntensity() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.rtkIntensity == "" {
+		return "standard"
+	}
+	return c.rtkIntensity
 }
 
 // CavemanEnabled reports whether Caveman terse output style is on.
@@ -428,19 +438,19 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	}
 }
 
-// HeadroomEnabled reports whether in-flight compression is switched on.
-func (c *TokenSaverConfig) HeadroomEnabled() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.headroomEnabled
-}
-
-// HeadroomEndpoint returns the proxy URL and deadline to use for one request.
+// HeadroomDispatch returns, from one snapshot, whether in-flight compression
+// is on, the proxy URL and deadline to use for this request, and the RTK
+// intensity to dispatch with. Reading them together keeps a concurrent
+// settings update from pairing one endpoint with another revision's policy.
 // A zero deadline means the caller should fall back to the client's default.
-func (c *TokenSaverConfig) HeadroomEndpoint() (string, int) {
+func (c *TokenSaverConfig) HeadroomDispatch() (enabled bool, url string, timeoutMs int, intensity string) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.headroomURL, c.headroomTimeoutMs
+	intensity = c.rtkIntensity
+	if intensity == "" {
+		intensity = "standard"
+	}
+	return c.headroomEnabled, c.headroomURL, c.headroomTimeoutMs, intensity
 }
 
 // SetAll sets all flags atomically.

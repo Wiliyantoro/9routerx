@@ -4,10 +4,10 @@ package chat
 import (
 	"context"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/translator"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/translator"
 	"strings"
 )
 
@@ -75,13 +75,6 @@ func (h *ChatHandler) prepareInboundThinking(ctx context.Context, provider, mode
 		return body, wireModel, intent
 	}
 	return out, wireModel, intent
-}
-
-// injectProviderThinking applies settings.providerThinking[provider].mode,
-// mirroring upstream chatCore.js:117-131. Only when the client hasn't set
-// the field; "auto" (and "") means no override.
-func (h *ChatHandler) injectProviderThinking(ctx context.Context, provider string, m map[string]any) bool {
-	return h.injectProviderThinkingMode(h.providerThinkingMode(ctx, provider), m, false, provider, "")
 }
 
 // injectProviderThinkingMode applies an operator override that was already
@@ -158,7 +151,7 @@ func (h *ChatHandler) withProviderThinkingModes(ctx context.Context) context.Con
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil || settings == nil {
-		return thinking.WithProviderThinkingModes(ctx, nil)
+		return ctx
 	}
 	modes := make(map[string]string, len(settings.ProviderThinking))
 	for provider, pt := range settings.ProviderThinking {

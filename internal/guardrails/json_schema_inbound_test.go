@@ -32,6 +32,30 @@ func TestValidateJSONSchemaRejectsMalformedDocument(t *testing.T) {
 	}
 }
 
+func TestValidateJSONSchemaRejectsUnknownAndMissingTypes(t *testing.T) {
+	for _, schema := range []string{
+		`{"type":"strng"}`,
+		`null`,
+		`{}`,
+		`{"type":"object","properties":{"a":{"type":"strng"}}}`,
+		`{"type":"array","items":{"type":"strng"}}`,
+		`{"type":"array","items":null}`,
+		`{"type":"object","properties":{"a":null}}`,
+	} {
+		if err := ValidateJSONSchema(schema); err == nil {
+			t.Errorf("invalid schema accepted: %s", schema)
+		}
+	}
+	for _, schema := range []string{
+		`{"type":"object","properties":{"a":{"type":"string"}}}`,
+		`{"type":"array","items":{"type":"number"}}`,
+	} {
+		if err := ValidateJSONSchema(schema); err != nil {
+			t.Errorf("valid schema rejected: %s: %v", schema, err)
+		}
+	}
+}
+
 func TestInboundJSONSchemaBlockNamesOffendingField(t *testing.T) {
 	cfg, err := json.Marshal(map[string]any{
 		"action": "block",

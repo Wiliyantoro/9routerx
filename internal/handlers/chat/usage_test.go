@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func TestExtractContent(t *testing.T) {
@@ -68,32 +68,41 @@ func TestMaskAPIKeyPure(t *testing.T) {
 
 func TestParseDailyDataPure(t *testing.T) {
 	tests := []struct {
-		name string
-		raw  string
-		want func(map[string]any) bool
+		name    string
+		raw     string
+		wantErr bool
+		want    func(map[string]any) bool
 	}{
 		{
-			"empty string", "",
+			"empty string", "", false,
 			func(m map[string]any) bool { return len(m) == 0 },
 		},
 		{
-			"valid JSON", `{"requests":5,"cost":1.5}`,
+			"valid JSON", `{"requests":5,"cost":1.5}`, false,
 			func(m map[string]any) bool {
 				return m["requests"].(float64) == 5 && m["cost"].(float64) == 1.5
 			},
 		},
 		{
-			"malformed JSON", "not json",
-			func(m map[string]any) bool { return len(m) == 0 },
+			// CCE-04: a corrupt aggregate is an error, not a fresh day.
+			"malformed JSON", "not json", true, nil,
 		},
 		{
-			"JSON null", "null",
-			func(m map[string]any) bool { return len(m) == 0 },
+			"JSON null", "null", true, nil,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := parseDailyData(tt.raw)
+			got, err := parseDailyData(tt.raw)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("parseDailyData(%q) err = nil, want an error", tt.raw)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseDailyData(%q) err = %v", tt.raw, err)
+			}
 			if got == nil {
 				t.Fatal("parseDailyData() returned nil")
 			}

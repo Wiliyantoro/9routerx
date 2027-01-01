@@ -22,9 +22,9 @@ import (
 	"fmt"
 	"slices"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // The three sealed column pairs on providerConnections.
@@ -113,11 +113,22 @@ func (r *Repo) sealingEnabled() bool {
 // GetConnectionSealed reads one slot's sealed pair. ok is false when the row
 // is missing or the slot was never sealed.
 func (r *Repo) GetConnectionSealed(id, field string) (wrappedDEK, ciphertext string, ok bool, err error) {
+	return getConnectionSealed(r.db, id, field)
+}
+
+// rowQuerier is the read half both *sql.DB and *sql.Tx satisfy, so the vault
+// helpers can also run inside a caller's transaction.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// getConnectionSealed is GetConnectionSealed against a caller-chosen target.
+func getConnectionSealed(q rowQuerier, id, field string) (wrappedDEK, ciphertext string, ok bool, err error) {
 	cols, known := slotColumns[field]
 	if !known {
 		return "", "", false, fmt.Errorf("get connection sealed %s: unknown slot %q", id, field)
 	}
-	row := r.db.QueryRowContext(context.Background(),
+	row := q.QueryRowContext(context.Background(),
 		`SELECT `+cols[0]+`, `+cols[1]+` FROM providerConnections WHERE id = ? LIMIT 1`, id)
 	if err = row.Scan(&wrappedDEK, &ciphertext); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -145,6 +156,14 @@ func (r *Repo) SetConnectionSealedTx(tx *sql.Tx, id, field, wrappedDEK, cipherte
 
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// sealTarget is what the sealing helpers need from their statement target:
+// both *sql.DB and *sql.Tx satisfy it, so a write can seal inside its own
+// transaction instead of issuing statements on a separate connection.
+type sealTarget interface {
+	execer
+	rowQuerier
 }
 
 func setConnectionSealed(e execer, id, field, wrappedDEK, ciphertext string) error {
@@ -253,6 +272,13 @@ func (r *Repo) VaultCounts(ctx context.Context) (sealed, plaintext int, err erro
 // returns data unchanged when the vault is disabled or the payload is not a
 // JSON object, so every writer keeps one code path.
 func (r *Repo) sealConnectionData(id, data string) (string, error) {
+	return r.sealConnectionDataOn(r.db, id, data)
+}
+
+// sealConnectionDataOn is sealConnectionData against a caller-chosen target:
+// plain writers pass r.db, the transactional upsert passes its tx so the row
+// never commits with a credential left behind in `data`.
+func (r *Repo) sealConnectionDataOn(t sealTarget, id, data string) (string, error) {
 	if !r.sealingEnabled() || data == "" {
 		return data, nil
 	}
@@ -289,7 +315,7 @@ func (r *Repo) sealConnectionData(id, data string) (string, error) {
 		if err != nil {
 			return data, fmt.Errorf("seal connection %s/%s: %w", id, slot, err)
 		}
-		if err = r.SetConnectionSealed(id, slot, wrapped, ciphertext); err != nil {
+		if err = setConnectionSealed(t, id, slot, wrapped, ciphertext); err != nil {
 			return data, err
 		}
 		// Redact exactly the sealed fields
@@ -313,7 +339,7 @@ func (r *Repo) sealConnectionData(id, data string) (string, error) {
 			}
 		}
 		if len(nestedPayload) > 0 {
-			secretWrapped, secretCt, _, err := r.GetConnectionSealed(id, SlotSecret)
+			secretWrapped, secretCt, _, err := getConnectionSealed(t, id, SlotSecret)
 			if err != nil {
 				return data, err
 			}
@@ -330,9 +356,10 @@ func (r *Repo) sealConnectionData(id, data string) (string, error) {
 				if !ok {
 					return data, fmt.Errorf("seal connection %s/nested: existing secret is not a JSON object", id)
 				}
-				for k, v := range existingDecoded {
-					nestedPayload[k] = v
+				for k, v := range nestedPayload {
+					existingDecoded[k] = v
 				}
+				nestedPayload = existingDecoded
 			}
 			encoded, err := json.Marshal(nestedPayload)
 			if err != nil {
@@ -342,7 +369,7 @@ func (r *Repo) sealConnectionData(id, data string) (string, error) {
 			if err != nil {
 				return data, fmt.Errorf("seal connection %s/nested: %w", id, err)
 			}
-			if err = r.SetConnectionSealed(id, SlotSecret, wrapped, ciphertext); err != nil {
+			if err = setConnectionSealed(t, id, SlotSecret, wrapped, ciphertext); err != nil {
 				return data, err
 			}
 			sealedAny = true
@@ -500,19 +527,48 @@ func decodeObject(raw string) (map[string]any, bool) {
 // on a database built by an older fixture, which is why a failed query
 // degrades to "no sealed credentials" instead of failing the read.
 func (r *Repo) hydrate(conn *models.ProviderConnection) {
+	_ = r.hydrateContext(context.Background(), conn)
+}
+
+// hydrateContext is hydrate with the caller's deadline: a cancelled request
+// must not keep waiting on the extra sealed-credential read.
+func (r *Repo) hydrateContext(ctx context.Context, conn *models.ProviderConnection) error {
 	if conn == nil || !r.sealingEnabled() {
-		return
+		return nil
 	}
-	conn.Data = r.openConnectionData(conn.ID, conn.Data, r.sealedPairFor(conn.ID))
+	sealed, err := readSealedPairContext(ctx, r.db, conn.ID)
+	if err != nil {
+		return err
+	}
+	conn.Data = r.openConnectionData(conn.ID, conn.Data, sealed)
+	return nil
 }
 
 // sealedPairFor reads all three sealed column pairs for one row.
 func (r *Repo) sealedPairFor(id string) (sealed [6]string) {
-	row := r.db.QueryRowContext(context.Background(), `SELECT `+sealedColumns+` FROM providerConnections WHERE id = ? LIMIT 1`, id)
-	if err := row.Scan(&sealed[0], &sealed[1], &sealed[2], &sealed[3], &sealed[4], &sealed[5]); err != nil {
-		return [6]string{}
-	}
+	return readSealedPair(r.db, id)
+}
+
+// readSealedPair reads the sealed column pairs through a caller-chosen target,
+// so a transaction sees its own uncommitted seal writes.
+func readSealedPair(q rowQuerier, id string) (sealed [6]string) {
+	sealed, _ = readSealedPairContext(context.Background(), q, id)
 	return sealed
+}
+
+// readSealedPairContext is readSealedPair with the caller's deadline. A failed
+// read still degrades to "no sealed credentials" (older fixtures may not have
+// the columns), but cancellation is returned instead of being swallowed.
+func readSealedPairContext(ctx context.Context, q rowQuerier, id string) ([6]string, error) {
+	var sealed [6]string
+	row := q.QueryRowContext(ctx, `SELECT `+sealedColumns+` FROM providerConnections WHERE id = ? LIMIT 1`, id)
+	if err := row.Scan(&sealed[0], &sealed[1], &sealed[2], &sealed[3], &sealed[4], &sealed[5]); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return [6]string{}, ctxErr
+		}
+		return [6]string{}, nil
+	}
+	return sealed, nil
 }
 
 // sealOnWrite moves any plaintext credential in data into the sealed columns

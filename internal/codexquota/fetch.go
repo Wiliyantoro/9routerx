@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // UsageURL is the wham usage endpoint. Settable so tests in other packages

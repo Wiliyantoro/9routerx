@@ -11,10 +11,10 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // Dashboard access tokens (N5 RBAC): the operator mints a scoped bearer
@@ -45,6 +45,7 @@ func (h *DashboardHandler) authorizeDashboardTokenAdmin(w http.ResponseWriter, r
 
 // HandleListDashboardTokens handles GET /api/dashboard-tokens.
 func (h *DashboardHandler) HandleListDashboardTokens(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !h.authorizeDashboardTokenAdmin(w, r) {
 		return
 	}
@@ -59,6 +60,7 @@ func (h *DashboardHandler) HandleListDashboardTokens(w http.ResponseWriter, r *h
 // HandleMintDashboardToken handles POST /api/dashboard-tokens {name, scope}.
 // The response carries the plaintext once; it is never retrievable again.
 func (h *DashboardHandler) HandleMintDashboardToken(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !h.authorizeDashboardTokenAdmin(w, r) {
 		return
 	}
@@ -117,6 +119,7 @@ func (h *DashboardHandler) HandleMintDashboardToken(w http.ResponseWriter, r *ht
 
 // HandleRevokeDashboardToken handles DELETE /api/dashboard-tokens/{id}.
 func (h *DashboardHandler) HandleRevokeDashboardToken(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !h.authorizeDashboardTokenAdmin(w, r) {
 		return
 	}

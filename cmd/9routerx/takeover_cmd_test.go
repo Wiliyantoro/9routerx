@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -14,6 +15,9 @@ import (
 	"testing"
 
 	"github.com/urfave/cli/v2"
+
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 func TestMigrationConfirmation(t *testing.T) {
@@ -91,6 +95,38 @@ func TestServiceConfigPersistsEffectiveLocations(t *testing.T) {
 	for _, text := range []string{"--port=20129", "--data-dir=" + dir, "--db-path=" + filepath.Join(dir, "db", "data.sqlite")} {
 		if !strings.Contains(joined, text) {
 			t.Fatal(fmt.Sprint(args))
+		}
+	}
+}
+
+func TestInstallGatewayReportsHalfMigratedState(t *testing.T) {
+	oldInstall, oldHealthy := takeoverInstallService, takeoverWaitHealthy
+	t.Cleanup(func() { takeoverInstallService, takeoverWaitHealthy = oldInstall, oldHealthy })
+
+	info := service.Info{
+		Backend: service.BackendSystemdUser,
+		Path:    "/home/user/.config/systemd/user/9routerx.service",
+		Enabled: true,
+		Active:  true,
+	}
+	takeoverInstallService = func([]string) (service.Info, error) { return info, nil }
+	takeoverWaitHealthy = func(string) error { return errors.New("health check timed out") }
+
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("PORT", "20129")
+	set := flag.NewFlagSet("test", flag.ContinueOnError)
+	c := cli.NewContext(&cli.App{}, set, nil)
+	c.Context = context.Background()
+	var out bytes.Buffer
+	p := migrationPrompts{yes: true, in: bufio.NewReader(strings.NewReader("")), out: &out}
+
+	_, err := p.installGateway(c, &config.Config{Port: 20129}, "http://127.0.0.1:20129", []string{"systemd legacy-gateway.service"})
+	if err == nil {
+		t.Fatal("expected handoff error")
+	}
+	for _, want := range []string{"health check timed out", "take-over incomplete", info.Path, "legacy-gateway.service", "9routerx service uninstall"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q missing %q", err, want)
 		}
 	}
 }

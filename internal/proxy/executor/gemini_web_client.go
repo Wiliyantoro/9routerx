@@ -18,13 +18,13 @@ import (
 
 	fhttp "github.com/bogdanfinn/fhttp"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // geminiWebAssertServerURLAllowed refuses a URL the server named (the resumable
@@ -200,6 +200,9 @@ type geminiWebSession struct {
 	// cannot express Chrome's header order, so this provider does not use it —
 	// see gemini_web_stealth.go for why that matters and what it costs.
 	stealth *geminiWebStealthClient
+	// jarKey names the cookie jar shared with this credential's other egress
+	// sessions. The TLS stack is per egress; the cookies are not.
+	jarKey  string
 	cookie  string
 	mu      sync.RWMutex
 	page    geminiWebTokens
@@ -211,29 +214,57 @@ type geminiWebSession struct {
 
 // geminiWebSessionFor returns the session a turn with this credential uses.
 //
-// Sessions are keyed by credential so one connection's cookies can never be
-// presented for another's turn. The anonymous credential is its own key, which
-// is also what makes an unconfigured connection work.
+// Sessions are keyed by credential, origin and egress so one connection's TLS
+// stack can never carry another's turn. Cookies are shared per credential and
+// origin across those sessions: the site rotates them in the jar, and a second
+// egress must see the rotation rather than re-seed the stale configured value.
+// The anonymous credential is its own key, which is also what makes an
+// unconfigured connection work.
+// geminiWebSessionKey scopes a session to its credential, origin and egress.
+//
+// The session caches the TLS stack that dials the site, so two callers that
+// share a credential but not a proxy assignment must never share it: the
+// dashboard quota path builds a direct session, and a chat turn on a proxy
+// pool must not adopt that egress just because the credential matches.
+func geminiWebSessionKey(credential, origin, proxyURL string) string {
+	return credential + "\x00" + origin + "\x00" + proxyURL
+}
+
 func geminiWebSessionFor(req *Request) *geminiWebSession {
 	credential := geminiWebCookieHeader(req)
 	endpoints := geminiWebEndpointsFor(req.Config)
-	key := credential + "\x00" + endpoints.origin
+	proxyURL, egressOK := geminiWebEgress(req.Client)
+	if !egressOK {
+		// ForwardGeminiWeb refuses this request before it gets here. If a new
+		// caller forgets, do not cache or dial a guessed egress.
+		return &geminiWebSession{endpoints: endpoints, cookie: credential}
+	}
+	key := geminiWebSessionKey(credential, endpoints.origin, proxyURL)
+	jarKey := credential + "\x00" + endpoints.origin
 	geminiWebSessionMu.Lock()
 	defer geminiWebSessionMu.Unlock()
 	if session, ok := geminiWebSessions[key]; ok {
 		return session
 	}
-	stealth, err := newGeminiWebStealthClient(req.Client, endpoints.origin, credential)
+	stealth, err := newGeminiWebStealthClient(req.Client, endpoints.origin, credential, geminiWebJarFor(jarKey))
 	if err != nil {
-		// The client is built per session and can only fail on a bad option, so a
-		// failure here is a programming error rather than an upstream problem.
-		// Falling back to no client at all would turn it into a nil dereference on
-		// the next call, which is worse than reporting it now.
+		// A half-built session is not cached: the next turn retries the build,
+		// and do() reports the missing client instead of dereferencing nil.
 		log.Error("gemini-web", "could not build TLS client", "error", err)
+		return &geminiWebSession{endpoints: endpoints, cookie: credential}
 	}
-	session := &geminiWebSession{endpoints: endpoints, stealth: stealth, cookie: credential}
+	session := &geminiWebSession{endpoints: endpoints, stealth: stealth, jarKey: jarKey, cookie: credential}
 	geminiWebSessions[key] = session
 	return session
+}
+
+// doStealth issues one request through the session's stealth stack, or reports
+// the client as unavailable when it could not be built.
+func (s *geminiWebSession) doStealth(request *fhttp.Request) (*fhttp.Response, error) {
+	if s.stealth == nil {
+		return nil, fmt.Errorf("gemini-web: TLS client unavailable")
+	}
+	return s.stealth.do(request)
 }
 
 // geminiWebEvictSession drops the session a credential owns.
@@ -255,7 +286,12 @@ func geminiWebEvictSession(credential string) {
 		if session != nil && session.stealth != nil {
 			session.stealth.closeIdleConnections()
 		}
+		jarKey := ""
+		if session != nil {
+			jarKey = session.jarKey
+		}
 		delete(geminiWebSessions, key)
+		geminiWebReleaseJar(jarKey)
 	}
 }
 
@@ -301,7 +337,7 @@ func (s *geminiWebSession) refreshTokens(ctx context.Context) (geminiWebTokens, 
 	}
 	geminiWebSetOrdered(request.Header, geminiWebNavigationOrder,
 		geminiWebNavigationValues(s.endpoints.origin, s.cookie))
-	response, err := s.stealth.do(request)
+	response, err := s.doStealth(request)
 	if err != nil {
 		return geminiWebTokens{}, fmt.Errorf("gemini-web: fetch %s: %w", s.endpoints.app, err)
 	}
@@ -364,7 +400,7 @@ func (s *geminiWebSession) do(ctx context.Context, method, target string, body i
 	// would send the name twice — see geminiWebStealthClient.do.
 	geminiWebSetOrdered(request.Header, geminiWebCORSOrder, values)
 	request.Header[fhttp.PHeaderOrderKey] = geminiWebPseudoHeaderOrder
-	return s.stealth.do(request)
+	return s.doStealth(request)
 }
 
 // shareCredentialTo copies the session's cookies to the host a request is

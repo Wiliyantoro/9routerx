@@ -6,12 +6,16 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // cliAuthSalt mirrors upstream's CLI_TOKEN_SALT ("9r-cli-auth") in
@@ -22,12 +26,31 @@ const cliAuthSalt = "9r-cli-auth"
 // CLIToken returns the local CLI token, deriving it exactly like upstream
 // Next (machine-id + cli-secret files under DATA_DIR) so the Go server
 // accepts the same x-9r-cli-token the CLI and the Next dashboard use.
+// On a persistence failure it returns an empty token: a generated secret
+// that was never written would not match on the next call or restart.
 func CLIToken() string {
+	token, err := CLITokenE()
+	if err != nil {
+		log.Printf("[auth] CLI token unavailable: %v", err)
+		return ""
+	}
+	return token
+}
+
+// CLITokenE is CLIToken with the persistence error exposed to callers that
+// can report or otherwise handle it.
+func CLITokenE() (string, error) {
 	dir := config.ResolveDataDir()
-	raw := readOrCreateHexFile(filepath.Join(dir, "machine-id"), 16)
-	secret := readOrCreateHexFile(filepath.Join(dir, "auth", "cli-secret"), 32)
+	raw, err := readOrCreateHexFile(filepath.Join(dir, "machine-id"), 16)
+	if err != nil {
+		return "", err
+	}
+	secret, err := readOrCreateHexFile(filepath.Join(dir, "auth", "cli-secret"), 32)
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256([]byte(raw + cliAuthSalt + secret))
-	return hex.EncodeToString(sum[:])[:16]
+	return hex.EncodeToString(sum[:])[:16], nil
 }
 
 // ValidCLIToken reports whether the presented CLI token matches this
@@ -38,7 +61,10 @@ func ValidCLIToken(provided string) bool {
 	if provided == "" {
 		return false
 	}
-	expected := CLIToken()
+	expected, err := CLITokenE()
+	if err != nil || expected == "" {
+		return false
+	}
 	if len(provided) != len(expected) {
 		return false
 	}
@@ -47,20 +73,62 @@ func ValidCLIToken(provided string) bool {
 
 // readOrCreateHexFile loads a hex secret file, generating and persisting
 // (0600) n random bytes on first use, mirroring upstream's loadRawMachineId
-// / loadCliSecret persistence.
-func readOrCreateHexFile(path string, n int) string {
-	if data, err := os.ReadFile(path); err == nil {
-		if v := strings.TrimSpace(string(data)); v != "" {
-			return v
+// / loadCliSecret persistence. A generated value is only returned after it
+// has been published, and an existing file is never replaced.
+func readOrCreateHexFile(path string, n int) (string, error) {
+	// At most one retry: after losing the publish race, re-read the winner
+	// exactly once. A dangling symlink reports ErrNotExist on read while the
+	// link reports ErrExist, so retrying without a bound would loop forever.
+	retried := false
+	for {
+		data, err := os.ReadFile(path)
+		switch {
+		case err == nil:
+			if v := strings.TrimSpace(string(data)); v != "" {
+				return v, nil
+			}
+			return "", fmt.Errorf("read %s: empty secret file; remove it to regenerate", path)
+		case !errors.Is(err, fs.ErrNotExist):
+			return "", fmt.Errorf("read %s: %w", path, err)
 		}
+		if retried {
+			return "", fmt.Errorf("read %s: published secret is missing or unreadable", path)
+		}
+		buf := make([]byte, n)
+		if _, err := rand.Read(buf); err != nil {
+			return "", fmt.Errorf("generate %s: %w", path, err)
+		}
+		v := hex.EncodeToString(buf)
+		dir := filepath.Dir(path)
+		if err := os.MkdirAll(dir, constants.FilePermDir); err != nil {
+			return "", fmt.Errorf("create %s: %w", dir, err)
+		}
+		// Publish a complete file without replacing an existing one: the caller
+		// that loses the link race reads the winner instead of overwriting it.
+		tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+		if err != nil {
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		tmpName := tmp.Name()
+		defer func() { _ = os.Remove(tmpName) }()
+		if err := tmp.Chmod(constants.FilePermKey); err != nil {
+			_ = tmp.Close()
+			return "", fmt.Errorf("chmod %s: %w", tmpName, err)
+		}
+		if _, err := tmp.WriteString(v); err != nil {
+			_ = tmp.Close()
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		if err := tmp.Close(); err != nil {
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		if err := os.Link(tmpName, path); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				retried = true
+				continue
+			}
+			return "", fmt.Errorf("publish %s: %w", path, err)
+		}
+		return v, nil
 	}
-	buf := make([]byte, n)
-	if _, err := rand.Read(buf); err != nil {
-		return ""
-	}
-	v := hex.EncodeToString(buf)
-	if err := os.MkdirAll(filepath.Dir(path), constants.FilePermDir); err == nil {
-		_ = os.WriteFile(path, []byte(v), constants.FilePermKey)
-	}
-	return v
 }

@@ -2,16 +2,17 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
 	"bytes"
 	"context"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 	"net/http"
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/shutdown"
 )
 
 type fusionAnswer struct {
@@ -113,6 +114,7 @@ func collectPanel(ctx context.Context, calls []func(context.Context) *fusionResu
 
 	for i, call := range calls {
 		go func(idx int) {
+			defer handlerutil.RecoverWorker("combo-fusion")
 			select {
 			case ch <- pair{idx, call(ctx)}:
 			case <-ctx.Done():

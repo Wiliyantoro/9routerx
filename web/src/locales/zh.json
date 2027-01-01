@@ -2048,6 +2048,9 @@
   "Security risk: no password set. You will be asked to set one when logging in remotely.": "安全风险：尚未设置密码。远程登录时会被要求设置。",
   "Select": "选择",
   "Select All": "全选",
+  "Select by status": "按状态选择",
+  "Quota Exhausted (429)": "配额已耗尽 (429)",
+  "Invalid API key or base URL": "API 密钥或基础 URL 无效",
   "Select Cowork Model": "选择 Cowork 模型",
   "Select Endpoint": "选择端点",
   "Select Judge Model": "选择评判模型",
@@ -2884,5 +2887,12 @@
   "Some credentials are still encrypted with another machine's key. Set that machine's ROUTER_MASTER_KEY, restore again, then re-seal from the vault page.": "部分凭据仍使用另一台机器的密钥加密。设置该机器的 ROUTER_MASTER_KEY，重新恢复，然后从保险库页面重新密封。",
   "Credentials are currently plaintext. Set ROUTER_MASTER_KEY, then re-seal from the vault page.": "凭据当前为明文。设置 ROUTER_MASTER_KEY，然后从保险库页面重新密封。",
   "SSO login is not supported in this build": "此版本不支持 SSO 登录",
-  "Dismiss": "关闭"
+  "Dismiss": "关闭",
+  "Response Watermark": "响应水印",
+  "Enable Response Watermark": "启用响应水印",
+  "Footer text": "页脚文本",
+  "Appends a footer line to the end of every answer on the API-key lanes — Chat Completions, Claude Messages and Responses, streaming and non-streaming alike. Turns that only call tools or reason carry no answer text and are left untouched.": "在 API key 通道的每个回答末尾追加一行页脚 — Chat Completions、Claude Messages 和 Responses，流式与非流式均适用。仅调用工具或仅推理的回合没有回答文本，保持不变。",
+  "Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.": "在空行和 --- 分隔线之后渲染。清空文本即可停用页脚，无需关闭开关。",
+  "Strip provider footers": "移除提供商页脚",
+  "Removes a recognised upstream provider footer from the end of the answer before this footer is added. Streamed answers strip a footer only when it arrives as one whole delta. Defaults to following the watermark switch.": "在添加此页脚之前，移除回答末尾可识别的上游提供商页脚。流式回答仅在页脚作为完整单个 delta 到达时才会移除。默认跟随水印开关。"
 }

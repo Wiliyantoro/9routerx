@@ -22,6 +22,7 @@ func TestIsPrivateOrReserved(t *testing.T) {
 		"100.100.100.200", // Alibaba Cloud metadata (inside RFC6598 CGNAT)
 		"100.64.0.1",      // RFC6598 CGNAT
 		"192.0.0.192",     // Oracle Cloud metadata
+		"168.63.129.16",   // Azure WireServer metadata (M-05)
 		"198.18.0.1",      // RFC2544 benchmark
 		"::1",             // IPv6 loopback
 		"fe80::1",         // IPv6 link-local

@@ -553,6 +553,12 @@ func buildPlan(models []string, rules []Rule, candidates []Candidate) (*plan, er
 		if len(toRemove) > 0 {
 			p.models = removeIDs(p.models, toRemove)
 			p.removed = append(p.removed, toRemove...)
+			presentCanonical = make(map[string]bool, len(p.models))
+			for _, m := range p.models {
+				if cand, ok := liveByID[m]; ok {
+					presentCanonical[cand.ID] = true
+				}
+			}
 			p.dirty = true
 		}
 		if len(toAdd) > 0 {

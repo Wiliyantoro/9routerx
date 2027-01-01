@@ -57,7 +57,6 @@ func (a codexAdapter) Reset(opts Options) (Result, error) {
 		{KeyPath: []string{"model_providers", codexProviderKey, "base_url"}, Delete: true},
 		{KeyPath: []string{"model_providers", codexProviderKey, "name"}, Delete: true},
 		{KeyPath: []string{"model_providers", codexProviderKey}, Delete: true},
-		{KeyPath: []string{"agents", "default_subagent_model"}, Delete: true},
 		{KeyPath: []string{"model_context_window"}, Delete: true},
 		{KeyPath: []string{"model_auto_compact_token_limit"}, Delete: true},
 		{KeyPath: []string{"model_max_output_tokens"}, Delete: true},

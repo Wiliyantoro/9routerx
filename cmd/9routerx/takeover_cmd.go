@@ -16,9 +16,9 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 type migrationPrompts struct {
@@ -76,7 +76,7 @@ func takeOver(c *cli.Context, p migrationPrompts) error {
 	if busy := daemon.DescribePortConflict(target); busy.Busy {
 		return fmt.Errorf("gateway respawned; disable its parent and rerun: %s", busy.String())
 	}
-	info, err := p.installGateway(c, cfg, target)
+	info, err := p.installGateway(c, cfg, target, disabled)
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,14 @@ func (p migrationPrompts) disableLegacy(old daemon.PortConflict) ([]string, erro
 	}
 	return disabled, nil
 }
-func (p migrationPrompts) installGateway(c *cli.Context, cfg *config.Config, target string) (service.Info, error) {
+
+// Seams for the take-over handoff test; the real functions are used otherwise.
+var (
+	takeoverInstallService = service.Install
+	takeoverWaitHealthy    = daemon.WaitHealthy
+)
+
+func (p migrationPrompts) installGateway(c *cli.Context, cfg *config.Config, target string, disabled []string) (service.Info, error) {
 	var info service.Info
 	if err := p.confirm(fmt.Sprintf("Install/start 9RouterX using %s on port %d, DATA_DIR=%s?", service.Detect(), cfg.Port, config.ResolveDataDir())); err != nil {
 		return info, err
@@ -158,7 +165,7 @@ func (p migrationPrompts) installGateway(c *cli.Context, cfg *config.Config, tar
 	if err != nil {
 		return info, err
 	}
-	info, err = service.Install(args)
+	info, err = takeoverInstallService(args)
 	if err != nil {
 		return info, err
 	}
@@ -169,14 +176,25 @@ func (p migrationPrompts) installGateway(c *cli.Context, cfg *config.Config, tar
 			_, err = daemon.Start(target, forwardArgs(c))
 		}
 		if err != nil {
-			return info, err
+			return info, takeoverHandoffError(info, disabled, err)
 		}
 	}
-	if err := daemon.WaitHealthy(target); err != nil {
-		return info, err
+	if err := takeoverWaitHealthy(target); err != nil {
+		return info, takeoverHandoffError(info, disabled, err)
 	}
 	return info, nil
 }
+
+// takeoverHandoffError reports the half-migrated state: the new autostart is
+// installed but unhealthy, and the legacy entries are already disabled.
+func takeoverHandoffError(info service.Info, disabled []string, err error) error {
+	legacy := "none"
+	if len(disabled) > 0 {
+		legacy = strings.Join(disabled, ", ")
+	}
+	return fmt.Errorf("take-over incomplete: %w\n  Autostart installed: %s (%s, enabled=%v)\n  Legacy autostart disabled: %s\n  Recover: `9routerx service status`, then `9routerx service stop` or `9routerx service uninstall`; re-enable the legacy autostart manually if needed", err, info.Backend, info.Path, info.Enabled, legacy)
+}
+
 func printMigrationData(out io.Writer, path string) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {

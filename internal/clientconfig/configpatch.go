@@ -162,8 +162,13 @@ func validateEdit(e Edit) error {
 	return nil
 }
 
-// splice is the only way any of the three formats changes a file.
+// splice is the only way any of the three formats changes a file. A span
+// outside src is a parser bug, not user input: it returns nil, which every
+// caller's read-back or verify step reports as ErrInternalInconsistency.
 func splice(src []byte, start, end int, repl []byte) []byte {
+	if start < 0 || end < start || end > len(src) {
+		return nil
+	}
 	out := make([]byte, 0, len(src)-(end-start)+len(repl))
 	out = append(out, src[:start]...)
 	out = append(out, repl...)

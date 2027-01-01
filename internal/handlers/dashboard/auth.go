@@ -2,6 +2,7 @@
 package dashboard
 
 import (
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -12,12 +13,12 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/securitylog"
 )
 
 // resetHint mirrors upstream RESET_HINT in src/app/api/auth/login/route.js.
@@ -61,7 +62,21 @@ func (h *DashboardHandler) handleLogin(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 
-	raw := settingsOrEmpty(h)
+	raw, err := settingsOrFail(h)
+	if err != nil {
+		log.Error("auth", "login settings read failed", "error", err)
+		writePlainError(w, http.StatusServiceUnavailable, "settings unavailable, try again")
+		return
+	}
+
+	// H-04: a request whose Host is not a loopback/IP/config host or a
+	// configured tunnel hostname is a DNS-rebinding attempt; refuse before any
+	// credential is checked and before any cookie could be issued for that
+	// origin. The /v1/api alias reaches this same handler with the same Host.
+	if !auth.TrustedDashboardHost(r, raw) {
+		writePlainError(w, http.StatusForbidden, "Host not allowed")
+		return
+	}
 
 	if auth.TunnelLoginBlocked(r, raw) {
 		writePlainError(w, http.StatusForbidden, "Dashboard access via tunnel is disabled")
@@ -75,24 +90,53 @@ func (h *DashboardHandler) handleLogin(w http.ResponseWriter, r *http.Request, s
 	// Reserve the attempt before the password check: the check-then-record pair
 	// around bcrypt let a parallel burst all pass the lockout check before the
 	// first failure was recorded.
-	if locked, retryAfter := auth.ReserveLoginAttempt(ip); locked {
+	locked, retryAfter, cancelAttempt := auth.ReserveLoginAttemptCancelable(ip)
+	if locked {
 		writeLoginLocked(w, retryAfter)
 		return
 	}
 
-	if h.verifyDashboardPassword(payload.Password) {
-		if secondFactorStep && !h.readTOTPConfig().Enabled {
-			noStore(w)
-			handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]any{
-				"success": false,
-				"error":   "Two-factor authentication is not enabled.",
-			})
+	passwordOK, verifyErr := h.verifyDashboardPasswordErr(payload.Password)
+	if verifyErr != nil {
+		cancelAttempt()
+		log.Error("auth", "login password verification failed", "error", verifyErr)
+		writePlainError(w, http.StatusServiceUnavailable, "settings unavailable, try again")
+		return
+	}
+	if passwordOK {
+		if secondFactorStep {
+			cfg, err := h.readTOTPConfig()
+			if err != nil {
+				cancelAttempt()
+				log.Error("auth", "totp config read failed", "error", err)
+				writePlainError(w, http.StatusServiceUnavailable, "two-factor configuration unreadable; fix the stored TOTP settings")
+				return
+			}
+			if !cfg.Enabled {
+				cancelAttempt()
+				noStore(w)
+				handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]any{
+					"success": false,
+					"error":   "Two-factor authentication is not enabled.",
+				})
+				return
+			}
+		}
+		secondFactorRequired, proceed, gateErr := h.totpLoginGate(w, r, payload, ip)
+		if gateErr != nil {
+			cancelAttempt()
+			log.Error("auth", "totp gate failed", "error", gateErr)
+			writePlainError(w, http.StatusServiceUnavailable, "two-factor configuration unreadable; fix the stored TOTP settings")
 			return
 		}
-		secondFactorRequired, proceed := h.totpLoginGate(w, r, payload, ip)
 		if secondFactorRequired {
 			// Password was right; the caller still needs to supply a code. No
-			// session, no success audit record, and no failed-attempt penalty.
+			// session and no success audit record, but the reservation made
+			// before the password check must not count as a failure: clear the
+			// bucket so a prompt costs nothing. (Cancelling only this
+			// reservation would leave a lock installed by it, and the bucket's
+			// earlier failures, in place.)
+			auth.RecordLoginSuccess(ip)
 			noStore(w)
 			handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 				"success":      false,
@@ -102,8 +146,9 @@ func (h *DashboardHandler) handleLogin(w http.ResponseWriter, r *http.Request, s
 		}
 		if !proceed {
 			// A wrong TOTP or backup code counts like a bad credential: the
-			// per-client lockout also bounds online code guessing.
-			auth.RecordLoginFail(ip)
+			// per-client lockout also bounds online code guessing. The
+			// reservation made before the password check already counted this
+			// attempt, so it must not be recorded a second time.
 			if locked, retryAfter := auth.LoginLocked(ip); locked {
 				securitylog.Record(securitylog.Entry{
 					Type:      "login_locked",
@@ -267,7 +312,7 @@ func (h *DashboardHandler) HandleAuthLogout(w http.ResponseWriter, r *http.Reque
 			log.Warn("auth", "logout could not persist the session revocation floor", "error", err)
 		}
 	}
-	auth.ClearCookie(w)
+	auth.ClearCookie(w, r)
 	noStore(w)
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 }
@@ -332,6 +377,23 @@ func (h *DashboardHandler) HandleRequireLogin(w http.ResponseWriter, r *http.Req
 		"tailscaleUrl":          stringOr(raw, "tailscaleUrl", ""),
 		"authenticated":         auth.SessionValid(r),
 	})
+}
+
+// settingsOrFail is settingsOrEmpty for gates that must fail closed: a
+// storage error is returned instead of being read as "nothing configured".
+// A nil map is still a fresh install, not an error.
+func settingsOrFail(h *DashboardHandler) (map[string]any, error) {
+	if h == nil || h.Repo == nil {
+		return nil, errors.New("settings store unavailable")
+	}
+	raw, err := h.Repo.GetSettingsRaw()
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return map[string]any{}, nil
+	}
+	return raw, nil
 }
 
 // settingsOrEmpty loads the raw settings map, falling back to an empty map so a

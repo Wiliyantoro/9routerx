@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/telegram"
+	"github.com/yanstd888/9routerx/internal/telegram"
 )
 
 // telegramTarget wraps the FASE 7 Telegram push (internal/telegram.Dispatch)

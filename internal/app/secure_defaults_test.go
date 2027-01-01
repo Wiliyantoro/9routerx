@@ -4,7 +4,7 @@ package app
 import (
 	"testing"
 
-	"9routerx/proxy/internal/config"
+	"github.com/yanstd888/9routerx/internal/config"
 )
 
 // TestServer_SecureByDefault locks the defaults a fresh install must not

@@ -21,10 +21,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/config"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/config"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 type source string
@@ -122,7 +122,10 @@ func (r *resolver) fetchOnce(ctx context.Context) (string, error) {
 		first = true
 	})
 	if first {
-		r.path, r.err = r.fetch(ctx)
+		// The download is shared process-wide: one account abandoning its
+		// wait must not cancel the fetch every other account depends on.
+		// fetch bounds itself with the configured download and wait timeouts.
+		r.path, r.err = r.fetch(context.WithoutCancel(ctx))
 		close(r.done)
 	}
 	select {
@@ -234,9 +237,18 @@ func (d *downloader) lockAndInstall(ctx context.Context) (string, error) {
 		return "", err
 	}
 	lock := filepath.Join(d.root, ".lock")
-	f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if errors.Is(err, os.ErrExist) {
-		return d.wait(ctx, lock)
+	var f *os.File
+	var err error
+	for {
+		f, err = os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if !errors.Is(err, os.ErrExist) {
+			break
+		}
+		// A crashed installer leaves the lock behind. Only an old lock is
+		// reclaimed; a fresh one means someone is still working.
+		if !d.reclaimLock(lock) {
+			return d.wait(ctx, lock)
+		}
 	}
 	if err != nil {
 		return "", err
@@ -254,8 +266,19 @@ func (d *downloader) lockAndInstall(ctx context.Context) (string, error) {
 	return d.install(ctx)
 }
 
+// reclaimLock removes a lock older than a full install plus a margin. The
+// installer is bounded by d.timeout, so an older lock cannot belong to a live
+// one.
+func (d *downloader) reclaimLock(lock string) bool {
+	info, err := os.Stat(lock)
+	if err != nil || time.Since(info.ModTime()) < d.timeout+time.Minute {
+		return false
+	}
+	return os.Remove(lock) == nil
+}
+
 func (d *downloader) wait(ctx context.Context, lock string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, d.timeout+time.Minute)
 	defer cancel()
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()

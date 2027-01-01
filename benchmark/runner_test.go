@@ -584,3 +584,71 @@ func TestObservedSinceFloorsZero(t *testing.T) {
 		t.Fatalf("observedSince(past) = %v, want >= 1s", got)
 	}
 }
+
+// TestCompleteBodyRejectsSemanticErrors pins that a 200 carrying an error
+// document is not a completed response, in both the JSON and the SSE shape.
+// A terminal marker after an error event does not redeem the stream: the
+// client got a failure, then a polite end.
+func TestCompleteBodyRejectsSemanticErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stream bool
+		body   string
+		want   bool
+	}{
+		{"json-error-envelope", false, `{"error":{"message":"boom"}}`, false},
+		{"json-error-mistyped-choices", false, `{"error":{"message":"boom"},"choices":"oops"}`, false},
+		{"json-error-mistyped-type", false, `{"type":1,"error":{"message":"boom"}}`, false},
+		{"json-error-event", false, `{"type":"error","error":{"message":"boom"}}`, false},
+		{"json-responses-failed", false, `{"type":"response.failed","response":{"status":"failed"}}`, false},
+		{"json-null-error", false, `{"error":null,"choices":[{"message":{"content":"Hi"}}]}`, true},
+		{"json-text", false, `{"choices":[{"message":{"role":"assistant","content":"Hi"}}]}`, true},
+		{"json-malformed", false, `{`, false},
+		{"json-empty", false, ``, false},
+
+		{"sse-error-then-done", true, "data: {\"type\":\"error\",\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
+		{"sse-error-envelope-then-done", true, "data: {\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
+		{"sse-error-label-then-done", true, "event: error\ndata: {\"message\":\"boom\"}\n\ndata: [DONE]\n\n", false},
+		{"sse-error-mistyped-choices-then-done", true, "data: {\"error\":{\"message\":\"boom\"},\"choices\":\"oops\"}\n\ndata: [DONE]\n\n", false},
+		{"sse-failed-then-completed", true, "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n", false},
+		{"sse-text-then-done", true, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n", true},
+		{"sse-message-stop", true, "data: {\"type\":\"message_stop\"}\n\n", true},
+		{"sse-event-only", true, "data: {\"type\":\"response.created\",\"response\":{\"status\":\"in_progress\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n", true},
+		{"sse-usage-trailer", true, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n", true},
+		{"sse-truncated", true, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := completeBody(tc.stream, []byte(tc.body)); got != tc.want {
+				t.Fatalf("completeBody(%v, %q) = %v want %v", tc.stream, tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRunBenchmarkCountsErrorPayloadAsSemanticErr keeps a 200 with an error
+// document out of the success count on the non-stream path.
+func TestRunBenchmarkCountsErrorPayloadAsSemanticErr(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"error":{"message":"boom"}}`)
+	}))
+	defer srv.Close()
+	res := runBenchmark(Config{Target: srv.URL, APIKey: "synthetic", Requests: 4, Stream: false, Timeout: 5 * time.Second}, 2)
+	if res.SuccessReqs != 0 || res.SemanticErr != 4 || res.FailedReqs != 0 {
+		t.Fatalf("error payload counted wrong: %+v", res)
+	}
+}
+
+// TestRunBenchmarkCountsStreamErrorAsSemanticErr is the same on the stream
+// path: an SSE error event followed by [DONE] is still a failed request.
+func TestRunBenchmarkCountsStreamErrorAsSemanticErr(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"type\":\"error\",\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	res := runBenchmark(Config{Target: srv.URL, APIKey: "synthetic", Requests: 4, Stream: true, Timeout: 5 * time.Second}, 2)
+	if res.SuccessReqs != 0 || res.SemanticErr != 4 || res.FailedReqs != 0 {
+		t.Fatalf("stream error counted wrong: %+v", res)
+	}
+}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/combos/smart"
+	"github.com/yanstd888/9routerx/internal/combos/smart"
 )
 
 // The smart-rule column and the methods that read and write it.

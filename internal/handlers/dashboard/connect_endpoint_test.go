@@ -153,3 +153,54 @@ func TestHandleConnectClientOpenCodeWithModelShowsEdits(t *testing.T) {
 		t.Errorf("dry run edits = %s, want the chosen model", rec.Body.String())
 	}
 }
+
+// TestHandleConnectClientRejectsEmptyAPIKey pins that an omitted, empty or
+// whitespace-only apiKey is rejected before any adapter runs, so the stored
+// credential in the client config can never be overwritten with an empty value.
+func TestHandleConnectClientRejectsEmptyAPIKey(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{"omitted", `{"client":"claude-code","baseUrl":"http://127.0.0.1:20128"}`},
+		{"empty", `{"client":"claude-code","baseUrl":"http://127.0.0.1:20128","apiKey":""}`},
+		{"whitespace", `{"client":"claude-code","baseUrl":"http://127.0.0.1:20128","apiKey":"   "}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			database, cleanup := setupTestDB(t)
+			defer cleanup()
+			router := setupTestRouter(database)
+
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			target := filepath.Join(home, ".claude", "settings.json")
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			original := []byte("{\n  \"env\": {\n    \"ANTHROPIC_AUTH_TOKEN\": \"sk-working\"\n  }\n}\n")
+			if err := os.WriteFile(target, original, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/api/cli-tools/connect", strings.NewReader(tc.payload))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), "apiKey is required") {
+				t.Errorf("body = %s, want the apiKey-required message", rec.Body.String())
+			}
+			after, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(original) {
+				t.Errorf("config changed: %s", after)
+			}
+		})
+	}
+}

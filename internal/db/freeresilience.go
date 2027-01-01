@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
 )
 
 // freeresilience.go persists the free-tier resilience suite's state:

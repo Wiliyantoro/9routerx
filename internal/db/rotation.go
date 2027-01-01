@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // rotationTimestampFormat is a fixed-width RFC3339 with nanoseconds. The
@@ -50,17 +50,29 @@ func (r *Repo) TouchConnectionRotation(connectionID string, consecutive int) (st
 // RecordConnectionSuccess counts a media request once. Round robin records the
 // pick at selection time. Pinned and single accounts still need a success stamp.
 func (r *Repo) RecordConnectionSuccess(conn *models.ProviderConnection) error {
+	return r.RecordConnectionSuccessContext(context.Background(), conn)
+}
+
+// RecordConnectionSuccessContext is RecordConnectionSuccess bound to the
+// caller's context.
+func (r *Repo) RecordConnectionSuccessContext(ctx context.Context, conn *models.ProviderConnection) error {
 	if conn.RotationStamped {
 		return nil
 	}
-	return r.UpdateConnectionLastUsed(conn.ID)
+	return r.UpdateConnectionLastUsedContext(ctx, conn.ID)
 }
 
 // UpdateConnectionLastUsed records a successful request against a connection and
 // increments its consecutive-use counter. It shares the rotation stamp source so
 // a media request cannot write a stamp that sorts ahead of the chat path's.
 func (r *Repo) UpdateConnectionLastUsed(connectionID string) error {
-	_, err := r.stampConnection(connectionID, 0, true)
+	return r.UpdateConnectionLastUsedContext(context.Background(), connectionID)
+}
+
+// UpdateConnectionLastUsedContext is UpdateConnectionLastUsed bound to the
+// caller's context.
+func (r *Repo) UpdateConnectionLastUsedContext(ctx context.Context, connectionID string) error {
+	_, err := r.stampConnectionContext(ctx, connectionID, 0, true)
 	return err
 }
 
@@ -75,8 +87,10 @@ func (r *Repo) UpdateConnectionLastUsed(connectionID string) error {
 // this the guarantee also survives a restart, because the stamps live in the rows
 // and not in process memory.
 func (r *Repo) stampConnection(connectionID string, consecutive int, increment bool) (string, error) {
-	ctx := context.Background()
+	return r.stampConnectionContext(context.Background(), connectionID, consecutive, increment)
+}
 
+func (r *Repo) stampConnectionContext(ctx context.Context, connectionID string, consecutive int, increment bool) (string, error) {
 	conn, err := r.db.Conn(ctx)
 	if err != nil {
 		return "", fmt.Errorf("stamp connection %s: acquire connection: %w", connectionID, err)

@@ -26,6 +26,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -34,8 +35,9 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // MasterKeyEnv names the base64 32-byte key-encryption key.
@@ -60,11 +62,19 @@ var (
 	// errNoMasterKey separates "not configured" (normal, degraded) from
 	// "configured but broken" (a mistake worth reporting).
 	errNoMasterKey = errors.New("no master key configured")
+	// ErrPreviousKeyPending refuses a rotation that would discard a previous
+	// master key some rows may still need. Rewrap with the current key first;
+	// a successful pass retires the previous key.
+	ErrPreviousKeyPending = errors.New("vault: a previous master key is still loaded; rewrap remaining DEKs with the current key before rotating again")
 )
 
 // Vault seals and opens credentials with envelope encryption. The zero value
 // is not usable; build one with New, NewFromEnv or NewDisabled.
 type Vault struct {
+	// mu guards the two key slots. Readers snapshot the slices and then use
+	// them unlocked: a key slice is never mutated, Rotate only replaces the
+	// field, so a snapshot stays valid and consistent.
+	mu       sync.RWMutex
 	current  []byte
 	previous []byte
 }
@@ -114,7 +124,14 @@ func NewFromEnv() *Vault {
 }
 
 // Enabled reports whether Seal actually encrypts.
-func (v *Vault) Enabled() bool { return v != nil && len(v.current) == KeySize }
+func (v *Vault) Enabled() bool {
+	if v == nil {
+		return false
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return len(v.current) == KeySize
+}
 
 // Seal encrypts plaintext under a fresh random DEK and wraps that DEK under
 // the master key. Both return values are base64 text; the ciphertext decodes
@@ -132,7 +149,10 @@ func (v *Vault) Seal(plaintext string) (string, string, error) {
 	if err != nil {
 		return "", "", fmt.Errorf("vault.Seal: %w", err)
 	}
-	wrapped, err := sealWith(v.current, dek)
+	v.mu.RLock()
+	current := v.current
+	v.mu.RUnlock()
+	wrapped, err := sealWith(current, dek)
 	if err != nil {
 		return "", "", fmt.Errorf("vault.Seal: wrap DEK: %w", err)
 	}
@@ -150,9 +170,15 @@ func (v *Vault) Open(wrappedDEK, ciphertext string) (string, error) {
 	if wrappedDEK == "" {
 		return ciphertext, nil
 	}
+	if v == nil {
+		return "", ErrDisabled
+	}
 	// A vault carrying only the retired key can still read: that is the state
 	// of a process that booted before the new key was exported.
-	if v == nil || (len(v.current) != KeySize && len(v.previous) != KeySize) {
+	v.mu.RLock()
+	usable := len(v.current) == KeySize || len(v.previous) == KeySize
+	v.mu.RUnlock()
+	if !usable {
 		return "", ErrDisabled
 	}
 	dek, err := v.unwrapDEK(wrappedDEK)
@@ -174,18 +200,55 @@ func (v *Vault) Open(wrappedDEK, ciphertext string) (string, error) {
 // previous slot, so a DEK wrapped under the old key stays openable. Callers
 // must re-wrap the stored DEKs separately; see Vault.Rewrap and
 // db.Repo.RewrapConnectionDEKs.
+//
+// Rotating to the key that is already current is a no-op: a retried rotation
+// must not push the still-needed old key out of the previous slot.
 func (v *Vault) Rotate(newMasterKey []byte) error {
-	if !v.Enabled() {
+	if v == nil {
 		return ErrDisabled
 	}
 	if len(newMasterKey) != KeySize {
 		return fmt.Errorf("vault.Rotate: master key must be %d bytes, got %d", KeySize, len(newMasterKey))
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(v.current) != KeySize {
+		return ErrDisabled
+	}
+	if bytes.Equal(v.current, newMasterKey) {
+		return nil
+	}
+	if len(v.previous) == KeySize {
+		// Dropping the previous key could strand rows still wrapped under it.
+		// The handler rewraps with the current key and then retires it.
+		return ErrPreviousKeyPending
 	}
 	key := make([]byte, KeySize)
 	copy(key, newMasterKey)
 	v.previous = v.current
 	v.current = key
 	return nil
+}
+
+// DropPrevious retires the previous master key after every stored DEK has been
+// migrated to the current key. It is a no-op when there is none.
+func (v *Vault) DropPrevious() {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	v.previous = nil
+	v.mu.Unlock()
+}
+
+// HasPrevious reports whether a retired key is still loaded.
+func (v *Vault) HasPrevious() bool {
+	if v == nil {
+		return false
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return len(v.previous) == KeySize
 }
 
 // Rewrap re-encrypts an already-wrapped DEK under newMasterKey. The ciphertext
@@ -217,12 +280,15 @@ func (v *Vault) unwrapDEK(wrappedDEK string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("vault.unwrapDEK: %w", err)
 	}
-	dek, err := openWith(v.current, raw)
+	v.mu.RLock()
+	current, previous := v.current, v.previous
+	v.mu.RUnlock()
+	dek, err := openWith(current, raw)
 	if err == nil {
 		return dek, nil
 	}
-	if len(v.previous) == KeySize {
-		if dek, prevErr := openWith(v.previous, raw); prevErr == nil {
+	if len(previous) == KeySize {
+		if dek, prevErr := openWith(previous, raw); prevErr == nil {
 			return dek, nil
 		}
 	}

@@ -2,9 +2,11 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -15,7 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 var (
@@ -45,18 +49,57 @@ func doDirectOrClient(ctx context.Context, client *http.Client, req *http.Reques
 	if client == nil {
 		client = directHTTPClient
 	}
+	// req.Clone shares the Body reader, and Do consumes and closes it, so a
+	// retry must replay from a buffer instead of the spent reader.
+	var bodyBytes []byte
+	if req.Body != nil {
+		var readErr error
+		bodyBytes, readErr = io.ReadAll(req.Body)
+		if readErr != nil {
+			return nil, readErr
+		}
+		_ = req.Body.Close()
+		req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		// Transport-level failure only: retry once direct. A real upstream
-		// 403 (e.g. key rejected) must surface, not be retried against the
-		// same target where a sandbox mock could mask it as success.
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
+		// A transport-level failure only: a real upstream 403 (e.g. key
+		// rejected) surfaces instead. The direct retry is allowed only when no
+		// proxy was assigned; see directReplayError.
+		if refusal := directReplayError(client, req, err); refusal != nil {
+			return nil, refusal
+		}
 		reqClone := req.Clone(ctx)
+		if bodyBytes != nil {
+			reqClone.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+		}
 		return directHTTPClient.Do(reqClone)
 	}
 	return resp, nil
+}
+
+// directReplayError reports why a failed request must not be retried over the
+// direct client, or nil when the retry is allowed.
+//
+// A client the operator assigned (proxy pool, relay, strict connection) is the
+// stated egress path: retrying direct would answer from the host's real IP
+// while the dashboard still shows the request proxied, so it fails closed
+// instead. An ambient or sandbox proxy is noise to route around; that retry is
+// logged, never silent.
+func directReplayError(client *http.Client, req *http.Request, err error) error {
+	if client == nil {
+		return nil
+	}
+	if proxy.ForbidsDirectReplay(client) || proxy.ProxiesViaAssignment(client) {
+		return fmt.Errorf("assigned proxy failed, refusing direct egress (%w): %w", proxy.ErrStrictProxyRequired, err)
+	}
+	if client != directHTTPClient {
+		log.Warn("media", "request via proxy failed, retrying direct", "url", req.URL.Redacted(), "error", err)
+	}
+	return nil
 }
 
 func getBingToken(ctx context.Context, client *http.Client) (string, string, string, error) {
@@ -106,11 +149,9 @@ func getBingToken(ctx context.Context, client *http.Client) (string, string, str
 	return bingKey, bingToken, bingCookie, nil
 }
 
-// SynthesizeEdgeTTS synthesizes text to speech using Microsoft Edge / Bing translator.
-func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice string) ([]byte, error) {
-	if strings.TrimSpace(text) == "" {
-		return nil, fmt.Errorf("empty text for TTS")
-	}
+// edgeTTSSSML builds the SSML payload for Edge TTS with every interpolated
+// value XML-escaped so user text cannot break or inject markup.
+func edgeTTSSSML(text, voice string) string {
 	if voice == "" || voice == "default" || voice == "alloy" {
 		voice = "en-US-AriaNeural"
 	}
@@ -123,14 +164,28 @@ func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice str
 	if strings.Contains(strings.ToLower(voice), "male") && !strings.Contains(strings.ToLower(voice), "female") {
 		gender = "Male"
 	}
+	var b strings.Builder
+	escape := func(s string) string {
+		b.Reset()
+		_ = xml.EscapeText(&b, []byte(s))
+		return b.String()
+	}
+	return fmt.Sprintf("<speak version='1.0' xml:lang='%s'><voice xml:lang='%s' xml:gender='%s' name='%s'><prosody rate='0.00%%'>%s</prosody></voice></speak>",
+		escape(lang), escape(lang), escape(gender), escape(voice), escape(text))
+}
+
+// SynthesizeEdgeTTS synthesizes text to speech using Microsoft Edge / Bing translator.
+func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice string) ([]byte, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("empty text for TTS")
+	}
 
 	key, token, cookie, err := getBingToken(ctx, client)
 	if err != nil {
 		return nil, err
 	}
 
-	ssml := fmt.Sprintf("<speak version='1.0' xml:lang='%s'><voice xml:lang='%s' xml:gender='%s' name='%s'><prosody rate='0.00%%'>%s</prosody></voice></speak>",
-		lang, lang, gender, voice, text)
+	ssml := edgeTTSSSML(text, voice)
 
 	form := url.Values{}
 	form.Set("ssml", ssml)

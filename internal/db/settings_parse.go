@@ -2,8 +2,8 @@
 package db
 
 import (
-	"9routerx/proxy/internal/handlerutil"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // parseSettings parses the settings row. The bool is false when the blob is
@@ -34,8 +34,25 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 	applyDispatchGuardSettings(s, raw)
 	applyWebExecSettings(s, raw)
 	applyProxyHarvestSettings(s, raw)
+	applyUptimeKumaSettings(s, raw)
 	applyHiddenModelsSettings(s, raw)
 	return s, true
+}
+
+// applyUptimeKumaSettings reads the push-heartbeat switches. The heartbeat
+// loop reads these fields back off SettingsData, so a key that is not parsed
+// here could never switch the heartbeat on however it was stored; absent or
+// wrongly typed keeps the shipped OFF default and the 60 s loop interval.
+func applyUptimeKumaSettings(s *SettingsData, raw map[string]any) {
+	if v, ok := raw["uptimeKumaEnabled"].(bool); ok {
+		s.UptimeKumaEnabled = v
+	}
+	if v, ok := raw["uptimeKumaPushUrl"].(string); ok {
+		s.UptimeKumaPushURL = v
+	}
+	if v, ok := raw["uptimeKumaInterval"].(float64); ok && v > 0 {
+		s.UptimeKumaInterval = int(v)
+	}
 }
 
 // applyHiddenModelsSettings reads the FASE 10.3 global model hide list. The
@@ -235,6 +252,13 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["watermarkText"].(string); ok {
 		s.WatermarkText = v
 	}
+	// watermarkStripProviders follows watermarkEnabled unless the operator set
+	// the key explicitly: an install that never touched it strips provider
+	// footers whenever the watermark runs.
+	s.WatermarkStripProviders = s.WatermarkEnabled
+	if v, ok := raw["watermarkStripProviders"].(bool); ok {
+		s.WatermarkStripProviders = v
+	}
 	if v, ok := raw["semanticCacheTTL"].(float64); ok && v > 0 {
 		s.SemanticCacheTTL = int(v)
 	}
@@ -278,6 +302,9 @@ func applyObservabilitySettings(s *SettingsData, raw map[string]any) {
 	}
 	if v := handlerutil.GetString(raw, "observabilityMode"); v != "" {
 		s.ObservabilityMode = v
+	}
+	if v, ok := raw["disablePayloadTruncation"].(bool); ok {
+		s.DisablePayloadTruncation = v
 	}
 	if v := settingsInt(raw["retentionDays"]); v >= 0 && raw["retentionDays"] != nil {
 		s.RetentionDays = v

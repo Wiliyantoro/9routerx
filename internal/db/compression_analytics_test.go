@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 func TestCompressionAnalytics_InsertAndSummary(t *testing.T) {
@@ -107,6 +107,61 @@ func TestCompressionAnalytics_InsertAndSummary(t *testing.T) {
 	}
 	if summary.TopSavers[0].TokensSaved != 400 {
 		t.Errorf("topSavers[0].TokensSaved = %d, want 400", summary.TopSavers[0].TokensSaved)
+	}
+}
+
+func TestCompressionAnalytics_ReceiptsHonourWindow(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	if err := EnsureCoreSchema(database); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+	repo := NewRepo(database)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	records := []CompressionAnalyticsRecord{
+		{
+			Timestamp:          now.Add(-72 * time.Hour).Format(time.RFC3339),
+			Provider:           "old-provider",
+			Mode:               "rtk",
+			OriginalTokens:     100,
+			CompressedTokens:   50,
+			TokensSaved:        50,
+			RequestID:          "old-req",
+			ActualPromptTokens: 100,
+			ActualTotalTokens:  100,
+		},
+		{
+			Timestamp:          now.Add(-2 * time.Hour).Format(time.RFC3339),
+			Provider:           "new-provider",
+			Mode:               "rtk",
+			OriginalTokens:     50,
+			CompressedTokens:   25,
+			TokensSaved:        25,
+			RequestID:          "new-req",
+			ActualPromptTokens: 25,
+			ActualTotalTokens:  25,
+		},
+	}
+	for _, rec := range records {
+		if err := repo.InsertCompressionAnalytics(ctx, rec); err != nil {
+			t.Fatalf("insert %s: %v", rec.RequestID, err)
+		}
+	}
+
+	summary, err := repo.GetCompressionAnalyticsSummary(ctx, analyticsrange.Resolve("24h", now))
+	if err != nil {
+		t.Fatalf("get summary: %v", err)
+	}
+	if summary.RealUsage.RequestsWithReceipts != 1 {
+		t.Errorf("requestsWithReceipts = %d, want 1 (legacy receipt outside window)",
+			summary.RealUsage.RequestsWithReceipts)
+	}
+	if summary.RealUsage.PromptTokens != 25 {
+		t.Errorf("promptTokens = %d, want 25 (legacy receipt outside window)",
+			summary.RealUsage.PromptTokens)
 	}
 }
 

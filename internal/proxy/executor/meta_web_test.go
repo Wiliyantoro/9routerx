@@ -13,9 +13,9 @@ import (
 	"net/url"
 	"testing"
 
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // normalizeMetaAiCookieHeader must prefix a bare ecto_1_sess value with the

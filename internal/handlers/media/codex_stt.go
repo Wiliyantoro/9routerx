@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/usagetracker"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 // Codex OAuth transcription, ported from upstream
@@ -85,7 +85,12 @@ func (h *MediaHandler) handleCodexSTT(w http.ResponseWriter, r *http.Request, bo
 		if attemptErr == nil {
 			return nil
 		}
-		if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
+		// Keep the previous failure when the probe policy asks for it, but
+		// never drop the only error we have: a nil lastErr would end the loop
+		// reporting success after a failed attempt. The decision is always
+		// evaluated so the recorder still pairs the failure with its account.
+		keepPrevious := handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure()
+		if lastErr == nil || !keepPrevious {
 			lastErr = attemptErr
 		}
 		if usePinned {
@@ -116,7 +121,11 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
 	}
 	refreshed, _, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshed != "" {
+	if err != nil {
+		log.Warn("media", "codex OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 
@@ -158,7 +167,7 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		return err
 	}
 
-	resp, err := h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
+	resp, cancel, err := h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
 	if err != nil {
 		return err
 	}
@@ -166,15 +175,21 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		// One forced refresh and one retry: a token the lazy check considered
 		// valid can still have been revoked upstream (upstream 421f2262).
 		_ = resp.Body.Close()
+		cancel()
 		forced, _, ferr := h.ChatH.ForceRefreshOAuthToken(conn.ID)
-		if ferr == nil && forced != "" && forced != apiKey {
+		if ferr != nil {
+			log.Warn("media", "codex OAuth forced refresh error", "conn", conn.ID, "error", ferr)
+		}
+		// A failed persist still returns the rotated token.
+		if forced != "" && forced != apiKey {
 			apiKey = forced
-			resp, err = h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
+			resp, cancel, err = h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
 			if err != nil {
 				return err
 			}
 		}
 	}
+	defer cancel()
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -280,18 +295,20 @@ func validateCodexSTTForm(form *codexSTTForm) error {
 // postCodexTranscribe sends the file-only multipart request upstream. The
 // pooled client already carries the connection's proxy when one is set, which
 // is the Go consolidation of upstream's direct/proxied fetch split.
-func (h *MediaHandler) postCodexTranscribe(ctx context.Context, connData *chat.ConnectionData, apiKey, accountID string, wav []byte) (*http.Response, error) {
+func (h *MediaHandler) postCodexTranscribe(ctx context.Context, connData *chat.ConnectionData, apiKey, accountID string, wav []byte) (*http.Response, context.CancelFunc, error) {
 	boundary := "----9router-codex-stt"
 	var body bytes.Buffer
 	fmt.Fprintf(&body, "--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n", boundary)
 	body.Write(wav)
 	body.WriteString("\r\n--" + boundary + "--\r\n")
 
+	// The timeout must cover the body read too, so the caller owns the cancel:
+	// canceling here would abort resp.Body before it is consumed.
 	ctx, cancel := context.WithTimeout(ctx, codexSTTTimeout)
-	defer cancel()
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, codexSTTUpstream, bytes.NewReader(body.Bytes()))
 	if err != nil {
-		return nil, codexSTTFailure(502, codexSTTFailedMsg)
+		cancel()
+		return nil, nil, codexSTTFailure(502, codexSTTFailedMsg)
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 	httpReq.Header.Set("ChatGPT-Account-Id", accountID)
@@ -301,9 +318,15 @@ func (h *MediaHandler) postCodexTranscribe(ctx context.Context, connData *chat.C
 
 	client, clientErr := h.ChatH.GetClientForConnection(connData)
 	if clientErr != nil {
-		return nil, clientErr
+		cancel()
+		return nil, nil, clientErr
 	}
-	return client.Do(httpReq)
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return resp, cancel, nil
 }
 
 // readCodexSTTResponse bounds and validates the upstream answer: a JSON

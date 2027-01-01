@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // Backend names the init/autostart system an install targets.

@@ -4,7 +4,7 @@ package chat
 import (
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Egress describes the path a request actually left the host by, in a form a log
@@ -77,7 +77,9 @@ func resolveEgress(connData *ConnectionData, cfg *providers.ProviderConfig) Egre
 		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName}
 	}
 	if enabled, proxyURL := legacyProxyFields(connData); enabled {
-		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName, Target: proxyURL}
+		// The URL can carry user:pass and lands on every usage row, so it is
+		// reduced to scheme://host:port like every other proxy log line.
+		return Egress{Kind: "http", PoolID: poolID, PoolName: poolName, Target: redactProxyURL(proxyURL)}
 	}
 	return Egress{Kind: "direct"}
 }

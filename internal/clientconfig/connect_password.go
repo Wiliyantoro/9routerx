@@ -170,10 +170,21 @@ var passwordFlagNames = []string{"--password", "--pass", "--pw"}
 // form on "=" alone therefore misses it, and it is the worst of the leak
 // channels in the §6.1 table.
 //
-// It is matched as a prefix, so "-p" and "-pSECRET" are both caught. The one
-// exception is "-proxy", which is a different flag and not a password — see
-// bannedPasswordFlag.
+// It is matched as a prefix, so "-p" and "-pSECRET" are both caught. Longer
+// flags that merely start with "-p" are exempted by exact name in
+// passwordFlagExemptions — see bannedPasswordFlag.
 const passwordShortFlag = "-p"
+
+// passwordFlagExemptions are legitimate flags whose names start with the
+// banned short flag. Matching is exact, so "-proxySECRET" is still caught.
+var passwordFlagExemptions = map[string]struct{}{
+	"-port":    {},
+	"-profile": {},
+	"-pretty":  {},
+	"-path":    {},
+	"-pid":     {},
+	"-proxy":   {},
+}
 
 // RejectPasswordFlag reports E12 when the command line carries a password flag.
 //
@@ -201,7 +212,8 @@ func RejectPasswordFlag(args []string) error {
 // it is "-p", because printing the argument would print the password (case P1).
 //
 // It distinguishes a short flag's attached value from a legitimate
-// multi-character flag. "-proxy" is not a password flag and must not be
+// multi-character flag. Names in passwordFlagExemptions (for example
+// "-proxy", "-port", or "-profile") are not password flags and must not be
 // rejected as "-p"; the exemption is on the exact name, so "-proxySECRET" is
 // still caught — that is not a flag anyone defines.
 func bannedPasswordFlag(arg string) (string, bool) {
@@ -211,7 +223,7 @@ func bannedPasswordFlag(arg string) (string, bool) {
 			return banned, true
 		}
 	}
-	if name == "-proxy" {
+	if _, ok := passwordFlagExemptions[name]; ok {
 		return "", false
 	}
 	if name == passwordShortFlag || (strings.HasPrefix(name, passwordShortFlag) && !strings.HasPrefix(name, "--")) {

@@ -4,8 +4,8 @@ package chat
 import (
 	"context"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // inlineImageTargets are the providers whose wire format cannot fetch a remote

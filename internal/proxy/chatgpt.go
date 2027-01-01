@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // ForwardChatGPTPlan posts a Responses API body to the ChatGPT plan endpoint.

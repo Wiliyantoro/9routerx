@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // A note on the total-size cap this file used to carry: MediaMaxTotalBytes was
@@ -230,6 +230,24 @@ func copyUpstreamHeaders(dst, src http.Header) {
 func isGatewayOwnedHeader(name string) bool {
 	switch http.CanonicalHeaderKey(name) {
 	case "X-Media-Items", "X-Media-Bytes":
+		return true
+	}
+	return false
+}
+
+// forwardableUpstreamHeader reports whether a caller header may be relayed to
+// the third-party provider. Only what the upstream needs to parse the request
+// and negotiate the response is allowed: the body's content type (multipart
+// boundary included) and what the caller accepts back.
+//
+// Credentials are never forwarded. The gateway sets the provider's own auth
+// header itself (handlerutil.SetAuthHeader), so a caller-supplied
+// Authorization, Cookie or x-api-key must not reach a host the caller did not
+// choose, and the gateway's internal routing headers (x-connection-id,
+// x-provider-connection-id) are state, not upstream input.
+func forwardableUpstreamHeader(name string) bool {
+	switch http.CanonicalHeaderKey(name) {
+	case "Content-Type", "Accept":
 		return true
 	}
 	return false

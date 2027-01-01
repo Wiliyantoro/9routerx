@@ -9,9 +9,9 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // keyedRequest attaches a synthetic API key to a request the way the auth

@@ -2,12 +2,12 @@
 package oauth
 
 import (
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/updater"
 	"bytes"
 	"context"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/updater"
 	"io"
 	"net/http"
 	"strings"

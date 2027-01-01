@@ -15,9 +15,9 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# SC-01: least privilege at the top; each job opts in to what it needs.
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 env:
   # Docker Hub repository — the OPTIONAL bonus channel. The primary container
@@ -45,6 +45,8 @@ jobs:
   # why :latest had never moved at all. Both are replaced by the explicit
   # per-channel tag lists computed below.
   channel:
+    permissions:
+      contents: read
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     name: Resolve release channel
     runs-on: ubuntu-latest
@@ -133,12 +135,18 @@ jobs:
               # The mirror image: publishing a stable release without bumping
               # the manifest leaves every existing install reporting "up to
               # date" against the previous version, silently.
+              # SC-02: the manifest is written atomically by the release
+              # workflow after the assets exist, so before that it still names
+              # the PREVIOUS stable release — that is the correct state, not an
+              # error. Only a manifest AHEAD of this tag (or one that sorts
+              # after it) fails the gate.
               if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
-                echo "::error::version.json advertises $MANIFEST_VERSION but this tag"
-                echo "is $VERSION. The manifest is what users are offered as an"
-                echo "update, so the release would go out without reaching anyone."
-                echo "  ./scripts/bump-version.sh $VERSION"
-                exit 1
+                NEWEST="$(printf '%s\n%s\n' "$MANIFEST_VERSION" "$VERSION" | sort -V | tail -1)"
+                if [ "$NEWEST" != "$VERSION" ]; then
+                  echo "::error::version.json advertises $MANIFEST_VERSION, newer than this tag $VERSION."
+                  echo "A manifest must never run ahead of the release it describes."
+                  exit 1
+                fi
               fi
               # GA-5: a PATCH release that ships a new feature is the wrong
               # semver (a feature is a MINOR bump). WARN, not fail: the owner
@@ -172,8 +180,17 @@ jobs:
     needs: channel
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # SC-09: the publish job runs behind the protected environment.
+    environment: prod
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # SC-01: keep the write token out of .git/config while build code runs.
+          persist-credentials: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -321,6 +338,21 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      # SC-07 is split in two: the version check runs before the upload, while
+      # the digest check lives in the manifest step where the freshly built
+      # SHA256SUMS.txt and the regenerated formula exist.
+      - name: Verify Homebrew formula version matches the release (SC-07a)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.channel.outputs.prerelease == 'false' }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          FORMULA_VERSION="$(grep -oE 'version "[^"]+"' Formula/routerx.rb | head -1 | cut -d'"' -f2)"
+          if [ "$FORMULA_VERSION" != "$VERSION" ]; then
+            echo "::error::Formula/routerx.rb is at $FORMULA_VERSION but this release is $VERSION."
+            echo "run scripts/bump-version.sh <version> so Formula/routerx.rb moves with it"
+            exit 1
+          fi
+
       # Asset names stay 9routerx-* on purpose: `make cross` builds
       # CROSS_BIN=9routerx, install.sh/install.ps1 download those asset
       # names, and the updater's archive scoring matches them. The in-repo
@@ -345,6 +377,7 @@ jobs:
             9routerx-windows-amd64.exe
             9routerx-tray-windows-amd64.exe
             SHA256SUMS.txt
+            THIRD_PARTY_LICENSES
           body_path: /tmp/notes.md
           generate_release_notes: false
         env:
@@ -366,8 +399,43 @@ jobs:
       # experimental tag bump-version.sh leaves it advertising the last stable
       # release, and publishing exp digests here would pair them with a
       # latestVersion the updater would then offer to every install.
+
+      - name: Attest build provenance (SC-03)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            9routerx-linux-amd64
+            9routerx-linux-arm64
+            9routerx-darwin-amd64
+            9routerx-darwin-arm64
+            9routerx-windows-amd64.exe
+            SHA256SUMS.txt
+
+      - name: Sign SHA256SUMS.txt with minisign when a key is configured (M-08)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          MINISIGN_PRIVATE_KEY: ${{ secrets.MINISIGN_PRIVATE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # `secrets` cannot appear in an `if:` expression (GitHub rejects the
+          # whole workflow), so the presence check runs here from the env.
+          if [ -z "${MINISIGN_PRIVATE_KEY:-}" ]; then
+            echo "::notice::MINISIGN_PRIVATE_KEY is not configured; skipping SHA256SUMS.txt signature (M-08)"
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          printf '%s' "$MINISIGN_PRIVATE_KEY" | base64 -d > /tmp/minisign.key
+          chmod 600 /tmp/minisign.key
+          minisign -Sm SHA256SUMS.txt -s /tmp/minisign.key
+          rm -f /tmp/minisign.key
+          gh release upload "${GITHUB_REF_NAME}" SHA256SUMS.txt.minisig --clobber
+
       - name: Publish update manifest (sha256 per platform)
         if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.channel.outputs.prerelease == 'false' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
@@ -451,22 +519,54 @@ jobs:
             exit 1
           fi
 
+          # SC-02: every download URL must point at THIS release tag; a URL
+          # for another tag is the ghost manifest this step exists to prevent.
+          BAD_URLS="$(jq -r --arg tag "/download/${GITHUB_REF_NAME}/" '.downloadUrls | to_entries[] | select(.value | contains($tag) | not) | .key' /tmp/version.json)"
+          if [ -n "$BAD_URLS" ]; then
+            echo "::error::manifest downloadUrls do not point at ${GITHUB_REF_NAME}: $BAD_URLS"
+            exit 1
+          fi
+
           # The tag keeps its own (digest-less) version.json — that is fine,
           # installs poll main. The checkout is detached at the tag, so the
           # commit is built on origin/main and pushed with a retry in case main
           # moved while this release was building.
+          # A binary digest depends on BUILD_EPOCH (Makefile:43), so the formula
+          # is regenerated here from SHA256SUMS.txt once this build exists.
+          bash scripts/update-formula.sh --from-shasums SHA256SUMS.txt "$VERSION"
+          cp Formula/routerx.rb /tmp/formula.rb
+          for asset in 9routerx-darwin-amd64 9routerx-darwin-arm64 9routerx-linux-amd64 9routerx-linux-arm64; do
+            want="$(awk -v n="$asset" '$2 == n {print $1}' SHA256SUMS.txt)"
+            if [ -z "$want" ]; then
+              echo "::error::SHA256SUMS.txt has no digest for $asset"
+              exit 1
+            fi
+            if ! grep -q "$want" Formula/routerx.rb; then
+              echo "::error::Formula/routerx.rb digest for $asset does not match SHA256SUMS.txt"
+              exit 1
+            fi
+          done
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3; do
             git fetch origin main
-            git checkout -B publish-manifest FETCH_HEAD
+            # -f: the tag checkout may carry a Formula/routerx.rb that differs
+            # from main's (regenerated above from this build's SHA256SUMS), and
+            # a plain checkout aborts on that local change. Both files are
+            # rewritten from /tmp right below, so discarding them is intended.
+            git checkout -f -B publish-manifest FETCH_HEAD
             cp /tmp/version.json version.json
-            if git diff --quiet HEAD -- version.json; then
+            cp /tmp/formula.rb Formula/routerx.rb
+            if git diff --quiet HEAD -- version.json Formula/routerx.rb; then
               echo "manifest on main already current; nothing to publish"
               exit 0
             fi
-            git add version.json
-            git commit -m "release: publish v$VERSION update manifest (sha256 per platform)"
+            git add version.json Formula/routerx.rb
+            git commit -m "release: publish v$VERSION update manifest and Homebrew formula"
+            # SC-01: checkout left no persisted credential, so the token is
+            # supplied only to this push.
+            git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
             if git push origin HEAD:main; then
               echo "update manifest published to main"
               exit 0
@@ -570,6 +670,8 @@ jobs:
   # this point, and a failed job here reads as "the release failed" to anyone
   # watching the run list.
   notify:
+    permissions:
+      contents: read
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     name: Notify Telegram
     needs: [binaries, docker]

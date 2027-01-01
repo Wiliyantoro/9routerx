@@ -82,7 +82,7 @@ func newQoderCoalescer(out io.Writer, model string) *qoderCoalescer {
 // It returns when the upstream ends or the caller closes the writer.
 func qoderSSERewrite(upstream io.Reader, out io.Writer, model string) error {
 	c := newQoderCoalescer(out, model)
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	// A single frame carries a whole escaped chunk; Qoder's own frames run to
 	// several kilobytes, so the default 64KiB line cap is raised well past it.
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)

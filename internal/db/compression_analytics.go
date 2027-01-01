@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // CompressionModeStats holds per-mode compression statistics.
@@ -457,7 +457,7 @@ ORDER BY hr ASC`
 	}
 
 	// Real Usage Receipts, bounded by the window alongside their own filter.
-	receiptWhere := "WHERE actualPromptTokens > 0 OR actualTotalTokens > 0"
+	receiptWhere := "WHERE (actualPromptTokens > 0 OR actualTotalTokens > 0)"
 	if !win.Unbounded() {
 		receiptWhere += " AND timestamp >= ?"
 	}
@@ -742,7 +742,7 @@ LIMIT 10`, whereClause)
 
 // BackfillCompressionAnalytics migrates historical compression telemetry from requestDetails
 // and usageHistory into compressionAnalytics if not already performed.
-func BackfillCompressionAnalytics(db *sql.DB) error {
+func BackfillCompressionAnalytics(db schemaExec) error {
 	if db == nil {
 		return nil
 	}

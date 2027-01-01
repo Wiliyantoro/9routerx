@@ -47,7 +47,7 @@ func (a hermesAdapter) Plan(opts Options) ([]FilePlan, error) {
 	// `llm` table would each append a `llm:` header, producing duplicate keys
 	// the YAML parser rejects. A single spliced object merges into any
 	// existing table in one pass.
-	llmBlock := map[string]any{"api_base": opts.BaseURL, "api_key": opts.APIKey}
+	llmBlock := map[string]any{"api_base": withV1(opts.BaseURL), "api_key": opts.APIKey}
 	if opts.Model != "" {
 		llmBlock["model"] = opts.Model
 	}
