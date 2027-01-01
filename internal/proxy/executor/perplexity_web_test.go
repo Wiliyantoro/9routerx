@@ -173,26 +173,27 @@ func TestPerplexityWebQueryBudget(t *testing.T) {
 
 func TestPerplexityWebSessionRoundTripAndTTL(t *testing.T) {
 	pplxSessionReset()
+	scope := "scope-a"
 	var history []pplxHistoryItem
-	if got := pplxSessionLookupFn(history); got != "" {
+	if got := pplxSessionLookupFn(scope, history); got != "" {
 		t.Fatalf("fresh history returned %q", got)
 	}
 	// Turn 1: history is empty and "first" is the current message; the store
 	// key covers history + current + answer, which is exactly the history
 	// the next turn parses.
-	pplxSessionStoreFn(history, "first", "answer one", "backend-1")
+	pplxSessionStoreFn(scope, history, "first", "answer one", "backend-1")
 	next := []pplxHistoryItem{
 		{role: "user", content: "first"},
 		{role: "assistant", content: "answer one"},
 	}
-	if got := pplxSessionLookupFn(next); got != "backend-1" {
+	if got := pplxSessionLookupFn(scope, next); got != "backend-1" {
 		t.Fatalf("continuation lookup = %q, want backend-1", got)
 	}
 	// TTL: a clock push past the hour expires the entry.
 	base := time.Now()
 	pplxSessionClock = func() time.Time { return base.Add(pplxSessionTTL + time.Minute) }
 	t.Cleanup(func() { pplxSessionClock = time.Now })
-	if got := pplxSessionLookupFn(next); got != "" {
+	if got := pplxSessionLookupFn(scope, next); got != "" {
 		t.Errorf("stale entry returned %q", got)
 	}
 }
@@ -415,10 +416,11 @@ func TestPerplexityWebFollowUpCarriesBackendUUID(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte(pplxSSEFrames(`{"status":"COMPLETED","text":"ok"}`)))
 	})
-	// The seed must land AFTER the setup: the setup resets the ledger.
-	pplxSessionStoreFn(history, "first", "answer one", "bk-77")
-
+	// The seed must land AFTER the setup: the setup resets the ledger. The
+	// seed shares the request's credential and (empty) system contract.
 	req := pplxReq(t, pplxTestBody("pplx-auto", ""), false)
+	pplxSessionStoreFn(pplxSessionScope(pplxCookieHeader(req.APIKey), ""), history, "first", "answer one", "bk-77")
+
 	full := []any{
 		map[string]any{"role": "user", "content": "first"},
 		map[string]any{"role": "assistant", "content": "answer one"},
@@ -459,5 +461,73 @@ func TestPerplexityApplyMarkdownDiffBoundsChunks(t *testing.T) {
 	})
 	if got := len(seeded.chunks); got > pplxMaxChunks {
 		t.Fatalf("a seeded array grew chunks to %d, want at most %d", got, pplxMaxChunks)
+	}
+}
+
+// TestPerplexityWebSessionNotSharedAcrossCredentials pins the continuation
+// ledger to the caller's credential and system contract: a follow-up from a
+// different connection must never inherit another account's backend session.
+func TestPerplexityWebSessionNotSharedAcrossCredentials(t *testing.T) {
+	var got []string
+	pplxTestSetup(t, func(w http.ResponseWriter, r *http.Request) {
+		var sent map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		params, _ := sent["params"].(map[string]any)
+		uuid, _ := params["last_backend_uuid"].(string)
+		got = append(got, uuid)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(pplxSSEFrames(
+			`{"backend_uuid":"bk-cred-a","usage":"ask_text_markdown_0","markdown_block":{"answer":"answer one"}}`,
+			`{"status":"COMPLETED"}`,
+		)))
+	})
+
+	history := []any{
+		map[string]any{"role": "user", "content": "first"},
+		map[string]any{"role": "assistant", "content": "answer one"},
+	}
+	turn := func(cookie, system string, prefix []any, current string) {
+		t.Helper()
+		messages := []any{}
+		if system != "" {
+			messages = append(messages, map[string]any{"role": "system", "content": system})
+		}
+		messages = append(messages, prefix...)
+		messages = append(messages, map[string]any{"role": "user", "content": current})
+		body, _ := json.Marshal(map[string]any{"model": "pplx-auto", "messages": messages})
+		req := pplxReq(t, body, false)
+		req.APIKey = cookie
+		if _, err := pplxDo(t, req); err != nil {
+			t.Fatalf("executor: %v", err)
+		}
+	}
+
+	// Turn 1 stores the backend uuid under credential A, keyed by the
+	// history it extended: history + "second" + the answer.
+	turn("cookie-a", "", history, "second")
+	if len(got) != 1 || got[0] != "" {
+		t.Fatalf("first turn last_backend_uuid = %v, want empty", got)
+	}
+	prefix := []any{
+		map[string]any{"role": "user", "content": "first"},
+		map[string]any{"role": "assistant", "content": "answer one"},
+		map[string]any{"role": "user", "content": "second"},
+		map[string]any{"role": "assistant", "content": "answer one"},
+	}
+
+	// Same credential and system contract: the continuation is reused.
+	turn("cookie-a", "", prefix, "probe-1")
+	if len(got) != 2 || got[1] != "bk-cred-a" {
+		t.Fatalf("same credential lost its continuation: %v", got)
+	}
+	// Different credential, same history: must start clean.
+	turn("cookie-b", "", prefix, "probe-2")
+	if len(got) != 3 || got[2] != "" {
+		t.Errorf("credential B reused A's backend session: %v", got)
+	}
+	// Same credential, different system contract: must start clean too.
+	turn("cookie-a", "a different system contract", prefix, "probe-3")
+	if len(got) != 4 || got[3] != "" {
+		t.Errorf("a changed system prompt reused the old backend session: %v", got)
 	}
 }
