@@ -20,6 +20,8 @@ import (
 func claudeTestEnv(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	t.Setenv("CLAUDE_WEB_PLAIN_HTTP", "1")
+	claudeResetTransport()
+	t.Cleanup(claudeResetTransport)
 	site := httptest.NewServer(handler)
 	t.Cleanup(site.Close)
 	prevChat := claudeWebChatURL
@@ -57,6 +59,8 @@ func claudeTestRequest(t *testing.T, body string, apiKey string) (*httptest.Resp
 // request is refused before any network traffic.
 func TestClaudeWebDisabledByDefault(t *testing.T) {
 	t.Setenv("CLAUDE_WEB_PLAIN_HTTP", "1")
+	claudeResetTransport()
+	t.Cleanup(claudeResetTransport)
 	prevChat := claudeWebChatURL
 	claudeWebChatURL = "http://127.0.0.1:1/never-called"
 	t.Cleanup(func() { claudeWebChatURL = prevChat })
