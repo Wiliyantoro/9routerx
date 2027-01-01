@@ -456,6 +456,40 @@ func TestGoogleAiPlanUpfrontErrorBecomesHTTPError(t *testing.T) {
 	}
 }
 
+// TestGaipReadBoundedTimeoutKeepsTheNextChunk proves a head read that times
+// out does not steal the chunk after it: the returned continuation serves the
+// in-flight read's bytes before touching the pipe again.
+func TestGaipReadBoundedTimeoutKeepsTheNextChunk(t *testing.T) {
+	reader, writer := io.Pipe()
+	t.Cleanup(func() {
+		_ = reader.Close()
+		_ = writer.Close()
+	})
+
+	buf := make([]byte, 32)
+	_, err, pending := gaipReadBounded(reader, buf, 20*time.Millisecond)
+	if !errors.Is(err, errGaipHeadTimeout) {
+		t.Fatalf("read error = %v, want errGaipHeadTimeout", err)
+	}
+	if pending == nil {
+		t.Fatal("timed-out read returned no continuation")
+	}
+
+	go func() { _, _ = writer.Write([]byte("hello")) }()
+	first := make([]byte, 2)
+	if n, readErr := pending.Read(first); readErr != nil || string(first[:n]) != "he" {
+		t.Fatalf("first continuation read = %q, %v, want %q", first[:n], readErr, "he")
+	}
+	rest := make([]byte, 16)
+	n, readErr := pending.Read(rest)
+	if readErr != nil {
+		t.Fatalf("continuation read: %v", readErr)
+	}
+	if string(rest[:n]) != "llo" {
+		t.Fatalf("continuation read %q, want %q", rest[:n], "llo")
+	}
+}
+
 // TestGoogleAiPlanStreamEndedBeforeCompletion proves a truncated stream is a
 // 502, never a silent empty 200.
 func TestGoogleAiPlanStreamEndedBeforeCompletion(t *testing.T) {
