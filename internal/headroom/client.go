@@ -577,9 +577,11 @@ func validateContentBlocks(srcContent, candContent any) bool {
 	}
 
 	// Case A: string content
-	if _, ok := srcContent.(string); ok {
-		_, cOk := candContent.(string)
-		return cOk
+	if sText, ok := srcContent.(string); ok {
+		cText, cOk := candContent.(string)
+		// Mirror the array text-block rule: a non-empty string replaced by ""
+		// deletes the message instead of compressing it.
+		return cOk && (sText == "" || cText != "")
 	}
 
 	// Case B: array of content blocks
