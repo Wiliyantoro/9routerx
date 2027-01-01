@@ -76,7 +76,13 @@ func ensureFreebuffMarker(body map[string]any) {
 				return // already marked
 			}
 		}
-		first["content"] = freebuffSystemMarker + "\n\n" + content
+		if parts, isParts := first["content"].([]any); isParts {
+			// Content-part arrays are valid OpenAI content: keep every part and
+			// prepend the marker instead of overwriting the original prompt.
+			first["content"] = append([]any{map[string]any{"type": "text", "text": freebuffSystemMarker}}, parts...)
+		} else {
+			first["content"] = freebuffSystemMarker + "\n\n" + content
+		}
 		rawMsgs[0] = first
 		body["messages"] = rawMsgs
 		return
