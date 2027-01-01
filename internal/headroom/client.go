@@ -322,21 +322,30 @@ func (c *HeadroomClient) compressNativeToolOutputs(ctx context.Context, reqMap m
 		}
 		return body, false, nil
 	}
+	newBody, compressed := applyNativeToolOutputs(proj, respMsgs, reqMap, body)
+	return newBody, compressed, nil
+}
+
+// applyNativeToolOutputs writes a validated compressor response back into the
+// native request body. It commits only when at least one leaf was actually
+// updated (a mismatch returns -1 and an unchanged response returns 0) and the
+// re-serialized body shrank.
+func applyNativeToolOutputs(proj *toolOutputProjection, respMsgs []any, reqMap map[string]any, body []byte) ([]byte, bool) {
 	updates := applyToolOutputText(proj, respMsgs)
-	if updates == 0 {
-		return body, false, nil
+	if updates <= 0 {
+		return body, false
 	}
 
 	newBody, err := json.Marshal(reqMap)
 	if err != nil {
-		return body, false, nil
+		return body, false
 	}
 	// Every write-back is strictly shorter than its source, so the committed
 	// body can only shrink.
 	if len(newBody) >= len(body) {
-		return body, false, nil
+		return body, false
 	}
-	return newBody, true, nil
+	return newBody, true
 }
 
 // collectNativeToolOutputText projects a native body's eligible tool-output

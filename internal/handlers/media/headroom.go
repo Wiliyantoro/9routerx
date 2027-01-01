@@ -142,7 +142,7 @@ func (h *HeadroomHandler) HandleHeadroomStop(w http.ResponseWriter, r *http.Requ
 // HandleHeadroomStatus reports proxy install/running state (GET /headroom/status).
 func (h *HeadroomHandler) HandleHeadroomStatus(w http.ResponseWriter, r *http.Request) {
 	hurl := h.headroomURL()
-	status := headroom.GetHeadroomStatus(hurl)
+	status := headroom.GetHeadroomStatus(r.Context(), hurl)
 	status["url"] = hurl
 	pid := headroom.GetManagedPid(h.DataDir)
 	if pid == 0 {
@@ -161,7 +161,7 @@ func (h *HeadroomHandler) HandleHeadroomExtras(w http.ResponseWriter, r *http.Re
 			handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"log": headroom.GetInstallLogTail(h.DataDir, 15)})
 			return
 		}
-		st := headroom.GetInstalledHeadroomExtras("")
+		st := headroom.GetInstalledHeadroomExtras(r.Context(), "")
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"available": headroom.CompressionExtras,
 			"installed": st.Installed,

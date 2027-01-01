@@ -77,26 +77,28 @@ func traeStr(m map[string]any, path ...string) string {
 	return ""
 }
 
-// traeAllowedLoginOrigin reports whether raw names one of the Trae origins the
-// login guidance may point at. The guidance reply is upstream-controlled and
-// its host becomes the URL the operator's browser opens, so an unlisted origin
-// is a phishing redirect carrying the gateway callback URL.
-func traeAllowedLoginOrigin(raw string) bool {
+// traeAllowedLoginOrigin returns the canonical Trae origin raw names, if any.
+// The guidance reply is upstream-controlled and its host becomes the URL the
+// operator's browser opens, so an unlisted origin is a phishing redirect
+// carrying the gateway callback URL. Callers must build the browser URL from
+// the returned origin, never from raw: validation sees the parsed Host while a
+// raw concatenation would keep userinfo, path or backslash tricks.
+func traeAllowedLoginOrigin(raw string) (string, bool) {
 	host := strings.TrimSpace(raw)
 	if !strings.HasPrefix(host, "http") {
 		host = "https://" + strings.TrimLeft(host, "/")
 	}
 	u, err := url.Parse(host)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return false
+		return "", false
 	}
 	origin := "https://" + u.Host
 	for _, allowed := range traeAPIOrigins {
 		if strings.EqualFold(origin, allowed) {
-			return true
+			return allowed, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // HandleTraeAuthorize returns the browser verification URL.
@@ -113,6 +115,7 @@ func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Reques
 	}
 	redirectURI := callbackRedirectURI(r)
 	loginHost := ""
+	loginOrigin := ""
 	var lastErr string
 	guidanceBody := map[string]string{"loginTraceID": traceID, "login_trace_id": traceID}
 	for _, u := range traeGuidanceURLs {
@@ -137,22 +140,20 @@ func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		if loginHost != "" {
-			if !traeAllowedLoginOrigin(loginHost) {
+			origin, ok := traeAllowedLoginOrigin(loginHost)
+			if !ok {
 				lastErr = u + " LoginHost is not an allowed Trae origin"
 				loginHost = ""
 				continue
 			}
+			loginOrigin = origin
 			break
 		}
 		lastErr = u + " missing LoginHost"
 	}
-	if loginHost == "" {
+	if loginOrigin == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("Trae GetLoginGuidance failed: %s", lastErr))
 		return
-	}
-	host := loginHost
-	if !strings.HasPrefix(host, "http") {
-		host = "https://" + strings.TrimLeft(host, "/")
 	}
 	machineID, err := randomUUID()
 	if err != nil {
@@ -167,7 +168,7 @@ func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Reques
 		"x_device_brand": {"unknown"}, "x_device_type": {"unknown"}, "x_os_version": {"unknown"},
 		"x_env": {""}, "x_app_version": {"3.5.54"}, "x_app_type": {"stable"},
 	}
-	authURL := strings.TrimSuffix(host, "/") + traeAuthPath + "?" + p.Encode()
+	authURL := loginOrigin + traeAuthPath + "?" + p.Encode()
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"url": authURL, "authUrl": authURL, "state": traceID, "loginTraceId": traceID,
 		"loginHost": loginHost, "redirectUri": redirectURI,
