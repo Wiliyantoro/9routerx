@@ -35,7 +35,7 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 		defer ts.Close()
 
 		body := fmt.Sprintf(`{"model": "gpt-5.6", "input": [
-			{"type": "function_call", "call_id": "c1", "name": "search", "arguments": "{}"},
+			{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"},
 			{"type": "function_call_output", "call_id": "c1", "output": %q}
 		]}`, longText)
 
@@ -98,6 +98,7 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 		defer ts.Close()
 
 		body := fmt.Sprintf(`{"model": "gpt-5.6", "input": [
+			{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"},
 			{"type": "function_call_output", "call_id": "c1", "output": %q}
 		]}`, longText)
 
@@ -127,6 +128,7 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 		defer ts.Close()
 
 		body := fmt.Sprintf(`{"model": "gpt-5.6", "input": [
+			{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"},
 			{"type": "function_call_output", "call_id": "c1", "output": %q}
 		]}`, longText)
 
@@ -143,7 +145,7 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 		}))
 		defer ts.Close()
 
-		body := fmt.Sprintf("{\n    \"model\": \"gpt-5.6\",\n    \"input\": [\n        {\n            \"type\": \"function_call_output\",\n            \"call_id\": \"c1\",\n            \"output\": %q\n        }\n    ]\n}", longText)
+		body := fmt.Sprintf("{\n    \"model\": \"gpt-5.6\",\n    \"input\": [\n        {\n            \"type\": \"function_call\",\n            \"call_id\": \"c1\",\n            \"name\": \"bash\",\n            \"arguments\": \"{}\"\n        },\n        {\n            \"type\": \"function_call_output\",\n            \"call_id\": \"c1\",\n            \"output\": %q\n        }\n    ]\n}", longText)
 
 		client := NewClient(ts.URL, "key", nil)
 		resBody, compressed, err := client.Compress(context.Background(), []byte(body), "gpt-5.6", 1000, "standard")
@@ -157,6 +159,35 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 			t.Error("the original whitespace-heavy body must be returned unchanged")
 		}
 	})
+}
+
+func TestHeadroomClient_NativeErrorOutputSkipsCompression(t *testing.T) {
+	calls := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"messages": [], "tokens_saved": 0}`))
+	}))
+	defer ts.Close()
+
+	body := fmt.Sprintf(`{"model": "gpt-5.6", "input": [
+		{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"},
+		{"type": "function_call_output", "call_id": "c1", "is_error": true, "output": %q}
+	]}`, "a very long error trace that must not be shortened")
+	client := NewClient(ts.URL, "key", nil)
+	resBody, compressed, err := client.Compress(context.Background(), []byte(body), "gpt-5.6", 1000, "standard")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if compressed {
+		t.Fatal("a native body with an error tool output must not be compressed")
+	}
+	if string(resBody) != body {
+		t.Fatal("returned body changed for an unsafe native request")
+	}
+	if calls != 0 {
+		t.Fatalf("compressor called %d times, want 0", calls)
+	}
 }
 
 func TestApplyNativeToolOutputs_RejectsNegativeUpdates(t *testing.T) {

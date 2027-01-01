@@ -69,16 +69,18 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 		return body, false, nil // fail-open
 	}
 
-	rawMessages, ok := reqMap["messages"].([]any)
-	if !ok || len(rawMessages) == 0 {
-		return c.compressNativeToolOutputs(ctx, reqMap, model, timeoutMs, body, intensity)
-	}
-
 	// A body carrying an error result or a tool the compressor was never cleared
 	// for is not compressed at all. Checked here, before any network call, so the
 	// proxy never reads content the gateway decided is not its to shorten.
+	// Native Responses bodies live in input[] instead of messages and must be
+	// guarded before they take the native compression branch.
 	if unsafeForCompression(reqMap, intensity) {
 		return body, false, nil
+	}
+
+	rawMessages, ok := reqMap["messages"].([]any)
+	if !ok || len(rawMessages) == 0 {
+		return c.compressNativeToolOutputs(ctx, reqMap, model, timeoutMs, body, intensity)
 	}
 
 	if model == "" {
@@ -577,9 +579,11 @@ func validateContentBlocks(srcContent, candContent any) bool {
 	}
 
 	// Case A: string content
-	if _, ok := srcContent.(string); ok {
-		_, cOk := candContent.(string)
-		return cOk
+	if sText, ok := srcContent.(string); ok {
+		cText, cOk := candContent.(string)
+		// Mirror the array text-block rule: a non-empty string replaced by ""
+		// deletes the message instead of compressing it.
+		return cOk && (sText == "" || cText != "")
 	}
 
 	// Case B: array of content blocks

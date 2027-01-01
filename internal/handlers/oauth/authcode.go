@@ -99,7 +99,7 @@ func (h *OAuthHandler) HandleAuthCodeAuthorize(w http.ResponseWriter, r *http.Re
 		return
 	}
 	clientID, _ := cfg.creds()
-	redirectURI := callbackRedirectURI(r)
+	redirectURI := callbackRedirectURI(r, h.settingsRaw())
 	state := queryOrRandomState(w, r)
 	if state == "" {
 		return
@@ -153,7 +153,7 @@ func (h *OAuthHandler) HandleAuthCodeExchange(w http.ResponseWriter, r *http.Req
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing code parameter")
 		return
 	}
-	redirectURI := exchangeRedirectURI(r, body.RedirectURI, body.RedirectUri)
+	redirectURI := exchangeRedirectURI(r, body.RedirectURI, body.RedirectUri, h.settingsRaw())
 	clientID, clientSecret := cfg.creds()
 
 	form := url.Values{

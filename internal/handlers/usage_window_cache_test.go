@@ -206,6 +206,56 @@ func TestUsageWindowCache_SameSecondRowsCountedOnce(t *testing.T) {
 	}
 }
 
+// The sliding window counts timestamp >= cutoff. Aging must therefore subtract
+// [oldCutoff,newCutoff), not (oldCutoff,newCutoff]: the old boundary row is
+// leaving the window and must go, while the new boundary row is still inside it
+// and must stay.
+func TestUsageWindowCache_AgedOutBoundaryRows(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+
+	at := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	oldCutoff := at.Format(time.RFC3339)
+	newCutoff := at.Add(time.Minute).Format(time.RFC3339)
+	seedHistoryAt(t, repo, at, "openai", "gpt-5.5", "conn-1", "sk-a", 100, 10, 0.01, 0)
+	seedHistoryAt(t, repo, at.Add(time.Minute), "openai", "gpt-5.5", "conn-1", "sk-a", 200, 20, 0.02, 0)
+
+	token, err := repo.GetUsageHistoryChangeToken()
+	if err != nil {
+		t.Fatalf("change token: %v", err)
+	}
+	watermark, err := repo.GetUsageHistoryWatermark()
+	if err != nil {
+		t.Fatalf("watermark: %v", err)
+	}
+	rows, err := repo.GetUsageHistoryDelta(0, token, oldCutoff, watermark)
+	if err != nil {
+		t.Fatalf("read history: %v", err)
+	}
+	agg := newRawAggregate()
+	var lastID int64
+	for i := len(rows) - 1; i >= 0; i-- {
+		agg.foldRow(rows[i])
+		if rows[i].ID > lastID {
+			lastID = rows[i].ID
+		}
+	}
+	if err := agg.subtractOutOfWindow(repo, oldCutoff, newCutoff, lastID); err != nil {
+		t.Fatalf("subtractOutOfWindow: %v", err)
+	}
+	got := agg.byProvider["openai"]
+	if got == nil {
+		t.Fatal("openai bucket missing")
+	}
+	if got.requests != 1 {
+		t.Errorf("requests = %d, want 1 (only the old-boundary row ages out)", got.requests)
+	}
+	if got.promptTokens != 200 {
+		t.Errorf("prompt tokens = %d, want 200 (new-boundary row must stay counted)", got.promptTokens)
+	}
+}
+
 // A ledger prune deletes rows the cached aggregate folded. MAX(timestamp)
 // cannot see a delete at the old end, so without the prune epoch the next poll
 // keeps reporting spend for rows that no longer exist.

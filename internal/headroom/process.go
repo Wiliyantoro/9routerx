@@ -30,6 +30,9 @@ var (
 	ErrEarlyExit       = errors.New("headroom proxy exited during startup")
 )
 
+// terminateProcess is a test seam for the stop/restart failure paths.
+var terminateProcess = proc.Terminate
+
 // CodeOf maps a headroom error to the dashboard's error-code string.
 func CodeOf(err error) string {
 	switch {
@@ -180,18 +183,26 @@ func StopHeadroomProxy(dataDir string) (StopResult, error) {
 	if pid == 0 {
 		return StopResult{Stopped: false, Reason: "not_running"}, nil
 	}
-	if !proc.Terminate(pid, 2000) {
-		clearPid(dataDir)
+	if !terminateProcess(pid, 2000) {
+		// Keep the pid file: the proxy is still alive, and a later stop must be
+		// able to find it again instead of orphaning it.
 		return StopResult{PID: pid}, fmt.Errorf("%w: pid %d did not exit", ErrStopFailed, pid)
 	}
 	clearPid(dataDir)
 	return StopResult{Stopped: true, PID: pid}, nil
 }
 
+// restartTerminate is a test seam for the restart failure path.
+var restartTerminate = proc.Terminate
+
 // RestartHeadroomProxy stops the managed proxy (up to ~3s), then starts fresh.
 func RestartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (StartResult, error) {
 	if pid := GetManagedPid(dataDir); pid > 0 {
-		proc.Terminate(pid, 3000)
+		if !restartTerminate(pid, 3000) {
+			// Starting a second proxy while the old one holds the port would
+			// leave two processes fighting over it.
+			return StartResult{PID: pid}, fmt.Errorf("%w: pid %d did not exit", ErrStopFailed, pid)
+		}
 		clearPid(dataDir)
 	}
 	return StartHeadroomProxy(dataDir, port, codeAware, kompress)

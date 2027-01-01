@@ -210,7 +210,7 @@ func (h *OAuthHandler) HandlePKCEAuthorize(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "unsupported provider (want claude|codex|xai|gitlab)")
 		return
 	}
-	redirectURI := callbackRedirectURIFor(cfg, r)
+	redirectURI := callbackRedirectURIFor(cfg, r, h.settingsRaw())
 	state := queryOrRandomState(w, r)
 	if state == "" {
 		return
@@ -354,7 +354,7 @@ func exchangeFail(status int, format string, args ...any) *exchangeError {
 // resolvePKCEExchange validates the request and fills in the provider's
 // endpoints. The only network I/O is xAI's OIDC discovery; everything else is
 // pure validation so a bad request never reaches the token endpoint.
-func resolvePKCEExchange(body pkceExchangeBody, r *http.Request) (*pkceExchange, *exchangeError) {
+func resolvePKCEExchange(body pkceExchangeBody, r *http.Request, raw ...map[string]any) (*pkceExchange, *exchangeError) {
 	cfg := pkceLookup(body.Provider)
 	if cfg == nil {
 		return nil, exchangeFail(http.StatusBadRequest, "unsupported provider (want claude|codex|chatgpt|xai|gitlab)")
@@ -380,7 +380,7 @@ func resolvePKCEExchange(body pkceExchangeBody, r *http.Request) (*pkceExchange,
 		codeVerifier: body.CodeVerifier,
 		state:        body.State,
 		name:         body.Name,
-		redirectURI:  exchangeRedirectURIFor(cfg, r, body.RedirectURI, body.RedirectUri),
+		redirectURI:  exchangeRedirectURIFor(cfg, r, body.RedirectURI, body.RedirectUri, firstRaw(raw)),
 		clientID:     cfg.clientID,
 		clientSecret: body.ClientSecret,
 		tokenURL:     cfg.tokenURL,
@@ -686,7 +686,7 @@ func (h *OAuthHandler) HandlePKCEExchange(w http.ResponseWriter, r *http.Request
 	if !readOptionalJSONBody(w, r, &body) {
 		return
 	}
-	ex, fail := resolvePKCEExchange(body, r)
+	ex, fail := resolvePKCEExchange(body, r, h.settingsRaw())
 	if fail != nil {
 		handlerutil.WriteJSONError(w, fail.status, fail.message)
 		return

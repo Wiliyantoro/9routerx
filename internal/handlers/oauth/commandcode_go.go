@@ -42,7 +42,7 @@ type commandCodeGoCallback struct {
 // HandleCommandCodeGoAuthorize returns the studio sign-in URL.
 // GET /api/oauth/commandcode-go/authorize
 func (h *OAuthHandler) HandleCommandCodeGoAuthorize(w http.ResponseWriter, r *http.Request) {
-	redirectURI := callbackRedirectURI(r)
+	redirectURI := callbackRedirectURI(r, h.settingsRaw())
 	state := queryOrRandomState(w, r)
 	if state == "" {
 		return

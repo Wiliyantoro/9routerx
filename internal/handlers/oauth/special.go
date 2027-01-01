@@ -304,7 +304,7 @@ var (
 // HandleKimchiAuthorize returns the kimchi.dev cli-auth URL.
 // GET /api/oauth/kimchi/authorize
 func (h *OAuthHandler) HandleKimchiAuthorize(w http.ResponseWriter, r *http.Request) {
-	redirectURI := callbackRedirectURI(r)
+	redirectURI := callbackRedirectURI(r, h.settingsRaw())
 	state := queryOrRandomState(w, r)
 	if state == "" {
 		return
