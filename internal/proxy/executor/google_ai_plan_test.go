@@ -731,7 +731,10 @@ func TestGaipStreamGeminiReleasesFoldOnEarlyReturn(t *testing.T) {
 	body := io.MultiReader(strings.NewReader(start), &gaipInfiniteReader{event: []byte(delta)})
 
 	rec := httptest.NewRecorder()
-	if err := gaipStreamGemini(rec, body, &Request{Ctx: context.Background()}, "gemini-4-hydrogen"); err != nil {
+	err := gaipStreamGemini(rec, body, &Request{Ctx: context.Background()}, "gemini-4-hydrogen")
+	// The endless upstream is cut at the body cap on purpose: that truncation
+	// is an error now, not a clean EOF, and it is what unblocks the scan.
+	if err != nil && !errors.Is(err, proxy.ErrUpstreamStreamTooLong) {
 		t.Fatalf("stream: %v", err)
 	}
 
