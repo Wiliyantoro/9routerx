@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // qoderTestServer answers with the given raw SSE body, and accepts any path

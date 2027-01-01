@@ -11,8 +11,8 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // The client-attestation headers chat.deepseek.com's web client sends.

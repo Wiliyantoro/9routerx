@@ -241,12 +241,14 @@
       const res = await api.rotateVault(rotateKey.trim())
       rotateKey = ''
       isRotateConfirmOpen = false
-      if (res.failures?.length) {
-        error = `${res.rewrapped} re-wrapped, ${res.failures.length} failed: ${res.failures.join(', ')}`
-      } else {
-        notice = `${res.rewrapped} data key(s) re-wrapped under the new master key`
-      }
+      // Refresh first: load() clears error, which would erase the result message.
       await load()
+      const refreshErr = error
+      if (res.failures?.length) {
+        error = `${res.rewrapped} re-wrapped, ${res.failures.length} failed: ${res.failures.join(', ')}. The new master key is already active: persist it as ROUTER_MASTER_KEY before restarting.${refreshErr ? ` Refresh failed: ${refreshErr}` : ''}`
+      } else {
+        notice = `${res.rewrapped} data key(s) re-wrapped under the new master key${refreshErr ? ` (refresh failed: ${refreshErr})` : ''}`
+      }
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     } finally {

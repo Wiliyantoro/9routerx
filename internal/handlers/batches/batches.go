@@ -3,13 +3,15 @@ package batches
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // BatchHandler handles batch-related API endpoints.
@@ -54,7 +56,8 @@ func (h *BatchHandler) HandleCreateBatch(w http.ResponseWriter, r *http.Request)
 
 	batch, err := h.repo.CreateBatch(ctx, req.InputFileID, req.Endpoint, req.CompletionWindow, req.Metadata, requestKeyID(r))
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to create batch: "+err.Error())
+		log.Error("batches", "create failed", "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to create batch")
 		return
 	}
 
@@ -85,7 +88,8 @@ func (h *BatchHandler) HandleListBatches(w http.ResponseWriter, r *http.Request)
 
 	batches, err := h.repo.ListBatches(ctx, filter)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to list batches: "+err.Error())
+		log.Error("batches", "list failed", "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to list batches")
 		return
 	}
 
@@ -117,7 +121,8 @@ func (h *BatchHandler) HandleGetBatch(w http.ResponseWriter, r *http.Request) {
 
 	batch, err := h.repo.GetBatch(ctx, batchID, requestKeyID(r))
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to get batch: "+err.Error())
+		log.Error("batches", "get failed", "error", err, "batch_id", batchID)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to get batch")
 		return
 	}
 	if batch == nil {
@@ -144,17 +149,21 @@ func (h *BatchHandler) HandleCancelBatch(w http.ResponseWriter, r *http.Request)
 
 	err := h.repo.CancelBatch(ctx, batchID, requestKeyID(r))
 	if err != nil {
-		if err.Error() == "CancelBatch: batch not found or not cancellable" {
+		if errors.Is(err, db.ErrBatchNotCancellable) {
 			handlerutil.WriteJSONError(w, http.StatusNotFound, "Batch not found or not cancellable")
 			return
 		}
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to cancel batch: "+err.Error())
+		log.Error("batches", "cancel failed", "error", err, "batch_id", batchID)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to cancel batch")
 		return
 	}
 
 	// Return the updated batch
 	batch, err := h.repo.GetBatch(ctx, batchID, requestKeyID(r))
 	if err != nil || batch == nil {
+		if err != nil {
+			log.Error("batches", "get after cancel failed", "error", err, "batch_id", batchID)
+		}
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to get batch after cancellation")
 		return
 	}

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // An upstream that answers HTTP 200 with nothing usable is a failure, not a

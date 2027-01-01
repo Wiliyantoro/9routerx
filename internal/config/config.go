@@ -15,8 +15,8 @@ import (
 
 	"github.com/spf13/viper"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // DefaultPort is the port the gateway binds when PORT is unset. It lives here
@@ -170,6 +170,134 @@ func envFileCandidates() []string {
 	return candidates
 }
 
+// DefaultMemoryLimitMiB is the built-in soft GOMEMLIMIT. It is deliberately
+// below the memory ceiling of the small boxes this gateway is built for (a
+// router, a Raspberry Pi, the cheapest VPS), and it is only a ceiling: Go's
+// soft limit may be exceeded when the box briefly needs more heap.
+const DefaultMemoryLimitMiB = 1800
+
+// hostMemoryCapFraction keeps the built-in cap well inside physical RAM. A
+// soft limit set at or above total memory buys nothing: the OOM killer, not
+// the runtime, would still decide who survives.
+const hostMemoryCapFraction = 0.80
+
+// DefaultMemoryLimitBytes returns the built-in cap for a host with hostBytes
+// bytes of RAM: 80% of physical memory, never above DefaultMemoryLimitMiB.
+// A non-positive value means "host memory unknown" — the conservative fixed
+// ceiling applies then. The result is rounded down to a whole MiB so the
+// string the runtime receives stays readable.
+func DefaultMemoryLimitBytes(hostBytes int64) int64 {
+	ceiling := int64(DefaultMemoryLimitMiB) << 20
+	if hostBytes <= 0 {
+		return ceiling
+	}
+	capped := int64(float64(hostBytes) * hostMemoryCapFraction)
+	if capped <= 0 || capped >= ceiling {
+		return ceiling
+	}
+	const mib = int64(1) << 20
+	return capped &^ (mib - 1)
+}
+
+// EffectiveMemoryLimitRequestWithHost returns the operator's explicit value
+// when one was supplied, otherwise the host-bounded built-in default. The
+// host is a parameter so this rule is testable on any machine.
+func EffectiveMemoryLimitRequestWithHost(raw string, hostBytes int64) string {
+	if s := strings.TrimSpace(raw); s != "" {
+		return s
+	}
+	return strconv.FormatInt(DefaultMemoryLimitBytes(hostBytes)>>20, 10) + "MiB"
+}
+
+// EffectiveMemoryLimitRequest is the production entry point: it fills in the
+// default when the operator did not set 9ROUTERX_GOMEMLIMIT.
+func EffectiveMemoryLimitRequest(raw string) string {
+	return EffectiveMemoryLimitRequestWithHost(raw, hostMemoryBytes())
+}
+
+// hostMemoryBytes reads the tightest memory ceiling visible on this host.
+// Containers are handled first: a cgroup limit is stricter than the machine's
+// physical RAM, and the gateway must fit inside the container. Everything is
+// best-effort — an unknown size falls back to the fixed 1800 MiB ceiling.
+func hostMemoryBytes() int64 {
+	var host int64
+	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
+		host = memInfoTotalBytes(data)
+	}
+	for _, path := range []string{
+		"/sys/fs/cgroup/memory.max",
+		"/sys/fs/cgroup/memory/memory.limit_in_bytes",
+	} {
+		data, err := os.ReadFile(path) //#nosec G304 -- path is one of the fixed /proc and /sys memory files
+		if err != nil {
+			continue
+		}
+		if limit := cgroupMemoryBytes(data); limit > 0 && (host <= 0 || limit < host) {
+			host = limit
+		}
+	}
+	return host
+}
+
+// memInfoTotalBytes parses the MemTotal line of /proc/meminfo (kB).
+func memInfoTotalBytes(data []byte) int64 {
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "MemTotal:" {
+			continue
+		}
+		kb, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil || kb <= 0 {
+			return 0
+		}
+		return kb << 10
+	}
+	return 0
+}
+
+// cgroupMemoryBytes parses a cgroup memory limit file. "max" (cgroup v2) and
+// the very large sentinel used by cgroup v1 both mean "no limit".
+func cgroupMemoryBytes(data []byte) int64 {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "max" {
+		return 0
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	// cgroup v1 writes a near-64-bit sentinel for an unlimited group.
+	if n > (int64(1) << 62) {
+		return 0
+	}
+	return n
+}
+
+// MemoryLimitFromEnvOrFile returns 9ROUTERX_GOMEMLIMIT from the process
+// environment, else from the .env next to the executable or the working
+// directory. It deliberately returns the raw request (empty when unset);
+// EffectiveMemoryLimitRequest applies the built-in default.
+func MemoryLimitFromEnvOrFile() string {
+	if raw := strings.TrimSpace(os.Getenv("9ROUTERX_GOMEMLIMIT")); raw != "" {
+		return raw
+	}
+	for _, path := range envFileCandidates() {
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		v := viper.New()
+		v.SetConfigFile(path)
+		v.SetConfigType("env")
+		if err := v.ReadInConfig(); err != nil {
+			continue
+		}
+		if raw := strings.TrimSpace(v.GetString("9ROUTERX_GOMEMLIMIT")); raw != "" {
+			return raw
+		}
+	}
+	return ""
+}
+
 // LoadConfig loads the configuration from environment variables, .env file, and platform defaults using Viper.
 func LoadConfig() *Config {
 	return LoadConfigFromViper(NewViper())
@@ -280,7 +408,11 @@ func (c *Config) Validate() error {
 		if err != nil {
 			return fmt.Errorf("invalid PORT %q: must be a number between 1 and 65535 — unset PORT (or remove it from .env) to use the default %d", raw, DefaultPort)
 		}
-		if port < 1 || port > 65535 {
+		// Treat any value <= 0 as unset: LoadConfigFromViper already falls
+		// back to DefaultPort for port <= 0, so rejecting it here would
+		// contradict the loader and break operators whose environment carries
+		// PORT=0 (a common default in container images).
+		if port > 0 && (port < 1 || port > 65535) {
 			return fmt.Errorf("invalid PORT %d: must be between 1 and 65535 — unset PORT (or remove it from .env) to use the default %d", port, DefaultPort)
 		}
 	}
@@ -290,6 +422,12 @@ func (c *Config) Validate() error {
 	}
 	if err := os.MkdirAll(c.dataDir, constants.FilePermDir); err != nil {
 		return fmt.Errorf("invalid DATA_DIR %q: cannot create the directory (%w) — set DATA_DIR to a writable directory path", c.dataDir, err)
+	}
+	// An empty signing key is a known key: HS256 with "" produces session
+	// cookies anyone can forge. rand.Read failure and an empty secret file both
+	// land here, so refuse to boot instead of failing open.
+	if c.JWTSecret == "" {
+		return fmt.Errorf("invalid JWT_SECRET: the signing secret is empty (secret generation failed or %s is empty) — set JWT_SECRET to at least %d random characters or remove the empty secret file", filepath.Join(c.dataDir, "jwt-secret"), minJWTSecretBytes)
 	}
 	return nil
 }
@@ -355,7 +493,29 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	secretFile := filepath.Join(dataDir, "jwt-secret")
 	data, err := os.ReadFile(secretFile)
 	if err == nil {
+		// Return the file verbatim: the key's identity is its exact bytes.
+		// Validate its contents first, though: an existing file is not
+		// trusted just because it is non-empty.
+		trimmed := strings.TrimSpace(string(data))
+		switch {
+		case trimmed == "":
+			// Fail closed: an existing but empty file is not a secret, and
+			// overwriting it could publish a key into a file whose permissions
+			// we do not control. Validate tells the operator how to recover.
+			log.Error("config", "JWT secret file exists but holds no secret; refusing to overwrite it", "file", secretFile)
+			return ""
+		case trimmed == sampleJWTSecret:
+			log.Error("config", "JWT secret file holds the .env.example placeholder; refusing to use it", "file", secretFile)
+			return ""
+		case len(trimmed) < minJWTSecretBytes:
+			log.Error("config", "JWT secret file is shorter than the 128-bit minimum; refusing to use it", "file", secretFile, "length", len(trimmed))
+			return ""
+		}
 		return string(data)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		log.Error("config", "read JWT secret failed; refusing to generate a new key", "file", secretFile, "error", err)
+		return ""
 	}
 
 	// Generate 32 cryptographically secure random bytes
@@ -364,10 +524,54 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 		log.Error("config", "crypto/rand failed to generate JWT secret; refusing to fall back to a static secret", "error", err)
 		return ""
 	}
-
 	generated := hex.EncodeToString(bytes)
-	if err := os.WriteFile(secretFile, []byte(generated), constants.FilePermKey); err != nil {
-		log.Warn("config", "write JWT secret failed", "file", secretFile, "error", err)
+
+	// Write to a private temp file, sync it, then publish it with a hard link.
+	// link is atomic and refuses an existing target, so a concurrent boot either
+	// adopts the fully written key or fails closed: it can never read a partial
+	// file or sign with a key the final path does not hold.
+	tmp, err := os.CreateTemp(dataDir, ".jwt-secret-*")
+	if err != nil {
+		log.Error("config", "create JWT secret failed; refusing to use an unpersisted key", "dir", dataDir, "error", err)
+		return ""
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.WriteString(generated); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "write JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "sync JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Close(); err != nil {
+		log.Error("config", "close JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := os.Link(tmpName, secretFile); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if data, readErr := os.ReadFile(secretFile); readErr == nil && strings.TrimSpace(string(data)) != "" {
+				return string(data)
+			}
+		}
+		log.Error("config", "publish JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
+	}
+	// The file fsync above does not persist the new directory entry. Windows
+	// cannot sync a directory handle; a lost entry only means the next boot
+	// generates a different key (existing sessions expire), not a bad key.
+	if runtime.GOOS != "windows" {
+		if dir, err := os.Open(dataDir); err != nil {
+			log.Warn("config", "open data dir to sync JWT secret failed", "dir", dataDir, "error", err)
+		} else {
+			if err := dir.Sync(); err != nil {
+				log.Warn("config", "sync data dir for JWT secret failed", "dir", dataDir, "error", err)
+			}
+			_ = dir.Close()
+		}
 	}
 	return generated
 }

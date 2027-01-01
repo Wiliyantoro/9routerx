@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // opencodeTokenURL is a var so tests can point the refresher at a local server.
@@ -46,7 +46,7 @@ func refreshOpencode(ctx context.Context, p *Params) (*TokenResult, error) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "opencode/1.18.31")
 
-	resp, err := p.Client.Do(req)
+	resp, err := refreshHTTPClient(p.Client).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("OpenCode refresh POST: %w", err)
 	}

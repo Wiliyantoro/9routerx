@@ -39,6 +39,12 @@ func TestPatchTOMLValues(t *testing.T) {
 				"wire_api = \"responses\"\n",
 		},
 		{
+			name: "add a key inside an existing section without a trailing newline",
+			src:  "[model_providers.9router]\nbase_url = \"https://api.example.com/v1\"",
+			edit: Edit{KeyPath: []string{"model_providers", "9router", "wire_api"}, Value: "responses", CreateIfMissing: true},
+			want: "[model_providers.9router]\nbase_url = \"https://api.example.com/v1\"\nwire_api = \"responses\"\n",
+		},
+		{
 			name: "T4 append a new section",
 			src:  "name = \"keep\"\n",
 			edit: Edit{KeyPath: []string{"model_providers", "9router", "base_url"}, Value: "http://x", CreateIfMissing: true},

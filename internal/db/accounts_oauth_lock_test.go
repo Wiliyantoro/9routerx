@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"testing"
 	"time"
@@ -242,5 +243,60 @@ func TestGetConnectionOAuthFailures_FailsOpen(t *testing.T) {
 	}
 	if got := repo.GetConnectionOAuthFailures("missing-conn"); got != 0 {
 		t.Errorf("failure count for an unknown connection = %d, want 0", got)
+	}
+}
+
+// A rejection racing a clear must not write back the count it read before the
+// clear: the read and the write belong to one critical section.
+func TestRecordConnectionOAuthFailure_DoesNotUndoConcurrentClear(t *testing.T) {
+	repo, cleanup := setupHealthConnTestDB(t)
+	defer cleanup()
+	insertTestConn(t, repo)
+
+	if _, _, err := repo.RecordConnectionOAuthFailure("conn-1", 401, "invalid_grant"); err != nil {
+		t.Fatalf("RecordConnectionOAuthFailure: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(`UPDATE providerConnections SET data = json_set(data, '$.oauthLockedUntil', ?) WHERE id = ?`,
+		time.Now().Add(-time.Minute).UTC().Format(time.RFC3339), "conn-1"); err != nil {
+		t.Fatalf("expire the park: %v", err)
+	}
+
+	// Hold the write lock and clear the park on another connection. The
+	// rejection below must wait for this transaction instead of reading the
+	// pre-clear count and writing it back afterwards.
+	ctx := context.Background()
+	conn, err := repo.RawDB().Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire connection: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE providerConnections SET data = json_set(data, '$.oauthLockedUntil', NULL, '$.oauthFailureCount', 0) WHERE id = ?`, "conn-1"); err != nil {
+		t.Fatalf("clear in transaction: %v", err)
+	}
+
+	done := make(chan struct{})
+	var failures int
+	var recordErr error
+	go func() {
+		_, failures, recordErr = repo.RecordConnectionOAuthFailure("conn-1", 401, "invalid_grant")
+		close(done)
+	}()
+	time.Sleep(500 * time.Millisecond)
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		t.Fatalf("commit clear: %v", err)
+	}
+	<-done
+
+	if recordErr != nil {
+		t.Fatalf("RecordConnectionOAuthFailure: %v", recordErr)
+	}
+	if failures != 1 {
+		t.Errorf("failures = %d, want 1 after the clear", failures)
+	}
+	if got := repo.GetConnectionOAuthFailures("conn-1"); got != 1 {
+		t.Errorf("persisted failure count = %d, want 1", got)
 	}
 }

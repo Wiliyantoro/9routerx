@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // NewStandardRefresher creates a refresher for a standard OAuth2 refresh_token grant.
@@ -25,7 +25,7 @@ func NewStandardRefresher(tokenURL, clientID, clientSecret string) Refresher {
 			vals.Set("client_secret", clientSecret)
 		}
 
-		return doFormRefresh(ctx, p.Client, tokenURL, vals)
+		return doFormRefresh(ctx, refreshHTTPClient(p.Client), tokenURL, vals)
 	}
 }
 

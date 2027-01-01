@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 func mustMarshal(t *testing.T, v any) []byte {

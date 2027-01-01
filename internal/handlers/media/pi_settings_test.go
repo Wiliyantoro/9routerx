@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
 )
 
 // piTestHome points the home directory at a scratch directory and empties the
@@ -135,6 +135,26 @@ func TestPiSettingsPost(t *testing.T) {
 		NewPiHandler(nil).HandlePost(rec, req)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400, got %d", rec.Code)
+		}
+	})
+
+	t.Run("a corrupt config is not overwritten", func(t *testing.T) {
+		piTestHome(t)
+		corrupt := `{"providers": {"9router": `
+		path := piWriteConfig(t, filepath.Join(".pi", "agent", "models.json"), corrupt)
+		rec := httptest.NewRecorder()
+		NewPiHandler(nil).HandlePost(rec, httptest.NewRequest(http.MethodPost, "/api/cli-tools/pi-settings",
+			strings.NewReader(`{"baseUrl":"http://x"}`)))
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("expected 500, got %d %s", rec.Code, rec.Body.String())
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read back: %v", err)
+		}
+		if string(raw) != corrupt {
+			t.Errorf("corrupt config was rewritten: %s", raw)
 		}
 	})
 

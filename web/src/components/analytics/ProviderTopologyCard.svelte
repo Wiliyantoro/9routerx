@@ -27,8 +27,7 @@
     activeRequests = [],
     pulseProvider = '',
     lastProvider = '',
-    errorProvider = '',
-    onRefresh
+    errorProvider = ''
   }: Props = $props()
 
   // Upstream parity (#4615): an empty list renders an empty state, it does not
@@ -423,7 +422,7 @@
         </div>
         <span
           class="text-base font-medium truncate max-w-[200px]"
-          style="color: {node.isActive ? node.color : 'var(--color-text)'}"
+          style="color: {node.isActive ? node.color : 'var(--color-text-main)'}"
           title={node.name}
         >
           {node.name}

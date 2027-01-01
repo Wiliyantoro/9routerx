@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // todaySeedTime stays inside the daily window and on the same UTC date as the
@@ -134,6 +134,26 @@ func TestUsageChartSingleScanPerCacheEntry(t *testing.T) {
 	}
 	if third[len(third)-1].Tokens != last.Tokens {
 		t.Errorf("quiet poll moved the today bucket: %d -> %d", last.Tokens, third[len(third)-1].Tokens)
+	}
+}
+
+// TestUsageChartCacheKeyIncludesWindow pins the key: 7d and 30d share the kind
+// and the UTC day, so a kind+day key served the 7d slice for a 30d request.
+func TestUsageChartCacheKeyIncludesWindow(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+	resetChartWindowCache()
+	t.Cleanup(resetChartWindowCache)
+
+	if got := chartBodies(t, repo, "7d"); len(got) != 7 {
+		t.Fatalf("7d buckets = %d, want 7", len(got))
+	}
+	if got := chartBodies(t, repo, "30d"); len(got) != 30 {
+		t.Fatalf("30d buckets after 7d = %d, want 30: a shared cache key returns the 7d slice", len(got))
+	}
+	if got := chartBodies(t, repo, "7d"); len(got) != 7 {
+		t.Fatalf("7d buckets after 30d = %d, want 7", len(got))
 	}
 }
 

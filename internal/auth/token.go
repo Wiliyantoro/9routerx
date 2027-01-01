@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // TokenInfo holds OAuth token data from a provider connection.
@@ -137,6 +137,9 @@ func RefreshToken(ctx context.Context, token *TokenInfo, psd *ProviderSpecificDa
 		AccessToken:  handlerutil.GetString(result, "access_token"),
 		RefreshToken: handlerutil.GetString(result, "refresh_token"),
 		TokenType:    handlerutil.GetString(result, "token_type"),
+	}
+	if newToken.AccessToken == "" {
+		return nil, fmt.Errorf("refresh returned no access_token")
 	}
 
 	if newToken.RefreshToken == "" {

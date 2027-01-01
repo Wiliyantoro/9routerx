@@ -2,15 +2,15 @@
 package oauth
 
 import (
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/updater"
 	"bytes"
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/updater"
 	"io"
 	"net/http"
 	"net/url"
@@ -96,8 +96,8 @@ func (h *OAuthHandler) HandleClineExchange(w http.ResponseWriter, r *http.Reques
 		State        string `json:"state"`
 		Name         string `json:"name"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 
 	provider, ok := clineProvider(body.Provider)
@@ -168,7 +168,7 @@ func (h *OAuthHandler) HandleClineExchange(w http.ResponseWriter, r *http.Reques
 
 	if h.Repo != nil && h.Repo.RawDB() != nil {
 		var existing string
-		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing)
+		err := h.Repo.RawDB().QueryRowContext(r.Context(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing)
 		if err == nil && existing != "" {
 			if refreshToken == "" {
 				var old map[string]any
@@ -179,12 +179,12 @@ func (h *OAuthHandler) HandleClineExchange(w http.ResponseWriter, r *http.Reques
 				}
 				dataBytes, _ = json.Marshal(dataMap)
 			}
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
 				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?",
 				connName, string(dataBytes), now, connID,
 			)
 		} else {
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
 				"INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'oauth', ?, 1, ?, ?, ?)",
 				connID, provider, connName, string(dataBytes), now, now,
 			)

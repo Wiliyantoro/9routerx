@@ -3,10 +3,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
 	"net"
+	"os"
+	"os/exec"
 	"reflect"
 	"strconv"
 	"strings"
@@ -15,6 +18,8 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 	"github.com/urfave/cli/v2"
+
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 func TestParseChoice(t *testing.T) {
@@ -56,6 +61,89 @@ func TestTrayBinaryName(t *testing.T) {
 	name := trayBinaryName()
 	if !strings.HasSuffix(name, "-tray") {
 		t.Errorf("expected tray binary name to end with -tray, got %q", name)
+	}
+}
+
+// TestConfigureTrayCmdDetaches: the tray outlives the terminal that started it,
+// so it must run in its own session (proc.Detached) and must not inherit that
+// terminal's stdout/stderr handles.
+func TestConfigureTrayCmdDetaches(t *testing.T) {
+	cmd := exec.Command("tray-under-test")
+	var trayLog bytes.Buffer
+	configureTrayCmd(cmd, &trayLog)
+
+	if cmd.SysProcAttr == nil {
+		t.Fatal("tray command has no SysProcAttr: the child stays in this terminal's session")
+	}
+	if want := proc.Detached(); !reflect.DeepEqual(cmd.SysProcAttr, want) {
+		t.Errorf("SysProcAttr = %+v, want proc.Detached() = %+v", cmd.SysProcAttr, want)
+	}
+	if cmd.Stdin != nil {
+		t.Errorf("Stdin = %v, want nil (no inherited terminal input)", cmd.Stdin)
+	}
+	if cmd.Stdout != &trayLog || cmd.Stderr != &trayLog {
+		t.Errorf("Stdout/Stderr = %v/%v, want both the tray log", cmd.Stdout, cmd.Stderr)
+	}
+	if cmd.Stdout == os.Stdout || cmd.Stdout == os.Stderr || cmd.Stderr == os.Stdout || cmd.Stderr == os.Stderr {
+		t.Error("tray still inherits the parent's terminal stdout/stderr")
+	}
+
+	// With no log file both streams go to the null device (exec's nil writer)
+	// rather than back to the terminal.
+	bare := exec.Command("tray-under-test")
+	configureTrayCmd(bare, nil)
+	if bare.Stdout != nil || bare.Stderr != nil {
+		t.Errorf("Stdout/Stderr = %v/%v without a log, want nil (null device)", bare.Stdout, bare.Stderr)
+	}
+}
+
+// TestOpenTrayLogRejectsNonRegularPath: a FIFO or other non-regular file at the
+// log path must not be opened for writing (a write-only FIFO open can block
+// forever); the caller falls back to the null device.
+func TestOpenTrayLogRejectsNonRegularPath(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	f, err := openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	path := trayLogPath()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := openTrayLog(); err == nil {
+		_ = f.Close()
+		t.Fatal("openTrayLog() succeeded for a non-regular path")
+	}
+}
+
+// TestOpenTrayLogTrimsOversizedLog: the tray log is bounded at open time so a
+// long-lived install cannot keep an unbounded log file.
+func TestOpenTrayLogTrimsOversizedLog(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	f, err := openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	path := trayLogPath()
+	if err := os.Truncate(path, trayLogMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	f, err = openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() != 0 {
+		t.Fatalf("tray log size = %d, want 0 after trim", fi.Size())
 	}
 }
 

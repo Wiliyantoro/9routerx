@@ -14,18 +14,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/providers/freemilk"
-	internalproxy "9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // CredentialFallbacks maps search/tool providers to the primary chat provider whose API key can be reused.
@@ -58,18 +58,19 @@ func (h *ChatHandler) ResolveProviderProxyPoolID(provider string, excludePools .
 	return id
 }
 
-// resolveProviderProxyPoolID is ResolveProviderProxyPoolID with the sentinel:
-// errNoUsablePool means the pool binding was dropped on purpose (direct
-// attempt), not that the provider is unusable.
-func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[string]bool) (string, error) {
+// providerPoolRotation returns the pool-rotation strategy configured for the
+// provider and the single pool it also pins (if any). Pool rotation is a
+// NoAuth-provider feature; the exception is an active exclusion set (after a
+// free-tier refusal the retry rotates egresses for any provider). rotate is ""
+// when no rotation applies.
+func (h *ChatHandler) providerPoolRotation(provider string, excluded map[string]bool) (rotate, singleID string) {
 	if h.Repo == nil {
-		return "", nil
+		return "", ""
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil || settings == nil || settings.ProviderStrategies == nil {
-		return "", nil
+		return "", ""
 	}
-	var singleID, rotate string
 	for _, p := range providerStrategyKeys(provider) {
 		if strat, ok := settings.ProviderStrategies[p]; ok {
 			if singleID == "" && strat.ProxyPoolID != "" && strat.ProxyPoolID != "__none__" {
@@ -80,14 +81,18 @@ func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[s
 			}
 		}
 	}
-	// Pool rotation is a NoAuth-provider feature: the provider card offers it
-	// only inside its `isNoAuth` block, and there `rotateStrategy` holds a POOL
-	// rotation. On a keyed provider the same key holds ACCOUNT rotation, so
-	// honouring it by default would send that provider's egress through pools
-	// its operator never configured. The exception is a live exclusion set: the
-	// loop only fills it after an OpenCode free-tier refusal, and rotating to
-	// the next egress is exactly the fix for that refusal.
-	if rotate != "" && (providers.IsNoAuthProvider(provider) || len(excluded) > 0) {
+	if rotate != "" && len(excluded) == 0 && !providers.IsNoAuthProvider(provider) {
+		rotate = ""
+	}
+	return rotate, singleID
+}
+
+// resolveProviderProxyPoolID is ResolveProviderProxyPoolID with the sentinel:
+// errNoUsablePool means the pool binding was dropped on purpose (direct
+// attempt), not that the provider is unusable.
+func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[string]bool) (string, error) {
+	rotate, singleID := h.providerPoolRotation(provider, excluded)
+	if rotate != "" {
 		id, rotErr := h.rotatedActiveProxyPoolWithin(provider, rotate, excluded)
 		if rotErr != nil {
 			return "", rotErr
@@ -141,6 +146,21 @@ func (h *ChatHandler) rotatedActiveProxyPoolWithin(provider, strategy string, ex
 			return "", errNoUsablePool
 		}
 		ids = usable
+	}
+	// Prefer pools with no member that failed a live request in the cooldown
+	// window: rotation moves off a dead proxy on the next request instead of
+	// waiting for the health sweep. The check is in-memory (poolURLFailures),
+	// no per-pool database read on the forwarding path.
+	if len(ids) > 1 {
+		fresh := make([]string, 0, len(ids))
+		for _, id := range ids {
+			if !poolHasRecentFailure(id) {
+				fresh = append(fresh, id)
+			}
+		}
+		if len(fresh) > 0 {
+			ids = fresh
+		}
 	}
 	if strings.ToLower(strings.TrimSpace(strategy)) == "random" {
 		return ids[rand.IntN(len(ids))], nil
@@ -275,8 +295,11 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	}
 
 	if connectionID != "" {
-		conn, err = h.Repo.GetProviderConnectionByID(connectionID)
+		conn, err = h.Repo.GetProviderConnectionByIDContext(ctx, connectionID)
 		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				return nil, nil, &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
+			}
 			return nil, nil, fmt.Errorf("failed to fetch connection %s: %w", connectionID, err)
 		}
 		if conn == nil {
@@ -310,14 +333,18 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	}
 
 	if conn == nil {
-		connections, queryErr := h.Repo.GetProviderConnections(provider, true)
+		connections, queryErr := h.Repo.GetProviderConnectionsContext(ctx, provider, true)
 		if queryErr != nil {
 			return nil, nil, fmt.Errorf("failed to query connections for %s: %w", provider, queryErr)
 		}
 		if len(connections) == 0 {
 			if fallbackProvider, ok := CredentialFallbacks[provider]; ok {
-				fallbackConns, fallbackErr := h.Repo.GetProviderConnections(fallbackProvider, true)
-				if fallbackErr == nil && len(fallbackConns) > 0 {
+				fallbackConns, fallbackErr := h.Repo.GetProviderConnectionsContext(ctx, fallbackProvider, true)
+				if fallbackErr != nil {
+					if ctxErr := ctx.Err(); ctxErr != nil {
+						return nil, nil, fmt.Errorf("failed to query fallback connections for %s: %w", fallbackProvider, ctxErr)
+					}
+				} else if len(fallbackConns) > 0 {
 					connections = fallbackConns
 				}
 			}
@@ -342,7 +369,12 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			return nil, nil, selectionError(fmt.Errorf("no active connections for provider: %s", provider))
 		}
 
-		settings, settingsErr := h.Repo.GetSettings()
+		settings, settingsErr := h.Repo.GetSettingsContext(ctx)
+		if settingsErr != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, nil, fmt.Errorf("failed to load settings for %s: %w", provider, ctxErr)
+			}
+		}
 		connections = filterConnectionsForModel(provider, connections, model, settings)
 
 		if len(connections) == 0 {
@@ -606,16 +638,30 @@ func (h *ChatHandler) connectionModelBlocked(c *models.ProviderConnection, provi
 	return quotaCacheBlocked(provider, c.ID, model)
 }
 
-// applyProviderProxyPool binds a provider-level pool to a connection that has
-// none of its own. An explicit per-connection binding wins unless that pool is
-// in the turn's exclusion set: the bound egress just refused, so retrying it
-// would loop. With every pool excluded the binding is dropped and the attempt
-// goes direct (errNoUsablePool), which keeps the failover loop moving.
+// applyProviderProxyPool binds a provider-level pool to the connection.
+//
+// Provider-level pool rotation outranks a per-connection binding: when the
+// operator selects round-robin/random for the provider, every attempt must
+// rotate across the active pools — a leftover one-to-one pool (or the
+// multi-pool list) on the connection would silently lock the provider to one
+// proxy. Without rotation, an explicit per-connection binding wins unless that
+// pool is in the turn's exclusion set: the bound egress just refused, so
+// retrying it would loop. With every pool excluded the binding is dropped and
+// the attempt goes direct (errNoUsablePool), which keeps the failover loop
+// moving.
 func (h *ChatHandler) applyProviderProxyPool(connData *ConnectionData, provider string, excludePools ...map[string]bool) {
 	if connData == nil {
 		return
 	}
 	excluded := excludedFrom(excludePools)
+	if rotate, _ := h.providerPoolRotation(provider, excluded); rotate != "" {
+		if id, rotErr := h.rotatedActiveProxyPoolWithin(provider, rotate, excluded); rotErr == nil && id != "" {
+			connData.ProxyPoolID = id
+			connData.ProxyPoolIDs = nil
+			connData.ResolvedProxyPool = ""
+			return
+		}
+	}
 	if connData.ProxyPoolID != "" {
 		if !excluded[connData.ProxyPoolID] {
 			return
@@ -1212,7 +1258,7 @@ func (h *ChatHandler) applyProviderOverrides(provider string, cfg *providers.Pro
 		}
 	}
 	merged := *cfg
-	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, storedHeaders)
+	merged.StaticHeaders = providers.ApplyHeaderOverrides(cfg.StaticHeaders, storedHeaders)
 	merged.HeaderOverrides = storedHeaders
 	return &merged
 }

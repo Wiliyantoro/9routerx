@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Upstream (src/sse/services/auth.js:86-89) skips a codex account whose

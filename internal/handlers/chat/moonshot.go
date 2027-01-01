@@ -4,9 +4,9 @@ import (
 	"context"
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 func sanitizeProviderTools(body []byte, provider string) ([]byte, error) {

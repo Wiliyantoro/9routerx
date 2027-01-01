@@ -125,12 +125,12 @@ func flattenRow(row map[string]any) (map[string]flatCell, error) {
 		if unsafeObjectKey(k) {
 			// Leaf treatment: no descent, so the value under the unsafe key
 			// is preserved as a whole (objects via attachment).
-			if err := flattenLeaf(k, row[k], flat); err != nil {
+			if err := flattenLeaf(escapePathSegment(k), row[k], flat); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		if err := flattenValue(k, row[k], true, flat); err != nil {
+		if err := flattenValue(escapePathSegment(k), row[k], true, flat); err != nil {
 			return nil, err
 		}
 	}
@@ -150,7 +150,7 @@ func flattenValue(path string, v any, allowDescend bool, flat map[string]flatCel
 		}
 		prefix := path + ">"
 		for _, k := range sortedKeys(x) {
-			sub := prefix + k
+			sub := prefix + escapePathSegment(k)
 			if unsafeObjectKey(k) {
 				if err := flattenLeaf(sub, x[k], flat); err != nil {
 					return err
@@ -179,6 +179,24 @@ func flattenValue(path string, v any, allowDescend bool, flat map[string]flatCel
 		flat[path] = flatCell{kind: cellScalar, val: x}
 		return nil
 	}
+}
+
+// escapePathSegment protects the ">" path join separator and the escape
+// character itself so every key sequence maps to a unique column path.
+func escapePathSegment(k string) string {
+	var b strings.Builder
+	b.Grow(len(k))
+	for i := 0; i < len(k); i++ {
+		switch k[i] {
+		case '\\':
+			b.WriteString(`\\`)
+		case '>':
+			b.WriteString(`\>`)
+		default:
+			b.WriteByte(k[i])
+		}
+	}
+	return b.String()
 }
 
 // flattenLeaf stores a value under an unsafe key without descending into it.

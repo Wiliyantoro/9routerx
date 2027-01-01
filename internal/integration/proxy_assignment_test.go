@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // newCountingProxy returns a proxy that counts every request it is asked to

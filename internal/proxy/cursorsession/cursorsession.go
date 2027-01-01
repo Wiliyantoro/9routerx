@@ -459,14 +459,19 @@ func TrailerError(payload []byte) (message string, auth bool, ok bool) {
 	return message, code == "ERROR_NOT_LOGGED_IN" || doc.Error.Code == "unauthenticated", true
 }
 
+// maxSessionGunzipBytes caps the decompressed session trailer (GS-03): a
+// trailer is a small JSON document by protocol, so a megabyte is generous and
+// bounds a decompression bomb.
+const maxSessionGunzipBytes = 1 << 20
+
 func gunzip(b []byte) ([]byte, bool) {
 	r, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, false
 	}
 	defer func() { _ = r.Close() }()
-	out, err := io.ReadAll(r)
-	if err != nil {
+	out, err := io.ReadAll(io.LimitReader(r, maxSessionGunzipBytes+1))
+	if err != nil || len(out) > maxSessionGunzipBytes {
 		return nil, false
 	}
 	return out, true

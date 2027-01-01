@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/keikey"
 )
 
 // RequireDashboardAuth keeps operator management separate from engine keys.
@@ -54,9 +54,11 @@ func IsAlwaysProtectedPath(path string) bool {
 		"/api/oauth/cursor/auto-import",
 		"/api/oauth/kiro/auto-import":
 		return true
-	default:
-		return false
 	}
+	// AZ-01: every OAuth auto-import reads a credential file off disk (the
+	// commandcode sibling was missing from the explicit list). Generalise the
+	// suffix so a new provider's auto-import cannot reopen the same hole.
+	return strings.HasSuffix(path, "/auto-import")
 }
 
 // storageMaintenancePaths are the destructive storage actions the dashboard
@@ -143,7 +145,7 @@ func RequireDashboardSessionAuth(repo *db.Repo) func(http.Handler) http.Handler 
 			// CSRF defense-in-depth, matching RequireDashboardAuth: the
 			// console-log DELETE and level PUT change state, and SameSite=Lax
 			// still sends the session cookie from a sibling subdomain.
-			if isStateChangingMethod(r.Method) && !isSafeCSRFOrigin(r) {
+			if (isStateChangingMethod(r.Method) || isSideEffectGETPath(r.URL.Path)) && !isSafeCSRFOrigin(r) {
 				http.Error(w, "CSRF: invalid origin", http.StatusForbidden)
 				return
 			}
@@ -251,11 +253,11 @@ func RequireDashboardAuth(repo *db.Repo) func(http.Handler) http.Handler {
 					http.Error(w, "CSRF: invalid origin", http.StatusForbidden)
 					return
 				}
-			} else if isOAuthProxyControlPath(r.URL.Path) && !isSafeCSRFOrigin(r) {
-				// These GETs bind or release a loopback listener and register
-				// the caller's state/verifier. A top-level cross-site GET still
-				// carries the SameSite=Lax cookie, so the method gate above
-				// would leave them open.
+			} else if (isOAuthProxyControlPath(r.URL.Path) || isSideEffectGETPath(r.URL.Path)) && !isSafeCSRFOrigin(r) {
+				// These GETs bind or release a loopback listener, register the
+				// caller's state/verifier or otherwise act like a write (AZ-06).
+				// A top-level cross-site GET still carries the SameSite=Lax
+				// cookie, so the method gate above would leave them open.
 				http.Error(w, "CSRF: invalid origin", http.StatusForbidden)
 				return
 			}

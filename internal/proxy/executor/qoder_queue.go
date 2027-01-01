@@ -20,7 +20,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Qoder model-queue handling — port of open-sse/shared/qoder/queue.js,

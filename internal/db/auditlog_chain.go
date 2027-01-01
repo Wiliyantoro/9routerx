@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -35,11 +36,30 @@ func auditChainHash(prevHash, ts, actor, action, target, ip string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// auditChainHashV2Prefix marks entries hashed with the framed canonical form
+// that also covers the mutation payload. Legacy entries are bare hex.
+const auditChainHashV2Prefix = "v2:"
+
+// auditChainCanonicalV2 frames every field with its length, so moving a
+// separator between adjacent fields changes the canonical string.
+func auditChainCanonicalV2(fields ...string) string {
+	var b strings.Builder
+	for _, f := range fields {
+		fmt.Fprintf(&b, "%d:%s", len(f), f)
+	}
+	return b.String()
+}
+
+func auditChainHashV2(prevHash, ts, actor, action, target, ip, before, after string) string {
+	h := sha256.Sum256([]byte(prevHash + "|" + auditChainCanonicalV2(ts, actor, action, target, ip, before, after)))
+	return auditChainHashV2Prefix + hex.EncodeToString(h[:])
+}
+
 // EnsureAuditChainColumns adds prevHash and entryHash to the auditLog table.
 // Additive-only; entries written before the migration have empty hashes and
 // start the chain fresh. Safe to call on every boot: both the columns and the
 // lookup index are created only when missing.
-func EnsureAuditChainColumns(db *sql.DB) error {
+func EnsureAuditChainColumns(db schemaExec) error {
 	for _, col := range []struct{ name, definition string }{
 		{"prevHash", "TEXT DEFAULT ''"},
 		{"entryHash", "TEXT DEFAULT ''"},
@@ -79,11 +99,11 @@ func (r *Repo) RecordAuditChainEntry(ctx context.Context, entry AuditLogEntry) e
 	// Read the previous hash.
 	var prevHash string
 	row := tx.QueryRowContext(ctx,
-		`SELECT entryHash FROM auditLog ORDER BY id DESC LIMIT 1`)
+		`SELECT entryHash FROM auditLog WHERE entryHash != '' ORDER BY id DESC LIMIT 1`)
 	if err := row.Scan(&prevHash); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("audit chain: read prev: %w", err)
 	}
-	entryHash := auditChainHash(prevHash, entry.Timestamp, entry.Actor, entry.Action, entry.Target, entry.IP)
+	entryHash := auditChainHashV2(prevHash, entry.Timestamp, entry.Actor, entry.Action, entry.Target, entry.IP, entry.BeforeJSON, entry.AfterJSON)
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO auditLog (timestamp, actor, action, target, beforeJSON, afterJSON, ip, prevHash, entryHash)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -111,7 +131,7 @@ type AuditChainStatus struct {
 func (r *Repo) VerifyAuditChain(ctx context.Context) (AuditChainStatus, error) {
 	status := AuditChainStatus{}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, timestamp, actor, action, target, ip, prevHash, entryHash
+		`SELECT id, timestamp, actor, action, target, ip, beforeJSON, afterJSON, prevHash, entryHash
 		 FROM auditLog
 		 ORDER BY id ASC`)
 	if err != nil {
@@ -121,22 +141,48 @@ func (r *Repo) VerifyAuditChain(ctx context.Context) (AuditChainStatus, error) {
 
 	var prevHash string
 	first := true
+	seenChained := false
+	seenV2 := false
 	for rows.Next() {
 		var id int64
-		var ts, actor, action, target, ip, rowPrev, rowHash string
-		if err := rows.Scan(&id, &ts, &actor, &action, &target, &ip, &rowPrev, &rowHash); err != nil {
+		var ts, actor, action, target, ip, before, after, rowPrev, rowHash string
+		if err := rows.Scan(&id, &ts, &actor, &action, &target, &ip, &before, &after, &rowPrev, &rowHash); err != nil {
 			return status, fmt.Errorf("audit chain: scan: %w", err)
 		}
 		if rowPrev == "" && rowHash == "" {
-			// Pre-migration entry: no chain data, skip but keep walking.
+			// Pre-migration entry: no chain data. Only the leading run may be
+			// unchained; an empty-hash row inserted after the chain started
+			// would otherwise be invisible to verification.
+			if seenChained {
+				status.Intact = false
+				status.BrokenID = id
+				status.BrokenAt = ts
+				return status, nil
+			}
 			continue
 		}
+		seenChained = true
 		status.Total++
 		if first {
 			prevHash = rowPrev
 			first = false
 		}
-		expected := auditChainHash(prevHash, ts, actor, action, target, ip)
+		legacy := !strings.HasPrefix(rowHash, auditChainHashV2Prefix)
+		if legacy && seenV2 {
+			// Versions only move forward: a legacy row after a v2 one was
+			// inserted later and cannot be part of the original chain.
+			status.Intact = false
+			status.BrokenID = id
+			status.BrokenAt = ts
+			return status, nil
+		}
+		var expected string
+		if legacy {
+			expected = auditChainHash(prevHash, ts, actor, action, target, ip)
+		} else {
+			seenV2 = true
+			expected = auditChainHashV2(prevHash, ts, actor, action, target, ip, before, after)
+		}
 		if rowHash != expected || rowPrev != prevHash {
 			status.Intact = false
 			status.BrokenID = id

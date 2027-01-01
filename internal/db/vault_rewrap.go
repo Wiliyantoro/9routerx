@@ -7,10 +7,12 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // errSealedSlotMoved reports that the sealed pair changed between the read and
@@ -147,4 +149,94 @@ func (r *Repo) setConnectionSealedIfUnchanged(id, field, wantWrapped, wantCipher
 		return errSealedSlotMoved
 	}
 	return nil
+}
+
+// sessionSealedPrefix marks a browser-session envelope written by
+// sessionvault: "sv1:<wrappedDEK>:<ciphertext>". It is repeated here because
+// sessionvault imports db, so db cannot import it back.
+const sessionSealedPrefix = "sv1:"
+
+// RewrapSessionDEKs re-wraps the DEK of every sealed browser session under
+// newMasterKey, leaving the session ciphertext untouched. Rows that cannot be
+// migrated are named in failures and never rewritten, exactly like connection
+// slots: a rotation must not destroy a session it cannot read.
+func (r *Repo) RewrapSessionDEKs(v *vault.Vault, newMasterKey []byte) (rewrapped int, failures []string, err error) {
+	if v == nil || !v.Enabled() {
+		return 0, nil, vault.ErrDisabled
+	}
+	type target struct{ provider, accountID string }
+	var targets []target
+	err = func() error {
+		rows, err := r.db.QueryContext(context.Background(),
+			`SELECT provider, accountID FROM webexecSessions WHERE sessionData LIKE '`+sessionSealedPrefix+`%'`)
+		if err != nil {
+			return fmt.Errorf("rewrap session DEKs: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var t target
+			if err := rows.Scan(&t.provider, &t.accountID); err != nil {
+				return fmt.Errorf("rewrap session DEKs: scan: %w", err)
+			}
+			targets = append(targets, t)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("rewrap session DEKs: %w", err)
+		}
+		return nil
+	}()
+	if err != nil {
+		return 0, nil, err
+	}
+	for _, t := range targets {
+		done, failed := r.rewrapSessionDEK(v, newMasterKey, t.provider, t.accountID)
+		if done {
+			rewrapped++
+		}
+		if failed {
+			failures = append(failures, t.provider+"/"+t.accountID+"/session")
+		}
+	}
+	return rewrapped, failures, nil
+}
+
+// rewrapSessionDEK migrates one row with a compare-and-swap on the whole stored
+// envelope, so a concurrent re-store is retried instead of clobbered.
+func (r *Repo) rewrapSessionDEK(v *vault.Vault, newMasterKey []byte, provider, accountID string) (bool, bool) {
+	for attempt := 0; attempt < rewrapSlotAttempts; attempt++ {
+		var stored string
+		err := r.db.QueryRowContext(context.Background(),
+			`SELECT sessionData FROM webexecSessions WHERE provider = ? AND accountID = ?`,
+			provider, accountID,
+		).Scan(&stored)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, false // deleted while the pass ran: nothing left to migrate
+		}
+		if err != nil {
+			return false, true
+		}
+		rest, ok := strings.CutPrefix(stored, sessionSealedPrefix)
+		if !ok {
+			return false, false // re-stored unsealed: the writer owns it now
+		}
+		wrapped, ciphertext, ok := strings.Cut(rest, ":")
+		if !ok || wrapped == "" || ciphertext == "" {
+			return false, true
+		}
+		newWrapped, rewrapErr := v.Rewrap(wrapped, newMasterKey)
+		if rewrapErr != nil {
+			return false, true
+		}
+		res, setErr := r.db.ExecContext(context.Background(),
+			`UPDATE webexecSessions SET sessionData = ? WHERE provider = ? AND accountID = ? AND sessionData = ?`,
+			sessionSealedPrefix+newWrapped+":"+ciphertext, provider, accountID, stored)
+		if setErr != nil {
+			return false, true
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue // the row changed mid-rewrap: retry against the fresh value
+		}
+		return true, false
+	}
+	return false, true
 }

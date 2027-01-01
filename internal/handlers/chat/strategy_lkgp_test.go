@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestLKGPReordersByLeastUsage proves the ladder reorders toward the

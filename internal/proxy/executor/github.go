@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const copilotContextOverflowMsgPrefix = "Your input exceeds the context window of this model."

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 var webExecutorsGloballyEnabled atomic.Bool

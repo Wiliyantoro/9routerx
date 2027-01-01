@@ -20,10 +20,10 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/acp"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/acp"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 type acpModelMode int

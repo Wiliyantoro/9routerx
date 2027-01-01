@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 func TestLegacyPathMatching(t *testing.T) {

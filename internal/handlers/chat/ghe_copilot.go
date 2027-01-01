@@ -5,9 +5,9 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/ghecopilot"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/ghecopilot"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 func (h *ChatHandler) gheTargetFormat(model, connectionID string) string {
@@ -36,7 +36,7 @@ func (h *ChatHandler) prepareGHE(ctx context.Context, id string, incoming *Conne
 	if incoming == nil {
 		return nil, "", fmt.Errorf("GHE connection data is missing")
 	}
-	client, err := h.getClientForConnection(incoming)
+	client, err := h.getClientForConnectionContext(ctx, incoming)
 	if err != nil {
 		return nil, "", err
 	}

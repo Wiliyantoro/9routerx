@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/shutdown"
 )
 
 // TestStallReaderAbortsOnShutdown verifies that starting shutdown closes the

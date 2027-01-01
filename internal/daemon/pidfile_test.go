@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // pidLine renders a claim the way writePID does.
@@ -65,6 +65,35 @@ func TestRunningPIDReportsThisProcess(t *testing.T) {
 	}
 	if pid := RunningPID(); pid != os.Getpid() {
 		t.Fatalf("RunningPID() = %d, want this process %d", pid, os.Getpid())
+	}
+}
+
+func TestWritePIDReplacesWholeFileWithoutTempLeftover(t *testing.T) {
+	isolate(t)
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(PIDFile(), []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePID(os.Getpid()); err != nil {
+		t.Fatalf("writePID: %v", err)
+	}
+	entries, err := os.ReadDir(Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(PIDFile()) {
+			t.Fatalf("leftover file %q in %s", entry.Name(), Dir())
+		}
+	}
+	raw, err := os.ReadFile(PIDFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parseClaim(string(raw)); got.pid != os.Getpid() || got.exePath == "" {
+		t.Fatalf("pid file parsed as %+v, want this process with an executable", got)
 	}
 }
 

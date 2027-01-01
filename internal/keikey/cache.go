@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Auth cache tuning (F-6). Argon2id at 64 MiB is far too expensive to run on

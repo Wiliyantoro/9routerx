@@ -13,8 +13,8 @@ import (
 	"context"
 	"log"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/tunnel"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/tunnel"
 )
 
 // TunnelResumeOptions is what a boot resume needs from the persisted settings.

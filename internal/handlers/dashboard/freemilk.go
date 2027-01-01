@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers/freemilk"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers/freemilk"
 )
 
 // HandleToggleFreeMilk handles PUT /api/settings/freemilk-toggle.

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // A capacity-adapter model is only reached because the request's original model
@@ -35,7 +35,7 @@ const historyBudgetFraction = 0.8
 // The input is returned untouched when nothing needs dropping.
 func stripHistoryForContext(body []byte, contextWindow int) []byte {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := json.UnmarshalNumbered(body, &req); err != nil {
 		return body
 	}
 
@@ -77,10 +77,31 @@ func stripHistoryForContext(body []byte, contextWindow int) []byte {
 		cut++
 	}
 
-	trimmed := make([]any, 0, len(systemMsgs)+len(older)-cut+len(tail))
+	// Advance past leading tool results so the kept history never starts with
+	// a result whose originating call was dropped.
+	for cut < len(older) && isToolResultHistoryItem(older[cut]) {
+		cut++
+	}
+	kept := make([]any, 0, len(older)-cut+len(tail))
+	kept = append(kept, older[cut:]...)
+	kept = append(kept, tail...)
+	for len(kept) > 0 && isToolResultHistoryItem(kept[0]) {
+		kept = kept[1:]
+	}
+	// If the trailing run was empty (a conversation ending on an assistant
+	// turn), make sure the last user turn survives the trim.
+	if !hasUserHistoryItem(kept) {
+		for i := len(older) - 1; i >= 0; i-- {
+			if isUserHistoryItem(older[i]) {
+				kept = append(append([]any{}, older[i:]...), tail...)
+				break
+			}
+		}
+	}
+
+	trimmed := make([]any, 0, len(systemMsgs)+len(kept))
 	trimmed = append(trimmed, systemMsgs...)
-	trimmed = append(trimmed, older[cut:]...)
-	trimmed = append(trimmed, tail...)
+	trimmed = append(trimmed, kept...)
 	req[key] = trimmed
 
 	out, err := json.Marshal(req)
@@ -129,6 +150,49 @@ func isResponsesModelItem(item any) bool {
 		return true
 	}
 	return stringOf(m, "type") == "function_call"
+}
+
+// isUserHistoryItem reports whether an item is a user turn.
+func isUserHistoryItem(item any) bool {
+	m, ok := item.(map[string]any)
+	return ok && stringOf(m, "role") == "user"
+}
+
+// isToolResultHistoryItem reports whether an item carries only a tool result,
+// in any of the message shapes the conversation lanes use.
+func isToolResultHistoryItem(item any) bool {
+	m, ok := item.(map[string]any)
+	if !ok {
+		return false
+	}
+	if stringOf(m, "role") == "tool" {
+		return true
+	}
+	switch stringOf(m, "type") {
+	case "function_call_output", "tool_result":
+		return true
+	}
+	blocks, ok := itemContent(item).([]any)
+	if !ok || len(blocks) == 0 {
+		return false
+	}
+	for _, b := range blocks {
+		bm, ok := b.(map[string]any)
+		if !ok || stringOf(bm, "type") != "tool_result" {
+			return false
+		}
+	}
+	return true
+}
+
+// hasUserHistoryItem reports whether the kept conversation still has a user turn.
+func hasUserHistoryItem(items []any) bool {
+	for _, item := range items {
+		if isUserHistoryItem(item) {
+			return true
+		}
+	}
+	return false
 }
 
 // splitSystemMessages partitions a conversation into system/instruction
@@ -235,7 +299,7 @@ func adapterTrimmedMap(req map[string]any, entry string, adapterModels []string)
 	trimmed := stripHistoryForContext(encoded, adapterContextWindow(entry))
 
 	var out map[string]any
-	if err := json.Unmarshal(trimmed, &out); err != nil {
+	if err := json.UnmarshalNumbered(trimmed, &out); err != nil {
 		return nil, fmt.Errorf("unmarshal trimmed request body: %w", err)
 	}
 	return out, nil

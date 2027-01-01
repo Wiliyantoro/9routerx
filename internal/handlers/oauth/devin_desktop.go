@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 const devinRedirectURI = "http://127.0.0.1:59653/callback"
@@ -128,8 +128,13 @@ func (h *OAuthHandler) saveDevinCredential(token, name string, browser bool) (pk
 	}
 	if name == "" {
 		name = "Devin Desktop"
+		if h.Repo != nil {
+			if existing, err := h.Repo.GetProviderConnectionByID(id); err == nil && existing != nil && existing.Name != nil && *existing.Name != "" {
+				name = *existing.Name
+			}
+		}
 	}
-	if err := h.persistConnection(id, "devin-desktop", name, data, ""); err != nil {
+	if err := h.persistConnection(id, "devin-desktop", name, data); err != nil {
 		return pkceExchangeResult{}, fmt.Errorf("save Devin connection: %w", err)
 	}
 	return pkceExchangeResult{ConnectionID: id, Name: name}, nil

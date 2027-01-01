@@ -4,8 +4,8 @@ package chat
 import (
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/resilience"
 )
 
 // TestAdmissionDefaultsMatchDB keeps the two default pairs equal: db cannot

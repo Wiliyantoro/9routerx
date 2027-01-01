@@ -2,7 +2,7 @@
 package thinking
 
 import (
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // geminiLevelOutputFloor ports GEMINI_LEVEL_OUTPUT_FLOOR.

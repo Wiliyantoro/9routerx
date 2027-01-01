@@ -2,12 +2,12 @@
 package media
 
 import (
-	"9routerx/proxy/internal/db"
 	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // The dashboard's per-model Test button pings a model through the same endpoint
@@ -126,7 +126,10 @@ func (h *MediaHandler) probeModel(r *http.Request, model, kind string) testModel
 	if ctx.Err() == nil {
 		h.dispatchProbe(rec, probe, kind)
 	}
-	if err := ctx.Err(); err != nil {
+	// A deadline that fires after the resolver picked a connection is a real
+	// attempt that timed out, not a local refusal. MarkNotAttempted would
+	// relabel it "not tested" and hide the response the provider gave.
+	if err := ctx.Err(); err != nil && connectionRecorder.ID() == "" {
 		connectionRecorder.MarkNotAttempted(err.Error())
 	}
 	latencyMs := time.Since(start).Milliseconds()

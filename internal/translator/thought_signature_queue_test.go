@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The discovery doc (§3.2–§3.4) requires the persistent tier to write through a

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 // Cline / ClinePass model discovery.

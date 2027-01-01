@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // ---------- kiro: method import endpoints (upstream KiroAuthModal parity) ----------
@@ -31,6 +31,7 @@ import (
 // endpoint with client credentials; social/builder-id tokens via the desktop
 // social refresh endpoint.
 func (h *OAuthHandler) HandleKiroImport(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
@@ -127,6 +128,7 @@ func (h *OAuthHandler) HandleKiroImport(w http.ResponseWriter, r *http.Request) 
 // Upstream parity (import-cli-proxy/route.js): normalize via the shared
 // external_idp helper, then store with its providerSpecificData.
 func (h *OAuthHandler) HandleKiroImportCliProxy(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
@@ -184,6 +186,11 @@ func (h *OAuthHandler) HandleKiroImportCliProxy(w http.ResponseWriter, r *http.R
 // all cache files for a "aorAAAAAG" refresh token, resolve IDC client
 // credentials via clientIdHash, and read profileArn from the Kiro profile.
 func (h *OAuthHandler) HandleKiroAutoImport(w http.ResponseWriter, r *http.Request) {
+	// Even the not-found answer is keyed on a local credential store; the
+	// found answer carries the refresh token and IDC client secret. Neither
+	// may be stored by a browser or shared cache.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
 	refreshToken, tokenData, foundFile := findKiroCachedRefreshToken()
 	if refreshToken == "" {
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
@@ -221,6 +228,7 @@ func (h *OAuthHandler) HandleKiroAutoImport(w http.ResponseWriter, r *http.Reque
 // Upstream parity (api-key/route.js): validate against the Amazon Q model
 // catalog, store with authType api_key and a long horizon expiry.
 func (h *OAuthHandler) HandleKiroAPIKey(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
@@ -278,24 +286,13 @@ func (h *OAuthHandler) HandleKiroAPIKey(w http.ResponseWriter, r *http.Request) 
 // saveKiroAPIKeyConnection stores an api_key connection (authType differs
 // from the oauth default in saveSpecialConnection).
 func (h *OAuthHandler) saveKiroAPIKeyConnection(w http.ResponseWriter, connID, name, email string, dataMap map[string]any) {
-	now := currentTimestamp()
 	dataBytes, err := json.Marshal(dataMap)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal connection data")
 		return
 	}
 	if h.Repo != nil && h.Repo.RawDB() != nil {
-		var existing string
-		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing)
-		if err == nil && existing != "" {
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
-				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?", name, string(dataBytes), now, connID)
-		} else {
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
-				"INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'api_key', ?, 1, ?, ?, ?)",
-				connID, "kiro", name, string(dataBytes), now, now)
-		}
-		if err != nil {
+		if err := h.Repo.UpsertProviderConnectionFull(connID, "kiro", "api_key", name, nil, string(dataBytes)); err != nil {
 			handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to save connection: %v", err))
 			return
 		}

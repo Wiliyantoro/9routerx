@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func adaptaTestJWT(t *testing.T, client string) string {
@@ -94,6 +95,42 @@ func TestForwardAdaptaWeb(t *testing.T) {
 	}
 }
 
+// Two client tokens that share a 32-byte prefix must not share a cached
+// session: the cache key is the whole token.
+func TestAdaptaSessionJWTCacheKeysWholeToken(t *testing.T) {
+	prefix := strings.Repeat("p", 32)
+	clerk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie := r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/v1/client":
+			_, _ = w.Write([]byte(`{"response":{"sessions":[{"id":"sess-` + cookie + `","status":"active"}]}}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/client/sessions/"):
+			_, _ = w.Write([]byte(`{"jwt":"` + adaptaTestJWT(t, r.URL.Path) + `"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer clerk.Close()
+
+	sessionJWT := func(suffix string) string {
+		req := &Request{
+			Ctx:      proxy.WithAllowLoopback(context.Background()),
+			Client:   clerk.Client(),
+			APIKey:   "__client=" + prefix + suffix,
+			ConnData: map[string]any{"clerkUrl": clerk.URL},
+		}
+		token, err := adaptaSessionJWT(req.Ctx, req)
+		if err != nil {
+			t.Fatalf("adaptaSessionJWT(%q): %v", suffix, err)
+		}
+		return token
+	}
+	if a, b := sessionJWT("A"), sessionJWT("B"); a == b {
+		t.Fatalf("both tokens resolved to the same session JWT %q", a)
+	}
+}
+
 // With web executors disabled the lane must refuse before it touches the
 // stored Clerk credential or the upstream, like every other web-session lane.
 func TestForwardAdaptaWebHonorsWebExecutorGate(t *testing.T) {
@@ -128,5 +165,72 @@ func TestForwardAdaptaWebHonorsWebExecutorGate(t *testing.T) {
 	}
 	if hits != 0 {
 		t.Fatalf("upstream touched %d times while disabled", hits)
+	}
+}
+
+// The cache is bounded and drops expired entries, so distinct client tokens
+// cannot grow it forever.
+func TestAdaptaSessionJWTCacheIsBounded(t *testing.T) {
+	adaptaJWTMu.Lock()
+	saved := adaptaJWTs
+	adaptaJWTs = map[string]adaptaJWT{}
+	defer func() {
+		adaptaJWTs = saved
+		adaptaJWTMu.Unlock()
+	}()
+	now := time.Now()
+	const overflow = 25
+	adaptaJWTs["expired"] = adaptaJWT{token: "old", expiry: now.Add(-time.Minute)}
+	for i := 0; i < adaptaJWTCacheMax+overflow; i++ {
+		adaptaJWTCacheStore(
+			"key-"+strconv.Itoa(i),
+			adaptaJWT{token: "tok", expiry: now.Add(time.Duration(i+1) * time.Minute)},
+			now,
+		)
+	}
+	if _, ok := adaptaJWTs["expired"]; ok {
+		t.Fatal("expired cache entry survived insertion")
+	}
+	if len(adaptaJWTs) != adaptaJWTCacheMax {
+		t.Fatalf("cache size = %d, want %d", len(adaptaJWTs), adaptaJWTCacheMax)
+	}
+	if _, ok := adaptaJWTs["key-0"]; ok {
+		t.Fatal("soonest-expiring entry was not evicted")
+	}
+	if _, ok := adaptaJWTs["key-"+strconv.Itoa(overflow)]; !ok {
+		t.Fatal("oldest retained entry missing from cache")
+	}
+	if _, ok := adaptaJWTs["key-"+strconv.Itoa(adaptaJWTCacheMax+overflow-1)]; !ok {
+		t.Fatal("newest entry missing from cache")
+	}
+	// Replacing an existing key in a full cache must not evict another entry.
+	oldestKept := "key-" + strconv.Itoa(overflow)
+	nextKept := "key-" + strconv.Itoa(overflow+1)
+	adaptaJWTCacheStore(oldestKept, adaptaJWT{token: "updated", expiry: now.Add(time.Hour)}, now)
+	if adaptaJWTs[oldestKept].token != "updated" {
+		t.Fatal("existing entry was not replaced")
+	}
+	if _, ok := adaptaJWTs[nextKept]; !ok || len(adaptaJWTs) != adaptaJWTCacheMax {
+		t.Fatalf("replacing an entry changed the cache size: %d", len(adaptaJWTs))
+	}
+}
+
+// Expired-entry cleanup must work on its own, without capacity eviction masking it.
+func TestAdaptaSessionJWTCacheEvictsExpiredBelowCapacity(t *testing.T) {
+	adaptaJWTMu.Lock()
+	saved := adaptaJWTs
+	adaptaJWTs = map[string]adaptaJWT{}
+	defer func() {
+		adaptaJWTs = saved
+		adaptaJWTMu.Unlock()
+	}()
+	now := time.Now()
+	adaptaJWTs["expired"] = adaptaJWT{token: "old", expiry: now.Add(-time.Minute)}
+	adaptaJWTCacheStore("live", adaptaJWT{token: "tok", expiry: now.Add(time.Hour)}, now)
+	if _, ok := adaptaJWTs["expired"]; ok {
+		t.Fatal("expired entry survived while the cache was below capacity")
+	}
+	if len(adaptaJWTs) != 1 {
+		t.Fatalf("cache size = %d, want 1", len(adaptaJWTs))
 	}
 }

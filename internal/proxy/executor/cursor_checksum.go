@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
 )
 
 // cursorNewUUID is the lane's uuid source. Tests pin it to the fixture

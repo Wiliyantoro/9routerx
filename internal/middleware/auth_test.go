@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func setupTestDB(t *testing.T) (*sql.DB, func()) {

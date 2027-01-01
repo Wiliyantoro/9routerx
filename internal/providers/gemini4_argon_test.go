@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Gemini 4 Argon (2026-10): unified 1M window, tunable thinking low|medium|high

@@ -72,6 +72,58 @@ func TestOpenCodeResetKeepsForeignKey(t *testing.T) {
 	if !strings.Contains(got, `"model": "anthropic/claude"`) {
 		t.Errorf("Reset removed a model that was not ours:\n%s", got)
 	}
+	if !strings.Contains(got, `"explorer"`) {
+		t.Errorf("Reset removed the user's explorer agent:\n%s", got)
+	}
+}
+
+// The explorer object is ours only when its model is; a foreign key inside it
+// keeps the object alive with only our keys removed.
+func TestOpenCodeResetExplorerOwnership(t *testing.T) {
+	cases := []struct {
+		name    string
+		fixture string
+		want    []string
+		gone    []string
+	}{
+		{
+			name:    "not ours keeps the object",
+			fixture: `{"agent": {"explorer": {"model": "anthropic/claude", "temperature": 0.2}}}`,
+			want:    []string{`"explorer"`, `"model": "anthropic/claude"`, `"temperature"`},
+		},
+		{
+			name:    "ours with a foreign key keeps the object",
+			fixture: `{"agent": {"explorer": {"model": "9router/cc/m", "description": "Explore the codebase", "mode": "subagent", "temperature": 0.2}}}`,
+			want:    []string{`"explorer"`, `"temperature"`},
+			gone:    []string{`9router/`, `"description"`, `"mode"`},
+		},
+		{
+			name:    "all ours drops the object",
+			fixture: `{"agent": {"explorer": {"model": "9router/cc/m", "description": "Explore the codebase", "mode": "subagent"}}}`,
+			gone:    []string{`"explorer"`, `9router/`},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := opencodePaths(home).Files[0].Path
+			writeFixture(t, path, tc.fixture+"\n")
+			if _, err := newOpenCodeAdapter().Reset(Options{Home: home}); err != nil {
+				t.Fatalf("Reset: %v", err)
+			}
+			got := readFixture(t, path)
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q:\n%s", w, got)
+				}
+			}
+			for _, g := range tc.gone {
+				if strings.Contains(got, g) {
+					t.Errorf("still present %q:\n%s", g, got)
+				}
+			}
+		})
+	}
 }
 
 func TestDroidApplyReindexes(t *testing.T) {

@@ -92,24 +92,64 @@ func CacheAlignTools(body []byte) ([]byte, bool) {
 	}
 
 	// Rebuild just the tools array (compact form; each element's own bytes are
-	// untouched) and splice it over the original. Splicing only when the value
-	// bytes are unique in the body means a nested "tools" copy can never be
-	// mistaken for the request's own — a repeated sequence makes us decline to
-	// guess rather than corrupt an inner array.
-	search, err := stdjson.Marshal(env.Tools)
-	if err != nil {
-		return body, false
-	}
-	if bytes.Count(body, search) != 1 {
+	// untouched) and splice it over the exact top-level value span. Using the
+	// recorded byte span avoids re-marshalling guesses that break on
+	// HTML-escaped or pretty-printed bodies, and never mistakes a string that
+	// happens to contain the tools JSON for the request's own array.
+	start, end, ok := topLevelToolsSpan(body)
+	if !ok {
 		return body, false
 	}
 	replacement := renderSortedTools(keys)
-	idx := bytes.Index(body, search)
-	out := make([]byte, 0, len(body)-len(search)+len(replacement))
-	out = append(out, body[:idx]...)
+	out := make([]byte, 0, len(body)-(end-start)+len(replacement))
+	out = append(out, body[:start]...)
 	out = append(out, replacement...)
-	out = append(out, body[idx+len(search):]...)
+	out = append(out, body[end:]...)
 	return out, true
+}
+
+// topLevelToolsSpan returns the byte span of the top-level "tools" value in
+// body. Duplicate keys follow encoding/json's last-wins behavior.
+func topLevelToolsSpan(body []byte) (start, end int, ok bool) {
+	dec := stdjson.NewDecoder(bytes.NewReader(body))
+	tok, err := dec.Token()
+	if err != nil {
+		return 0, 0, false
+	}
+	if delim, isDelim := tok.(stdjson.Delim); !isDelim || delim != '{' {
+		return 0, 0, false
+	}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return 0, 0, false
+		}
+		key, isKey := keyTok.(string)
+		if !isKey {
+			return 0, 0, false
+		}
+		keyEnd := int(dec.InputOffset())
+		var raw stdjson.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return 0, 0, false
+		}
+		if key != "tools" {
+			continue
+		}
+		valueStart := keyEnd
+		for valueStart < len(body) && (body[valueStart] == ' ' || body[valueStart] == '	' || body[valueStart] == '\r' || body[valueStart] == '\n') {
+			valueStart++
+		}
+		if valueStart >= len(body) || body[valueStart] != ':' {
+			return 0, 0, false
+		}
+		valueStart++
+		for valueStart < len(body) && (body[valueStart] == ' ' || body[valueStart] == '	' || body[valueStart] == '\r' || body[valueStart] == '\n') {
+			valueStart++
+		}
+		start, end, ok = valueStart, int(dec.InputOffset()), true
+	}
+	return start, end, ok
 }
 
 // renderSortedTools renders the sorted tool elements back into a JSON array,

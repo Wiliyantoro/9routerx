@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // Client identifiers captured from the installed AutoClaw desktop client

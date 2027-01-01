@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/envcompat"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/envcompat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // cliStatus is the per-tool installed/version shape the dashboard expects
@@ -342,5 +342,9 @@ func hermesHas9Router() bool {
 }
 
 func piHas9Router() bool {
-	return piHas9RouterConfig(readPiConfig())
+	config, err := readPiConfig()
+	if err != nil {
+		return false
+	}
+	return piHas9RouterConfig(config)
 }

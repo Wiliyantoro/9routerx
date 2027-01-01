@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // toolLoopTestSetup arms the watchdog for one test and puts every knob back
@@ -146,6 +146,36 @@ func TestToolLoopSessionTTL(t *testing.T) {
 	// not been reached again.
 	if a := toolLoopCheck("sess-ttl", sig); a != "" {
 		t.Errorf("stale session broke immediately: %q, want \"\"", a)
+	}
+}
+
+func TestToolLoopSessionCapEvictsOldest(t *testing.T) {
+	toolLoopTestSetup(t, "break")
+	base := time.Unix(1_700_000_000, 0)
+	toolLoopClock = func() time.Time { return base }
+	t.Cleanup(func() { toolLoopClock = time.Now })
+
+	toolLoopSessionsMu.Lock()
+	for i := 0; i < toolLoopMaxSessions; i++ {
+		toolLoopSessions["sess-"+strconv.Itoa(i)] = &toolLoopSession{
+			signature: "sig",
+			count:     1,
+			lastSeen:  base,
+		}
+	}
+	toolLoopSessionsMu.Unlock()
+
+	_ = toolLoopCheck("sess-new", "sig")
+
+	toolLoopSessionsMu.Lock()
+	n := len(toolLoopSessions)
+	_, tracked := toolLoopSessions["sess-new"]
+	toolLoopSessionsMu.Unlock()
+	if n > toolLoopMaxSessions {
+		t.Errorf("session map grew to %d, want at most %d", n, toolLoopMaxSessions)
+	}
+	if !tracked {
+		t.Error("new session was not tracked after eviction")
 	}
 }
 

@@ -1,5 +1,6 @@
 <!-- 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { t } from '../../lib/i18n.svelte'
   // The single Edit Connection modal, shared by the Providers tab and the
   // Quota Tracker (issue #158). Both used to keep their own copy of the same
@@ -26,6 +27,8 @@
     priority?: number
     apiKey?: string
     testStatus?: string
+    /** Weighted scheduling weight (B8): 0 excludes the connection, null clears it. */
+    scheduleWeight?: number | null
   }
 
   type TestStatus = 'ok' | 'error' | null
@@ -76,16 +79,27 @@
   // field actually opened with — save compares against that rather than
   // re-deriving the mask from live store state, which would go stale the
   // moment masking is toggled elsewhere while this modal is open.
-  let originalName = $state(connection.name || '')
-  let seededName = $state(formatEmailLabel(connection.name || '', $emailPrivacy))
+  let originalName = $state(untrack(() => connection.name || ''))
+  let seededName = $state(untrack(() => formatEmailLabel(connection.name || '', $emailPrivacy)))
   let name = $state(seededName)
-  let priority = $state<number>(connection.priority ?? 1)
+  let priority = $state<number>(untrack(() => connection.priority ?? 1))
+  // Weighted scheduling weight as typed. Kept as text so "cleared" (blank) is
+  // distinguishable from 0 — 0 excludes the connection from rotation, blank
+  // returns it to egalitarian (weight 1).
+  let seededScheduleWeight = $state(
+    untrack(() =>
+      connection.scheduleWeight === undefined || connection.scheduleWeight === null
+        ? ''
+        : String(connection.scheduleWeight)
+    )
+  )
+  let scheduleWeightText = $state(seededScheduleWeight)
   // The value the priority field was seeded with. Saving sends priority only
   // when the field actually changed: a NULL-priority row has no number of its
   // own, so seeding the input with 1 and always sending it turned a plain
   // rename into an assignment of rank 1, colliding with whichever row already
   // held it.
-  let seededPriority = $state<number>(connection.priority ?? 1)
+  let seededPriority = $state<number>(untrack(() => connection.priority ?? 1))
   let testStatus = $state<TestStatus>(null)
   let testError = $state<string | null>(null)
   let isTesting = $state(false)
@@ -153,6 +167,18 @@
       // recreating the un-reorderable pair the reorder endpoint repairs.
       if (priority !== seededPriority) {
         payload.priority = priority
+      }
+      // Only a changed weight is sent: an untouched blank field on a row that
+      // never had a weight must not write null over someone else's edit.
+      const weightText = scheduleWeightText.trim()
+      const weight = weightText === '' ? null : Number(weightText)
+      if (weight !== null && (!Number.isInteger(weight) || weight < 0)) {
+        onSaveError('Schedule weight must be a non-negative whole number, or blank for equal weight.')
+        return
+      }
+      const seededWeight = seededScheduleWeight.trim() === '' ? null : Number(seededScheduleWeight)
+      if (weight !== seededWeight) {
+        payload.scheduleWeight = weight
       }
       const rotation = credentialUpdate(apiKey)
       if (rotation) {
@@ -257,6 +283,21 @@
           bind:value={priority}
           class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-primary"
         />
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-text-muted mb-1" for="edit-conn-schedule-weight">{t('Schedule Weight')}</label>
+        <input
+          id="edit-conn-schedule-weight"
+          type="number"
+          min="0"
+          step="1"
+          placeholder={t('Blank = equal weight')}
+          value={scheduleWeightText}
+          oninput={(e) => (scheduleWeightText = (e.currentTarget as HTMLInputElement).value)}
+          class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-primary"
+        />
+        <p class="mt-1 text-[11px] text-text-subtle">{t('Weighted credential scheduling: 0 excludes this connection from rotation, blank means equal weight. Enable Weighted Credential Scheduling in Settings to use it.')}</p>
       </div>
 
       {#if testStatus}

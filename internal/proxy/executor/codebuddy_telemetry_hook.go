@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ForwardCodebuddyCNWithTelemetry is the codebuddy-cn executor entry that wraps

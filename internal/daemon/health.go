@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // Flag names and the environment marker shared by the CLI, the child argument

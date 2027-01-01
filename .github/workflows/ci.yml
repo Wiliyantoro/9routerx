@@ -118,6 +118,19 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+      # gosec findings are pinned to .gosec-baseline: a PR may not add any,
+      # and dropping the count means lowering the baseline in the same PR.
+      # Pinned to the release the baseline was measured with (v2.31.0, commit
+      # 3e309094c05c469c5b2b2c6c07a8514f24a639f0) so an upstream release cannot
+      # move the count under the gate.
+      - name: Install gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: gosec ratchet
+        run: bash scripts/gosec-ratchet.sh
+
       # oxlint ran nowhere: `bun run build` answers to tsc and Vite, not to it,
       # so warnings accumulated silently. --deny-warnings turns the three that
       # had collected into the reason this step exists.
@@ -196,7 +209,7 @@ jobs:
           printf '%s\n' "${CHANGED}"
           echo
 
-          if printf '%s\n' "${CHANGED}" | grep -qx 'CHANGELOG.md'; then
+          if grep -qx 'CHANGELOG.md' <<< "${CHANGED}"; then
             echo "::error::this PR edits CHANGELOG.md."
             echo "That file is written only by 'make changelog-merge' at release"
             echo "time. Move the entry into a new fragment instead:"
@@ -235,7 +248,7 @@ jobs:
             exit 0
           fi
 
-          if ! printf '%s\n' "${CHANGED}" | grep -qE '^\.changes/[^/]+\.md$'; then
+          if ! grep -qE '^\.changes/[^/]+\.md$' <<< "${CHANGED}"; then
             echo "::error::no changelog fragment in .changes/."
             echo "Add one named after this PR, containing the entry as it would"
             echo "appear under ## [Unreleased]:"

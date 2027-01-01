@@ -22,9 +22,9 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/envcompat"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/envcompat"
 )
 
 const (
@@ -37,10 +37,23 @@ const (
 	CLITokenHeader = "x-9r-cli-token"
 )
 
+// lastKnownSecret keeps the last non-empty signing secret. Secret() reloads the
+// configuration on every call, so a jwt-secret file that is later blanked would
+// otherwise return "" and break verification of sessions signed at startup.
+var lastKnownSecret atomic.Pointer[string]
+
 // Secret returns the HS256 signing secret: JWT_SECRET if set, otherwise the
 // persisted DATA_DIR/jwt-secret generated at config load.
 func Secret() string {
-	return config.LoadConfig().JWTSecret
+	secret := config.LoadConfig().JWTSecret
+	if secret == "" {
+		if prev := lastKnownSecret.Load(); prev != nil {
+			return *prev
+		}
+		return ""
+	}
+	lastKnownSecret.Store(&secret)
+	return secret
 }
 
 // sessionRevocationFloor is the unix second at-or-before which no session
@@ -255,7 +268,9 @@ func decodeClaims(token, secret string) *SessionClaims {
 	if err := json.Unmarshal(raw, &claims); err != nil || !claims.Authenticated {
 		return nil
 	}
-	if claims.Exp > 0 && time.Now().Unix() > claims.Exp {
+	// Fail closed on a missing or zero exp, exactly as Verify does: a token
+	// that never expires is what an attacker wants, so "no expiry" is expired.
+	if claims.Exp <= 0 || time.Now().Unix() > claims.Exp {
 		return nil
 	}
 	// Same revocation floor Verify enforces; SessionClaimSet must not hand out
@@ -269,10 +284,67 @@ func decodeClaims(token, secret string) *SessionClaims {
 // secureCookie mirrors upstream shouldUseSecureCookie: secure when forced by
 // env, or when the request reached us over HTTPS via a reverse proxy.
 func secureCookie(r *http.Request) bool {
-	if strings.EqualFold(r.Header.Get("x-forwarded-proto"), "https") {
+	// L-02: a direct TLS connection marks the cookie Secure on its own.
+	if r.TLS != nil {
 		return true
 	}
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("AUTH_COOKIE_SECURE")), "true")
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("AUTH_COOKIE_SECURE")), "true") {
+		return true
+	}
+	// A client-supplied header only counts when it came from a trusted proxy
+	// (a loopback reverse proxy / tunnel, or TRUSTED_PROXIES / TRUST_PROXY=true):
+	// otherwise anyone hitting the HTTP port directly could flip the flag and
+	// lock the operator out of their own login.
+	if !strings.EqualFold(r.Header.Get("x-forwarded-proto"), "https") {
+		return false
+	}
+	return peerIsTrustedProxy(r)
+}
+
+// peerIsTrustedProxy reports whether the socket peer is loopback or inside the
+// TRUSTED_PROXIES / TRUST_PROXY trusted set (the same sets ResolveClientIP
+// uses for X-Forwarded-For).
+func peerIsTrustedProxy(r *http.Request) bool {
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		host = h
+	}
+	addr, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	if addr.IsLoopback() {
+		return true
+	}
+	var trusted []netip.Prefix
+	if raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES")); raw != "" {
+		trusted = ParseCIDRList(raw)
+	} else if strings.EqualFold(strings.TrimSpace(os.Getenv("TRUST_PROXY")), "true") {
+		trusted = DefaultTrustedProxies()
+	}
+	return IsIPInPrefixes(addr, trusted)
+}
+
+// ForwardedHeader returns the last hop of an X-Forwarded-* header, or "" when
+// the peer is not a trusted proxy. Proxies append to these headers, so the
+// first entry is client-controlled; the last one is the value the trusted
+// proxy wrote. Ignoring the header from an untrusted peer keeps a direct
+// client from spoofing the scheme or host used in redirects.
+func ForwardedHeader(r *http.Request, name string) string {
+	if r == nil || !peerIsTrustedProxy(r) {
+		return ""
+	}
+	fields := r.Header.Values(name)
+	for fi := len(fields) - 1; fi >= 0; fi-- {
+		parts := strings.Split(fields[fi], ",")
+		for i := len(parts) - 1; i >= 0; i-- {
+			if v := strings.TrimSpace(parts[i]); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // SetCookie writes the session cookie (httpOnly, SameSite=Lax, 24h max-age).
@@ -288,13 +360,16 @@ func SetCookie(w http.ResponseWriter, r *http.Request, token string) {
 	})
 }
 
-// ClearCookie expires the session cookie (logout).
-func ClearCookie(w http.ResponseWriter) {
+// ClearCookie expires the session cookie (logout). It carries the same Secure
+// attribute as SetCookie for the same request, so browsers that scope a Secure
+// cookie separately actually drop the one that was set (L-02).
+func ClearCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   secureCookie(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
@@ -373,24 +448,66 @@ func RecordLoginFail(ip string) int {
 // keeps the sequential behavior where the fifth failure is the one answered
 // with 429.
 func ReserveLoginAttempt(ip string) (locked bool, retryAfter int) {
+	locked, retryAfter, _ = ReserveLoginAttemptCancelable(ip)
+	return locked, retryAfter
+}
+
+// ReserveLoginAttemptCancelable is ReserveLoginAttempt plus a cancel func for
+// callers that hit an infrastructure error after reserving but before the
+// credential was judged. Cancelling undoes exactly this reservation, so a 503
+// does not consume one of the client's five attempts or install a lock.
+func ReserveLoginAttemptCancelable(ip string) (locked bool, retryAfter int, cancel func()) {
 	loginMu.Lock()
 	defer loginMu.Unlock()
 	e := loginEntryLocked(ip)
 	if e != nil && !e.lockUntil.IsZero() {
 		if remaining := time.Until(e.lockUntil); remaining > 0 {
-			return true, int(math.Ceil(remaining.Seconds()))
+			return true, int(math.Ceil(remaining.Seconds())), func() {}
 		}
 	}
 	e = loginEntryForWriteLocked(ip)
+	prev := *e
+	now := time.Now()
 	e.fails++
-	e.lastFail = time.Now()
+	e.lastFail = now
+	installedLock := false
+	var lockUntil time.Time
 	if e.fails >= maxLoginFailsBeforeLock {
 		step := loginLockSteps[min(e.lockLevel, len(loginLockSteps)-1)]
-		e.lockUntil = time.Now().Add(step)
+		e.lockUntil = now.Add(step)
 		e.lockLevel++
 		e.fails = 0
+		installedLock = true
+		lockUntil = e.lockUntil
 	}
-	return false, 0
+	var once sync.Once
+	cancel = func() {
+		once.Do(func() {
+			loginMu.Lock()
+			defer loginMu.Unlock()
+			current, ok := loginAttempts[ip]
+			if !ok {
+				return
+			}
+			if installedLock {
+				if current.lockUntil.Equal(lockUntil) && current.fails == 0 &&
+					current.lockLevel == prev.lockLevel+1 {
+					*current = prev
+				}
+				return
+			}
+			// Undo this reservation even when a later request has since updated
+			// the bucket: the count is a sum of reservations, so removing ours
+			// never erases theirs.
+			if current.fails > 0 {
+				current.fails--
+				if current.lastFail.Equal(now) {
+					current.lastFail = prev.lastFail
+				}
+			}
+		})
+	}
+	return false, 0, cancel
 }
 
 // LoginAttemptsLeft reports the attempts left before the next lockout without

@@ -10,20 +10,20 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // Combo spending budget (N3): a combo can carry its own spend ceiling —
 // budgetLimitMicros + budgetPeriod on the combos row — enforced once per
 // dispatch, before the member ladder is walked. The measurement is the same
 // ledger the per-key budget reads, attributed by the comboName stamp the
-// usage insert writes for requests that walked a combo; the same fail-open
-// applies, so a storage blip measures zero rather than locking the combo out.
+// usage insert writes for requests that walked a combo. A storage error fails
+// closed (503): spending an unknown amount against a ceiling is not safe.
 //
 // Breach behavior follows the operator's budget.breach_mode, the same knob
 // the per-key budget obeys:
@@ -54,11 +54,21 @@ func (h *ChatHandler) comboBudgetGate(ctx context.Context, w http.ResponseWriter
 		return comboModels, false, nil
 	}
 	combo, err := h.Repo.GetComboByName(comboName)
-	if err != nil || combo == nil || combo.BudgetLimitMicros <= 0 {
+	if err != nil {
+		log.Error("combo-budget", "budget lookup failed", "combo", comboName, "error", err)
+		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "combo budget unavailable, try again")
+		return comboModels, true, nil
+	}
+	if combo == nil || combo.BudgetLimitMicros <= 0 {
 		return comboModels, false, nil
 	}
 	limits := budget.Limits{LimitMicros: combo.BudgetLimitMicros, Period: combo.BudgetPeriod, HardCutoff: true}
-	d := budget.Check(ctx, comboBudgetReader{h.Repo}, comboName, limits, time.Now())
+	d, err := budget.CheckErr(ctx, comboBudgetReader{h.Repo}, comboName, limits, time.Now())
+	if err != nil {
+		log.Error("combo-budget", "budget spend read failed", "combo", comboName, "error", err)
+		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "combo budget unavailable, try again")
+		return comboModels, true, nil
+	}
 	var release func()
 	if !d.Refuse {
 		// The ledger only holds completed requests, so concurrent dispatches
@@ -76,6 +86,19 @@ func (h *ChatHandler) comboBudgetGate(ctx context.Context, w http.ResponseWriter
 	}
 	if budget.BreachMode() == budget.BreachModeDowngrade {
 		if restricted, ok := cheapestComboMembers(comboModels); ok {
+			if d.Spend.Micros < limits.LimitMicros {
+				rel, reserved := reserveComboSpend(comboName, limits.LimitMicros, d.Spend.Micros, estimateComboRequestCost(body, restricted))
+				if !reserved {
+					rejectComboBudget(w, d, comboName)
+					return comboModels, true, nil
+				}
+				log.Warn("combo-budget", "downgrade",
+					"combo", comboName,
+					"spent", budget.FormatMicros(d.Spend.Micros),
+					"limit", budget.FormatMicros(d.Limits.LimitMicros))
+				w.Header().Set("X-Budget-Downgraded", "combo:"+comboName)
+				return restricted, false, rel
+			}
 			log.Warn("combo-budget", "downgrade",
 				"combo", comboName,
 				"spent", budget.FormatMicros(d.Spend.Micros),

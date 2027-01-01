@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // stubBudget is a budget.Reader with a fixed reading.

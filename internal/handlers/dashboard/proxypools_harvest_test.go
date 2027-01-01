@@ -3,6 +3,7 @@ package dashboard
 
 import (
 	"bytes"
+	"context"
 	json "encoding/json/v2"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -213,5 +215,79 @@ func TestHarvestProxyPoolRejectsGarbage(t *testing.T) {
 	urls := poolURLs(t, h, poolID)
 	if len(urls) != 1 {
 		t.Errorf("garbage mutated the pool: %v", urls)
+	}
+}
+
+// slowProbeServer answers only once the request context dies or two seconds
+// pass, so a short parent deadline expires while the probe is in flight.
+func slowProbeServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(2 * time.Second):
+		case <-r.Context().Done():
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// One candidate's timeout must not be the whole batch's deadline: a slow
+// probe cancelled by the parent context is an error, not a dead verdict.
+func TestProbeCandidatesAbortsOnCancelledContext(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	slow := slowProbeServer(t)
+	h := NewDashboardHandler(repo)
+	h.PrimaryProbeURL = slow.URL + "/primary"
+	h.SecondaryProbeURL = slow.URL + "/secondary"
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	alive, err := probeCandidates(ctx, h, []string{slow.URL})
+	if err == nil {
+		t.Fatalf("probeCandidates = %v, nil; want error on cancelled context", alive)
+	}
+	if strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("cancelled probes were scored instead of aborting: %v", err)
+	}
+}
+
+// A harvest whose request context expires mid-probe must answer 503 and leave
+// the pool untouched, not prune live candidates as dead.
+func TestHarvestProxyPoolAbortsWithoutPruningOnCancelledContext(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if _, err := repo.RawDB().Exec(`CREATE TABLE IF NOT EXISTS proxyPools (
+		id TEXT PRIMARY KEY,
+		isActive INTEGER DEFAULT 1,
+		testStatus TEXT,
+		data TEXT NOT NULL,
+		createdAt TEXT NOT NULL,
+		updatedAt TEXT NOT NULL
+	);`); err != nil {
+		t.Fatalf("create proxyPools: %v", err)
+	}
+	slow := slowProbeServer(t)
+	h := NewDashboardHandler(repo)
+	h.PrimaryProbeURL = slow.URL + "/primary"
+	h.SecondaryProbeURL = slow.URL + "/secondary"
+	router := chi.NewRouter()
+	RegisterRoutes(router, h)
+
+	poolID := createHarvestPool(t, router, "slow-pool", "http://127.0.0.1:1")
+	payload, _ := json.Marshal(map[string]any{"proxies": []string{slow.URL}})
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, "/api/proxy-pools/"+poolID+"/harvest", bytes.NewReader(payload)).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("harvest status = %d %s, want 503", rec.Code, rec.Body.String())
+	}
+	urls := poolURLs(t, h, poolID)
+	if len(urls) != 1 || urls[0] != "http://127.0.0.1:1" {
+		t.Errorf("cancelled harvest mutated the pool: %v", urls)
 	}
 }

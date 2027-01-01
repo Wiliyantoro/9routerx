@@ -2,10 +2,11 @@
 package db
 
 import (
+	"sync"
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // A reset that commits while a prune is running must not be undone by the prune.
@@ -97,5 +98,120 @@ func TestPruneUsageHistory_HonoursResetBeforePrune(t *testing.T) {
 	}
 	if used != 0 {
 		t.Errorf("usage after reset-then-prune = %d, want 0", used)
+	}
+}
+
+// Two prunes running at the same time must bank each row's spend exactly once.
+//
+// PruneUsageHistory reads a chunk outside the write transaction that folds and
+// deletes it. Two overlapping prunes can read the same chunk: the first banks
+// the spend and deletes the rows, the second re-folds the same rows, banks the
+// same spend again and deletes nothing, and the key is over-charged until a
+// quota reset. The chunk size is shrunk so the two prunes interleave across
+// many chunks instead of racing once.
+func TestPruneUsageHistory_ConcurrentPrunesCarryOnce(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	ctx := t.Context()
+
+	const rawKey = "sk-concurrent-prune"
+	masked := handlerutil.MaskAPIKey(rawKey)
+	if err := repo.CreateApiKey("kc", rawKey, "concurrent prune key", "m"); err != nil {
+		t.Fatalf("CreateApiKey: %v", err)
+	}
+
+	prevChunk := retentionChunkSize
+	retentionChunkSize = 5
+	t.Cleanup(func() { retentionChunkSize = prevChunk })
+
+	const (
+		rows   = 40
+		perRow = 10
+	)
+	old := time.Now().UTC().Add(-40 * 24 * time.Hour)
+	for i := 0; i < rows; i++ {
+		seedLedgerRow(t, repo, 0, masked, masked, perRow, 0, old.Add(time.Duration(i)*time.Second))
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := repo.PruneUsageHistory(ctx, 30*24*time.Hour)
+			errs <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent PruneUsageHistory: %v", err)
+		}
+	}
+
+	want := rows * perRow
+	used, err := repo.GetApiKeyTokenUsageByID(ctx, "kc")
+	if err != nil {
+		t.Fatalf("GetApiKeyTokenUsageByID: %v", err)
+	}
+	if used != want {
+		t.Errorf("usage after concurrent prunes = %d, want %d: the same spend was carried twice", used, want)
+	}
+	if got := countRows(t, repo, "usageHistory"); got != 0 {
+		t.Errorf("usageHistory rows = %d, want 0", got)
+	}
+}
+
+// A chunk that two prunes both read must be banked once, not twice.
+//
+// PruneUsageHistory reads a chunk outside the write transaction that folds and
+// deletes it. When two prunes overlap, both hold the same chunk: the first
+// banks the spend and deletes the rows, the second used to re-fold the same
+// rows, bank the same spend again and delete nothing, leaving the key
+// over-charged until a quota reset. The second delete must now notice it
+// removed nothing and roll its carryover back.
+func TestPruneUsageHistory_StaleChunkIsNotBankedTwice(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	ctx := t.Context()
+
+	const rawKey = "sk-stale-chunk"
+	masked := handlerutil.MaskAPIKey(rawKey)
+	if err := repo.CreateApiKey("ks", rawKey, "stale chunk key", "m"); err != nil {
+		t.Fatalf("CreateApiKey: %v", err)
+	}
+	seedLedgerRow(t, repo, 0, masked, masked, 400, 0, time.Now().UTC().Add(-40*24*time.Hour))
+
+	watched, err := repo.ledgerWatchedKeys(ctx)
+	if err != nil {
+		t.Fatalf("ledgerWatchedKeys: %v", err)
+	}
+	chunk, err := repo.readLedgerChunk(ctx, 0, ledgerCutoff(30*24*time.Hour))
+	if err != nil {
+		t.Fatalf("readLedgerChunk: %v", err)
+	}
+	if len(chunk) != 1 {
+		t.Fatalf("chunk rows = %d, want 1", len(chunk))
+	}
+
+	// The first prune folds and deletes the chunk.
+	if _, err := repo.deleteLedgerChunk(ctx, chunk, watched); err != nil {
+		t.Fatalf("first deleteLedgerChunk: %v", err)
+	}
+	// The second prune still holds the same chunk read before that delete.
+	_, _ = repo.deleteLedgerChunk(ctx, chunk, watched)
+
+	used, err := repo.GetApiKeyTokenUsageByID(ctx, "ks")
+	if err != nil {
+		t.Fatalf("GetApiKeyTokenUsageByID: %v", err)
+	}
+	if used != 400 {
+		t.Errorf("usage after a chunk was pruned twice = %d, want 400: the same spend was carried twice", used)
+	}
+	if got := countRows(t, repo, "usageHistory"); got != 0 {
+		t.Errorf("usageHistory rows = %d, want 0", got)
 	}
 }

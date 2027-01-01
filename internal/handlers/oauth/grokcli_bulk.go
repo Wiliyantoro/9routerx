@@ -2,7 +2,6 @@
 package oauth
 
 import (
-	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
 	"fmt"
@@ -11,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // GrokCliImportItem represents one item in a bulk import payload (supporting snake_case and camelCase).
@@ -264,7 +263,7 @@ func (h *OAuthHandler) HandleOAuthGrokCliBulkImport(w http.ResponseWriter, r *ht
 		}
 
 		now := currentTimestamp()
-		_, err = h.Repo.RawDB().ExecContext(context.Background(),
+		_, err = h.Repo.RawDB().ExecContext(r.Context(),
 			`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, 'grok-cli', 'oauth', ?, 1, ?, ?, ?)`,
 			connID, name, string(dataJSON), now, now,
 		)

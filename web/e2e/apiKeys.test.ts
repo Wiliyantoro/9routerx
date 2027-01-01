@@ -16,21 +16,23 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { createKey, keyRow, openRowMenu, startDashboard, type Dashboard } from './harness'
 
+const SLOW = 60_000
+
 let app: Dashboard
 let page: Dashboard['page']
 
 beforeAll(async () => {
-  app = await startDashboard(20411)
+  app = await startDashboard(20411, SLOW)
   page = app.page
-})
+}, SLOW)
 afterAll(async () => {
   await app.stop()
-})
+}, SLOW)
 
 describe('api key row menu', () => {
   beforeAll(async () => {
     await page.getByRole('button', { name: 'Create Key' }).waitFor()
-  })
+  }, SLOW)
 
   test('dismissing the delete dialog leaves the key intact', async () => {
     const key = await createKey(page, 'E2E Delete Guard')

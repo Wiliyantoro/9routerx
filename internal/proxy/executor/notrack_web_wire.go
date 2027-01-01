@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type notrackMessage struct {
@@ -221,10 +221,10 @@ func notrackInput(messages []notrackMessage, tools []struct {
 		lines = append(lines, "["+strings.ToUpper(role[:1])+role[1:]+"]\n"+text)
 	}
 	joined := strings.Join(lines, "\n\n")
-	if len(lines) == 1 && messages[0].Role == "user" && !useTools {
+	if !useTools && len(lines) == 1 && len(messages) == 1 && messages[0].Role == "user" {
 		return notrackTruncate(strings.TrimSpace(notrackContent(messages[0].Content)))
 	}
-	if len(lines) == 2 && messages[0].Role == "system" && messages[1].Role == "user" && !useTools {
+	if !useTools && len(lines) == 2 && len(messages) == 2 && messages[0].Role == "system" && messages[1].Role == "user" {
 		system := strings.TrimSpace(notrackContent(messages[0].Content))
 		user := strings.TrimSpace(notrackContent(messages[1].Content))
 		if system != "" {

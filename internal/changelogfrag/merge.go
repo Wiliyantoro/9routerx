@@ -35,6 +35,9 @@ func Merge(root, tag string, now time.Time) (string, error) {
 	}
 
 	current, readErr := os.ReadFile(filepath.Join(root, MainFile))
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return "", fmt.Errorf("changelogfrag: read %s: %w", MainFile, readErr)
+	}
 
 	bodies := make([]string, 0, len(frags)+1)
 	// Fragments first: they are the newer work, and this section has always been

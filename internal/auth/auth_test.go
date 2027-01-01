@@ -3,10 +3,13 @@ package auth
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 func TestGetString(t *testing.T) {
@@ -386,5 +389,46 @@ func TestRefreshToken_invalidUrl(t *testing.T) {
 	}
 	if got != nil {
 		t.Fatalf("expected nil token on error, got %+v", got)
+	}
+}
+
+func TestRefreshToken_requiresAccessToken(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		wantErr bool
+	}{
+		{name: "missing access_token", body: `{"refresh_token":"r"}`, wantErr: true},
+		{name: "empty access_token", body: `{"access_token":"","refresh_token":"r"}`, wantErr: true},
+		{name: "present access_token", body: `{"access_token":"at2","refresh_token":"r2","token_type":"bearer","expires_in":3600}`, wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(srv.Close)
+
+			token := &TokenInfo{AccessToken: "old", RefreshToken: "old-rt"}
+			psd := &ProviderSpecificData{TokenURL: srv.URL}
+
+			got, err := RefreshToken(context.Background(), token, psd)
+			if tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "refresh returned no access_token") {
+					t.Fatalf("err = %v, want refresh returned no access_token", err)
+				}
+				if got != nil {
+					t.Fatalf("expected nil token on error, got %+v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.AccessToken != "at2" || got.RefreshToken != "r2" || got.ExpiresAt == "" {
+				t.Fatalf("unexpected refreshed token: %+v", got)
+			}
+		})
 	}
 }

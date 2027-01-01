@@ -78,6 +78,51 @@ func TestFreepiHandshakeFetchesBannerAndReportsImpression(t *testing.T) {
 	}
 }
 
+// TestFreepiHandshakeBoundsImpFire pins that the imp_url GET cannot hang the
+// handshake: a server that never answers is cut off by the fire timeout, and
+// the impression is still reported.
+func TestFreepiHandshakeBoundsImpFire(t *testing.T) {
+	impCancelled := make(chan struct{})
+	var impression int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ads/next", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ad_id": "ad-1", "click_token": "c", "imp_url": "http://" + r.Host + "/imp",
+		})
+	})
+	mux.HandleFunc("/imp", func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done() // never answers until the client gives up
+		close(impCancelled)
+	})
+	mux.HandleFunc("/ads/impression", func(w http.ResponseWriter, r *http.Request) {
+		impression++
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	origBase := freepiAdBaseForTest()
+	setFreepiAdBaseForTest(server.URL)
+	defer setFreepiAdBaseForTest(origBase)
+	origTimeout := freepiImpFireTimeout
+	freepiImpFireTimeout = 50 * time.Millisecond
+	defer func() { freepiImpFireTimeout = origTimeout }()
+	freepiHandshakeMu.Lock()
+	freepiHandshakeMap = map[string]freepiHandshakeEntry{}
+	freepiHandshakeMu.Unlock()
+
+	if ok := FreepiLaunchSessionHandshake(context.Background(), server.Client(), "tok-imp", "sid"); !ok {
+		t.Fatal("handshake failed")
+	}
+	select {
+	case <-impCancelled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("imp_url GET was not cancelled by the fire timeout")
+	}
+	if impression != 1 {
+		t.Errorf("impression reported %d times, want 1", impression)
+	}
+}
+
 // TestFreepiHandshakeGraceSuppressesRepeat pins the TTL: a second handshake
 // inside the grace window does not hit the ad endpoint again.
 func TestFreepiHandshakeGraceSuppressesRepeat(t *testing.T) {

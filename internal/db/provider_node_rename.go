@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // Provider node ids are not opaque to the operator: they are the storage key
@@ -34,6 +34,10 @@ var ErrProviderNodeNotFound = errors.New("provider node not found")
 // to another node. It is a conflict, not a failure: the user picks another
 // suffix.
 var ErrProviderNodeIDTaken = errors.New("provider node id already in use")
+
+// ErrProviderNodeRenameConflict is returned when re-keying the provider-keyed
+// settings maps would overwrite an existing entry for the new id.
+var ErrProviderNodeRenameConflict = errors.New("provider node rename conflicts with existing settings")
 
 // tableExists reports whether a table is present in this database. The rename
 // probes the schema instead of inspecting a driver error, so "nothing to move"
@@ -407,10 +411,11 @@ func renameSettingsProviderKeys(tx *sql.Tx, oldID, newID string) error {
 		if !ok {
 			continue
 		}
-		delete(entries, oldID)
-		if _, taken := entries[newID]; !taken {
-			entries[newID] = entry
+		if _, taken := entries[newID]; taken {
+			return fmt.Errorf("%w: %s already has an entry", ErrProviderNodeRenameConflict, key)
 		}
+		entries[newID] = entry
+		delete(entries, oldID)
 		changed = true
 	}
 	if !changed {

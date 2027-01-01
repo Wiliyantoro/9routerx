@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/guardrails"
 )
 
 // newGuardrailCacheRepo builds a repo on the core schema: guardrail_policies

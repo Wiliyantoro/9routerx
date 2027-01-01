@@ -14,7 +14,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // Setup for the "main combo has no vision model" experiment:

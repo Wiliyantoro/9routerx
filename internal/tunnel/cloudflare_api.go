@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // cloudflareAPIBase is the Cloudflare REST API root. It is a variable rather
@@ -19,6 +19,17 @@ import (
 // only observable through the requests it makes, and asserting against the
 // live API would make the suite depend on a real Cloudflare account.
 var cloudflareAPIBase = "https://api.cloudflare.com/client/v4"
+
+// SetCloudflareAPIBaseForTest points the Cloudflare API at a local stub and
+// returns the function that restores the production endpoint. Tests outside
+// this package cannot reach the unexported var, so the hook is exported.
+func SetCloudflareAPIBaseForTest(base string) (restore func()) {
+	old := cloudflareAPIBase
+	cloudflareAPIBase = base
+	return func() {
+		cloudflareAPIBase = old
+	}
+}
 
 // cfAPITimeout bounds each Cloudflare API call. Provisioning runs inside the
 // enable request, so a hanging call would hold the dashboard's spinner.

@@ -6,9 +6,10 @@ import (
 	"io"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/webexec"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/webexec"
 )
 
 // FASE 10.0 web-executor session pool: the dashboard reads one status line
@@ -77,9 +78,10 @@ func (h *DashboardHandler) HandleToggleWebExec(w http.ResponseWriter, r *http.Re
 	var req struct {
 		Enabled bool `json:"enabled"`
 	}
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()

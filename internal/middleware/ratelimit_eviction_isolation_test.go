@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // TestEvictionPrunesEveryMap proves the bound covers the maps this change added,

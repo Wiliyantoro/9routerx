@@ -1,0 +1,3 @@
+## Fixed
+
+- The release workflow no longer asks a pre-tag formula to already carry digests that only exist after the build: the Homebrew version check stays ahead of the upload (SC-07a, pointing at `scripts/bump-version.sh <version>`), while the digest check now runs inside `Publish update manifest` — after the manifest validates, the formula is regenerated from that build's `SHA256SUMS.txt` via `scripts/update-formula.sh --from-shasums`, the old digest loop compares the regenerated formula against the checksums, and the bot commit publishes `version.json` together with `Formula/routerx.rb` under `release: publish v<version> update manifest and Homebrew formula`.

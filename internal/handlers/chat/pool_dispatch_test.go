@@ -2,6 +2,8 @@
 package chat
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,13 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	internalproxy "9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/db"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type fakePoolSource map[string]*db.ProxyPool
 
-func (f fakePoolSource) GetProxyPool(id string) (*db.ProxyPool, error) {
+func (f fakePoolSource) GetProxyPoolContext(ctx context.Context, id string) (*db.ProxyPool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if p, ok := f[id]; ok {
 		return p, nil
 	}
@@ -69,6 +74,38 @@ func TestPoolDispatchTransport_RoundRobinsAcrossPools(t *testing.T) {
 	}
 	if got := proxyB.hits.Load(); got != 2 {
 		t.Fatalf("pool-b hits = %d, want 2", got)
+	}
+}
+
+// A pool that is not selected must not advance its member cursor: otherwise a
+// pool used every other request lands on the same member every time.
+func TestPoolDispatchTransport_RoundRobinsMembersOfEachPool(t *testing.T) {
+	a1, a2 := newCountingProxy(t), newCountingProxy(t)
+	b1, b2 := newCountingProxy(t), newCountingProxy(t)
+	source := fakePoolSource{
+		"pool-a": {ID: "pool-a", IsActive: true, Type: "http", URLs: []string{a1.server.URL, a2.server.URL}},
+		"pool-b": {ID: "pool-b", IsActive: true, Type: "http", URLs: []string{b1.server.URL, b2.server.URL}},
+	}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-a", "pool-b"},
+		source:     source,
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{},
+	}
+	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
+
+	for i := 0; i < 4; i++ {
+		resp, err := client.Get("http://upstream.test/v1/models")
+		if err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+		resp.Body.Close()
+	}
+	for name, p := range map[string]*countingProxy{"a1": a1, "a2": a2, "b1": b1, "b2": b2} {
+		if got := p.hits.Load(); got != 1 {
+			t.Errorf("%s hits = %d, want 1", name, got)
+		}
 	}
 }
 
@@ -243,5 +280,90 @@ func TestPoolDispatchTransport_ConcurrentSelectionIsUnique(t *testing.T) {
 	wg.Wait()
 	if total := proxyA.hits.Load() + proxyB.hits.Load(); total != 8 {
 		t.Fatalf("total hits = %d, want 8", total)
+	}
+}
+
+// deadlineRoundTripper waits for the request context to expire, then reports
+// its error the way a real transport does on a deadline.
+type deadlineRoundTripper struct{ calls int }
+
+func (d *deadlineRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	d.calls++
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+// An expired request must not put a healthy proxy member into the failure
+// cooldown just because the attempt observed the deadline.
+func TestPoolDispatchTransport_DoesNotMarkMemberFailedAfterDeadline(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+
+	const proxyURL = "http://proxy.invalid:9"
+	rt := &deadlineRoundTripper{}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-deadline"},
+		source:     fakePoolSource{"pool-deadline": {ID: "pool-deadline", IsActive: true, Type: "http", URLs: []string{proxyURL}}},
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{proxyURL: rt},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.test/", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := tr.RoundTrip(req); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if rt.calls != 1 {
+		t.Fatalf("transport attempts = %d, want 1", rt.calls)
+	}
+	if poolURLRecentlyFailed("pool-deadline", proxyURL) {
+		t.Fatal("proxy member was marked failed after the request deadline expired")
+	}
+}
+
+// A request cancelled before the first attempt still has an open body; the
+// RoundTripper contract requires closing it instead of leaking it.
+func TestPoolDispatchTransport_ClosesBodyWhenCanceledBeforeAttempt(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	body := &trackingBody{}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://upstream.test/", body)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-cancel"},
+		source:     fakePoolSource{"pool-cancel": {ID: "pool-cancel", IsActive: true, Type: "http", URLs: []string{"http://proxy.invalid:9"}}},
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{},
+	}
+	if _, err := tr.RoundTrip(req); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !body.closed {
+		t.Fatal("request body was not closed when the request was cancelled before any attempt")
+	}
+}
+
+func TestGetClientForConnectionContextHonorsCancellation(t *testing.T) {
+	h := NewChatHandler(poolRotationDB(t, `{}`))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, connData := range map[string]*ConnectionData{
+		"single pool": {ProxyPoolID: "pool-cancel"},
+		"multi pool":  {ProxyPoolIDs: []string{"pool-cancel"}},
+	} {
+		if _, err := h.getClientForConnectionContext(ctx, connData); !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: error = %v, want context.Canceled", name, err)
+		}
 	}
 }

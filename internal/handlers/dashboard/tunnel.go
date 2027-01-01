@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/tunnel"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/tunnel"
 )
 
 var unixTailscaleCandidates = []string{
@@ -41,6 +41,7 @@ var (
 	tailscaleExec  = func(ctx context.Context, bin string, args ...string) ([]byte, error) {
 		return exec.CommandContext(ctx, bin, args...).CombinedOutput()
 	}
+	tunnelEnableFn = tunnel.Enable
 )
 
 // findTailscaleBin searches for the tailscale executable across PATH and well-known locations.
@@ -248,13 +249,23 @@ func (h *DashboardHandler) HandleTunnelEnable(w http.ResponseWriter, r *http.Req
 			log.Warn("tunnel", "could not persist tunnel token; a restore will need it re-entered", "error", err)
 		}
 	}
+	cfSettings := map[string]any{}
 	if strings.TrimSpace(req.CFAPIToken) != "" {
-		if err := h.Repo.UpdateSettingsRaw(map[string]any{"tunnelCfApiToken": req.CFAPIToken}); err != nil {
-			log.Warn("tunnel", "could not persist Cloudflare API token; Auto Setup will need it re-entered", "error", err)
+		cfSettings["tunnelCfApiToken"] = req.CFAPIToken
+	}
+	if strings.TrimSpace(req.CFAccountID) != "" {
+		cfSettings["tunnelCfAccountId"] = req.CFAccountID
+	}
+	if strings.TrimSpace(req.CFZone) != "" {
+		cfSettings["tunnelCfZone"] = req.CFZone
+	}
+	if len(cfSettings) > 0 {
+		if err := h.Repo.UpdateSettingsRaw(cfSettings); err != nil {
+			log.Warn("tunnel", "could not persist Cloudflare API settings; Auto Setup will need them re-entered", "error", err)
 		}
 	}
 
-	res, err := tunnel.Enable(r.Context(), tunnel.Options{
+	res, err := tunnelEnableFn(r.Context(), tunnel.Options{
 		CustomShortID: req.ShortID,
 		Token:         req.Token,
 		CustomDomain:  req.CustomDomain,
@@ -463,7 +474,7 @@ func (h *DashboardHandler) HandleTailscaleInstall(w http.ResponseWriter, r *http
 	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 	flusher, _ := w.(http.Flusher)
 	send := func(line string) {
-		_, _ = io.WriteString(w, line)
+		_, _ = io.WriteString(w, line+"\n")
 		if flusher != nil {
 			flusher.Flush()
 		}
@@ -488,7 +499,9 @@ func jsonEscape(s string) string {
 	if err != nil {
 		return "install output could not be encoded"
 	}
-	return string(b)
+	// json.Marshal wraps the result in quotes; callers interpolate this inside
+	// an already-quoted JSON string, so strip the outer quotes.
+	return string(b[1 : len(b)-1])
 }
 
 // tailscaleInstallFn is the seam the install route runs through. The default

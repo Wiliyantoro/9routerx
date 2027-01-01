@@ -6,7 +6,7 @@ import (
 	json "encoding/json/v2"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Verdict is what one probe answered, reduced to the fields this loop acts on.

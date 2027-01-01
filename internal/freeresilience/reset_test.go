@@ -125,6 +125,21 @@ func TestResetForRegime_HeaderOverride(t *testing.T) {
 	}
 }
 
+func TestResetHeaderDuration_ClampsOverflow(t *testing.T) {
+	// ParseFloat accepts values whose nanosecond product overflows int64;
+	// the conversion is implementation-defined and yields a negative
+	// duration on amd64. The helper must clamp to a positive duration.
+	for _, v := range []string{"Inf", "1e308", "9223372037"} {
+		d, ok := ResetHeaderDuration(http.Header{"Retry-After": []string{v}}, time.Now())
+		if !ok {
+			t.Fatalf("Retry-After %q: ok = false, want true", v)
+		}
+		if d <= 0 {
+			t.Errorf("Retry-After %q: duration = %v, want positive", v, d)
+		}
+	}
+}
+
 func TestResetForRegime_UnknownRegimeFailsShort(t *testing.T) {
 	eventAt := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	reset, ok := ResetForRegime("some-new-regime", eventAt, nil, 1)

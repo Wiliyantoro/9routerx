@@ -3,10 +3,12 @@ package db
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // The compression analytics summary aggregates a dozen grouped statements (or
@@ -74,51 +76,72 @@ func (r *Repo) getCompressionAnalyticsWatermark() (string, error) {
 	return ts, nil
 }
 
+// compressionSummaryLoader is a test seam for observing cache contention.
+var compressionSummaryLoader = func(ctx context.Context, r *Repo, win analyticsrange.Window) (*CompressionAnalyticsSummary, error) {
+	return r.GetCompressionAnalyticsSummary(ctx, win)
+}
+
 // GetCompressionAnalyticsSummaryCached serves the summary from the window
 // cache. The uncached GetCompressionAnalyticsSummary stays for the tests that
 // pin its statements.
-func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win analyticsrange.Window, rawPeriod string) (*CompressionAnalyticsSummary, error) {
+func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win analyticsrange.Window) (*CompressionAnalyticsSummary, error) {
 	cutoff := ""
 	if !win.Unbounded() {
 		cutoff = win.Cutoff().Format(time.RFC3339)
 	}
 
 	compressionSummaries.mu.Lock()
-	defer compressionSummaries.mu.Unlock()
+	entry, ok := compressionSummaries.entries[cutoff]
+	if ok && time.Since(entry.fetchedAt) <= compressionCacheTTL {
+		prevSig := entry.sig
+		compressionSummaries.mu.Unlock()
+		sig, err := r.compressionSignature()
+		if err == nil && sig == prevSig {
+			compressionSummaries.mu.Lock()
+			if cur, still := compressionSummaries.entries[cutoff]; still {
+				cur.fetchedAt = time.Now()
+				entry = cur
+			}
+			compressionSummaries.mu.Unlock()
+			return snapshotCompressionSummary(entry.summary), nil
+		}
+	} else {
+		compressionSummaries.mu.Unlock()
+	}
 
-	if compressionSummaries.entries == nil || len(compressionSummaries.entries) >= compressionCacheMaxEntries {
+	summary, err := compressionSummaryLoader(ctx, r, win)
+	if err != nil {
+		return nil, err
+	}
+	sig, serr := r.compressionSignature()
+	if serr != nil {
+		sig = ""
+	}
+	entry = &compressionSummaryEntry{summary: summary, sig: sig, fetchedAt: time.Now()}
+
+	compressionSummaries.mu.Lock()
+	if compressionSummaries.entries == nil || (len(compressionSummaries.entries) >= compressionCacheMaxEntries && compressionSummaries.entries[cutoff] == nil) {
 		compressionSummaries.entries = make(map[string]*compressionSummaryEntry, compressionCacheMaxEntries)
 	}
+	compressionSummaries.entries[cutoff] = entry
+	compressionSummaries.mu.Unlock()
+	return snapshotCompressionSummary(summary), nil
+}
 
-	entry, ok := compressionSummaries.entries[cutoff]
-	if !ok || time.Since(entry.fetchedAt) > compressionCacheTTL {
-		summary, err := r.GetCompressionAnalyticsSummary(ctx, win)
-		if err != nil {
-			return nil, err
-		}
-		sig, serr := r.compressionSignature()
-		if serr != nil {
-			sig = ""
-		}
-		entry = &compressionSummaryEntry{summary: summary, sig: sig, fetchedAt: time.Now()}
-		compressionSummaries.entries[cutoff] = entry
-		return summary, nil
+// snapshotCompressionSummary hands each caller its own struct and its own
+// maps and slices so nothing a caller mutates can race with or leak into the
+// cached entry.
+func snapshotCompressionSummary(summary *CompressionAnalyticsSummary) *CompressionAnalyticsSummary {
+	if summary == nil {
+		return nil
 	}
-
-	sig, err := r.compressionSignature()
-	if err != nil || sig != entry.sig {
-		summary, err := r.GetCompressionAnalyticsSummary(ctx, win)
-		if err != nil {
-			return nil, err
-		}
-		sig, serr := r.compressionSignature()
-		if serr != nil {
-			sig = ""
-		}
-		entry = &compressionSummaryEntry{summary: summary, sig: sig, fetchedAt: time.Now()}
-		compressionSummaries.entries[cutoff] = entry
-		return summary, nil
-	}
-	entry.fetchedAt = time.Now()
-	return entry.summary, nil
+	out := *summary
+	out.ByMode = maps.Clone(summary.ByMode)
+	out.ByProvider = maps.Clone(summary.ByProvider)
+	out.ByModel = maps.Clone(summary.ByModel)
+	out.Trend = slices.Clone(summary.Trend)
+	out.BySkipReason = maps.Clone(summary.BySkipReason)
+	out.TopSavers = slices.Clone(summary.TopSavers)
+	out.RealUsage.BySource = maps.Clone(summary.RealUsage.BySource)
+	return &out
 }

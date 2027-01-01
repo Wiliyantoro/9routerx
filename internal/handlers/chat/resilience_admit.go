@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 	"net/url"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/resilience"
 )
 
 // Provider-level admission control helpers.
@@ -38,8 +38,16 @@ import (
 // client as a 503, which is what the caller would have received from the
 // failing provider anyway — the breaker only saves the round trip.
 func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg *providers.ProviderConfig, apiKeys ...string) (func(), bool) {
+	release, _, ok := h.resilienceAdmitProbe(ctx, provider, cfg, apiKeys...)
+	return release, ok
+}
+
+// resilienceAdmitProbe is resilienceAdmit plus the HALF_OPEN probe token, so a
+// client cancellation or a neutral upstream answer can return it with
+// ProbeToken.Release.
+func (h *ChatHandler) resilienceAdmitProbe(ctx context.Context, provider string, cfg *providers.ProviderConfig, apiKeys ...string) (func(), *resilience.ProbeToken, bool) {
 	if h.Resilience == nil {
-		return func() {}, true
+		return func() {}, nil, true
 	}
 	apiKey := ""
 	if len(apiKeys) > 0 {
@@ -57,9 +65,9 @@ func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg 
 		release, err := resilience.Acquire(ctx,
 			resilience.SemaphoreKey(providers.ResolveAlias(provider), account, proxy), h.Resilience.SemaphoreOptions())
 		if err != nil {
-			return nil, false
+			return nil, nil, false
 		}
-		return release, true
+		return release, nil, true
 	}
 	// N4 fair-share: the caller's identity rides the admission so a
 	// contended account slot goes to the client key that has been served the
@@ -67,39 +75,41 @@ func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg 
 	// dashboard's own diagnostics) reserves unweighted, which is the FIFO
 	// order.
 	if caller := middleware.AuthenticatedApiKeyFromContext(ctx); caller != nil {
-		release, ok := h.Resilience.ReserveForKey(ctx, providers.ResolveAlias(provider), account, proxy, db.LedgerMask(caller))
+		release, probe, ok := h.Resilience.ReserveForKeyProbe(ctx, providers.ResolveAlias(provider), account, proxy, db.LedgerMask(caller))
 		if !ok {
-			return nil, false
+			return nil, nil, false
 		}
-		return release, true
+		return release, probe, true
 	}
-	release, ok := h.Resilience.Reserve(ctx, providers.ResolveAlias(provider), account, proxy)
+	release, probe, ok := h.Resilience.ReserveProbe(ctx, providers.ResolveAlias(provider), account, proxy)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
-	return release, true
+	return release, probe, true
 }
 
 // resilienceReport charges a provider-level outcome to the breaker and releases
-// the account slot.
+// the account slot. It returns whether the outcome reached the breaker: a
+// neutral answer (401, 429, a plain 400) or a diagnostic probe changes nothing,
+// and the caller must then release any HALF_OPEN probe token itself.
 //
 // Only provider-level statuses count. A 401, 429 or plain 400 says something
 // about the account or the request, and charging it to the breaker would trip
 // the breaker for every healthy account sharing the provider — which is the
 // opposite of what the layer is for.
-func (h *ChatHandler) resilienceReport(ctx context.Context, provider string, cfg *providers.ProviderConfig, status int, apiKeys ...string) {
+func (h *ChatHandler) resilienceReport(ctx context.Context, provider string, cfg *providers.ProviderConfig, status int, apiKeys ...string) bool {
 	apiKey := ""
 	if len(apiKeys) > 0 {
 		apiKey = apiKeys[0]
 	}
 	if h.Resilience == nil {
-		return
+		return false
 	}
 	if handlerutil.IsProbeContext(ctx) {
 		// Dashboard probes neither charge nor clear the provider breaker: a
 		// bulk check of many models would otherwise open it and 503 healthy
 		// production traffic (and later probes) for the whole reset timeout.
-		return
+		return false
 	}
 	if status == 0 {
 		// No response was produced: a dial failure, a reset connection, a
@@ -109,7 +119,7 @@ func (h *ChatHandler) resilienceReport(ctx context.Context, provider string, cfg
 		// stopped accepting connections be held back.
 		h.Resilience.ReportFailure(providers.ResolveAlias(provider),
 			resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, 0)
-		return
+		return true
 	}
 	if !resilienceIsProviderFailure(status) {
 		// Not a provider failure: the breaker is neither charged nor cleared.
@@ -117,11 +127,37 @@ func (h *ChatHandler) resilienceReport(ctx context.Context, provider string, cfg
 		if status >= 200 && status < 300 {
 			h.Resilience.ReportSuccess(providers.ResolveAlias(provider),
 				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil)
+			return true
 		}
-		return
+		return false
 	}
 	h.Resilience.ReportFailure(providers.ResolveAlias(provider),
 		resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, status)
+	return true
+}
+
+// resilienceReportProbe is resilienceReport for a request that may hold a
+// HALF_OPEN probe token. A successful probe closes the breaker through its own
+// token, so a straggler success cannot close a breaker the probe has not yet
+// proved. The return value has the same meaning as resilienceReport's.
+func (h *ChatHandler) resilienceReportProbe(ctx context.Context, provider string, cfg *providers.ProviderConfig, status int, probe *resilience.ProbeToken, apiKeys ...string) bool {
+	if probe != nil && h.Resilience != nil && !handlerutil.IsProbeContext(ctx) {
+		apiKey := ""
+		if len(apiKeys) > 0 {
+			apiKey = apiKeys[0]
+		}
+		if status >= 200 && status < 300 {
+			h.Resilience.ReportProbeSuccess(providers.ResolveAlias(provider),
+				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, probe)
+			return true
+		}
+		if status == 0 || resilienceIsProviderFailure(status) {
+			h.Resilience.ReportProbeFailure(providers.ResolveAlias(provider),
+				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, probe, status)
+			return true
+		}
+	}
+	return h.resilienceReport(ctx, provider, cfg, status, apiKeys...)
 }
 
 // resilienceIsProviderFailure reports whether a status counts against the

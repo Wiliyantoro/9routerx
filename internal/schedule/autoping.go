@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Ping models and text, ported from upstream QUOTA_AUTOPING_CONFIG

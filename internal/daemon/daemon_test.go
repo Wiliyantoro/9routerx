@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // isolate points DATA_DIR at a temp directory so the tests never read or write
@@ -281,5 +282,38 @@ func TestRequestGracefulStopDoesNotSendTokenToForeignListener(t *testing.T) {
 	defer mu.Unlock()
 	if gotToken != "" {
 		t.Errorf("CLI token sent to a foreign listener: %q", gotToken)
+	}
+}
+
+// A stop that raced a restart must not erase the replacement's pid file, and a
+// claim that changed must no longer count as current.
+func TestClearPIDClaimLeavesReplacement(t *testing.T) {
+	isolate(t)
+	writePIDFile(t, pidLine(111, "/old/9routerx"))
+	old := readClaim()
+
+	writePIDFile(t, pidLine(222, "/new/9routerx"))
+	if claimStillCurrent(old) {
+		t.Fatal("claimStillCurrent accepted a replaced claim")
+	}
+	clearPIDClaim(old)
+
+	if _, err := os.Stat(PIDFile()); err != nil {
+		t.Fatalf("replacement pid file was removed: %v", err)
+	}
+	if got := readClaim(); got.pid != 222 || got.exePath != "/new/9routerx" {
+		t.Fatalf("pid file = %+v, want the replacement claim", got)
+	}
+}
+
+func TestClearPIDClaimRemovesMatchingClaim(t *testing.T) {
+	isolate(t)
+	writePIDFile(t, pidLine(111, "/old/9routerx"))
+	c := readClaim()
+
+	clearPIDClaim(c)
+
+	if _, err := os.Stat(PIDFile()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("matching pid file still present: %v", err)
 	}
 }

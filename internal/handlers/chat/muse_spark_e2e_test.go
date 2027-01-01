@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 )
 
 // Every test in this file reaches the real opencode free tier over the network —

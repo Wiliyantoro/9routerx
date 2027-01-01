@@ -23,6 +23,9 @@ func patchDotenv(src []byte, e Edit) ([]byte, error) {
 			return nil, fmt.Errorf("%w: %q", ErrKeyNotFound, key)
 		}
 		out := splice(src, start, end, nil)
+		if out == nil {
+			return nil, fmt.Errorf("%w: invalid span for %q", ErrInternalInconsistency, key)
+		}
 		if _, _, still := dotenvLine(out, key); still {
 			return nil, fmt.Errorf("%w: %q survived the delete", ErrInternalInconsistency, key)
 		}
@@ -35,6 +38,9 @@ func patchDotenv(src []byte, e Edit) ([]byte, error) {
 	if found {
 		term := lineTerminator(src[start:end])
 		out := splice(src, start, end, []byte(lit+term))
+		if out == nil {
+			return nil, fmt.Errorf("%w: invalid span for %q", ErrInternalInconsistency, key)
+		}
 		if s, en, ok := dotenvLine(out, key); !ok || strings.TrimSpace(string(out[s:en])) != lit {
 			return nil, fmt.Errorf("%w: %q did not read back", ErrInternalInconsistency, key)
 		}

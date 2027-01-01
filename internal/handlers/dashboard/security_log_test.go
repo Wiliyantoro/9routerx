@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/securitylog"
 )
 
 func TestSecurityLogEndpoints(t *testing.T) {

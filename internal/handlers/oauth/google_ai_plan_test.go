@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	proxyoauth "9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/db"
+	proxyoauth "github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // googleAiPlanProofClaims decodes a proof's claims segment for assertions.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Antigravity and every other provider on a plain OAuth2 grant refresh through

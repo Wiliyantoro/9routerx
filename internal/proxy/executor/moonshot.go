@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/thinking"
 )
 
 // ForwardMoonshot receives prepared Chat Completions input; client bridges remain

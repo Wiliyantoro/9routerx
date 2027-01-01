@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Issue #101 part 4: a stored per-provider header override has to reach the
@@ -69,6 +69,32 @@ func TestProviderHeaderOverrideBeatsRegistryHeader(t *testing.T) {
 	}
 	if got := upstream.Last(t).Header.Get("x-opencode-client"); got != "desktop" {
 		t.Errorf("upstream x-opencode-client = %q, want the override to win with %q", got, "desktop")
+	}
+}
+
+// A stored override whose casing differs from the registry header must still
+// replace it. Merging by exact key leaves both spellings in the map, and the
+// value that reaches the wire then depends on map iteration order.
+func TestProviderHeaderOverrideBeatsRegistryHeaderCaseInsensitively(t *testing.T) {
+	env := newEnv(t)
+	upstream := env.NewUpstream(t, chatCompletionResponder())
+	env.AddConnection(t, "conn-perplexity", "perplexity", "Perplexity", upstream, "sk-upstream")
+
+	if providers.KnownProviders["perplexity"].StaticHeaders["X-Pplx-Integration"] != "9routerx" {
+		t.Fatalf("fixture changed: perplexity no longer sends X-Pplx-Integration=9routerx")
+	}
+	if err := env.Repo.SetProviderOverride("perplexity", &db.ProviderOverrides{
+		Headers: map[string]string{"x-pplx-integration": "acme"},
+	}); err != nil {
+		t.Fatalf("store override: %v", err)
+	}
+
+	res := env.Post(t, "/v1/chat/completions", ChatBody("perplexity/sonar", false))
+	if res.Status != http.StatusOK {
+		t.Fatalf("status = %d: %s", res.Status, truncate(res.Body))
+	}
+	if got := upstream.Last(t).Header.Get("X-Pplx-Integration"); got != "acme" {
+		t.Errorf("upstream X-Pplx-Integration = %q, want the case-insensitive override %q", got, "acme")
 	}
 }
 

@@ -4,6 +4,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // executeTool dispatches one tools/call to its implementation. Every tool
@@ -28,22 +30,14 @@ func (s *MCPServer) executeTool(ctx context.Context, name string, args json.RawM
 		return s.toolListModels(ctx)
 	case "list_combos":
 		return s.toolListCombos(ctx)
-	case "cache_stats":
-		return s.toolCacheStats(ctx)
 	case "usage_summary":
 		return s.toolUsageSummary(ctx)
 	case "security_log":
 		return s.toolSecurityLog(ctx, argMap)
 	case "notifications":
 		return s.toolNotifications(ctx)
-	case "resilience_status":
-		return s.toolResilienceStatus(ctx)
 	case "team_usage":
 		return s.toolTeamUsage(ctx, argMap)
-	case "backup_create":
-		return s.toolBackupCreate(ctx)
-	case "quota_check":
-		return s.toolQuotaCheck(ctx)
 	case "list_providers":
 		return s.toolListProviders(ctx)
 	case "get_settings":
@@ -88,7 +82,23 @@ func (s *MCPServer) toolGetHealth(ctx context.Context) (any, *jsonrpcError) {
 }
 
 func (s *MCPServer) toolListModels(ctx context.Context) (any, *jsonrpcError) {
-	return map[string]any{"note": "Use GET /v1/models for the live catalog"}, nil
+	catalog := providers.FreeCatalogEntries()
+	type modelEntry struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Regime   string `json:"regime"`
+	}
+	entries := make([]modelEntry, 0, len(catalog))
+	perProvider := map[string]int{}
+	for _, e := range catalog {
+		entries = append(entries, modelEntry{Provider: e.Provider, Model: e.ModelID, Regime: e.Regime})
+		perProvider[e.Provider]++
+	}
+	return map[string]any{
+		"total":       len(entries),
+		"perProvider": perProvider,
+		"entries":     entries,
+	}, nil
 }
 
 func (s *MCPServer) toolListCombos(ctx context.Context) (any, *jsonrpcError) {
@@ -112,10 +122,6 @@ func (s *MCPServer) toolListCombos(ctx context.Context) (any, *jsonrpcError) {
 	return map[string]any{"combos": out, "total": len(out)}, nil
 }
 
-func (s *MCPServer) toolCacheStats(ctx context.Context) (any, *jsonrpcError) {
-	return map[string]any{"note": "Use GET /api/cache for live semantic cache stats"}, nil
-}
-
 func (s *MCPServer) toolUsageSummary(ctx context.Context) (any, *jsonrpcError) {
 	stats, err := s.repo.GetModelLatency()
 	if err != nil {
@@ -129,7 +135,8 @@ func (s *MCPServer) toolSecurityLog(ctx context.Context, args map[string]any) (a
 	if v, ok := args["limit"].(float64); ok && v > 0 {
 		limit = int(v)
 	}
-	entries, err := s.repo.GetSecurityLogs(ctx, limit, "")
+	severity, _ := args["severity"].(string)
+	entries, err := s.repo.GetSecurityLogs(ctx, limit, severity)
 	if err != nil {
 		return nil, s.toolError(err)
 	}
@@ -144,10 +151,6 @@ func (s *MCPServer) toolNotifications(ctx context.Context) (any, *jsonrpcError) 
 	return map[string]any{"notifications": list, "unread": unread}, nil
 }
 
-func (s *MCPServer) toolResilienceStatus(ctx context.Context) (any, *jsonrpcError) {
-	return map[string]any{"note": "Use GET /api/resilience/status for live breaker states"}, nil
-}
-
 func (s *MCPServer) toolTeamUsage(ctx context.Context, args map[string]any) (any, *jsonrpcError) {
 	teamID, _ := args["team_id"].(string)
 	if teamID == "" {
@@ -158,14 +161,6 @@ func (s *MCPServer) toolTeamUsage(ctx context.Context, args map[string]any) (any
 		return nil, s.toolError(err)
 	}
 	return report, nil
-}
-
-func (s *MCPServer) toolBackupCreate(ctx context.Context) (any, *jsonrpcError) {
-	return map[string]any{"note": "Use POST /api/settings/auto-backup with action=backup"}, nil
-}
-
-func (s *MCPServer) toolQuotaCheck(ctx context.Context) (any, *jsonrpcError) {
-	return map[string]any{"note": "Use GET /api/usage/{connectionId} for per-connection quota"}, nil
 }
 
 func (s *MCPServer) toolListProviders(ctx context.Context) (any, *jsonrpcError) {

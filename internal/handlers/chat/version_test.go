@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/updater"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/updater"
 )
 
 func TestHandleVersion(t *testing.T) {

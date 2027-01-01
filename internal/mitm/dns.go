@@ -77,20 +77,26 @@ func RemoveHostsEntries() error {
 // marker, keeping every other line byte for byte.
 func removeHostsBlock(content string) string {
 	lines := strings.Split(content, "\n")
-	kept := lines[:0]
-	inBlock := false
-	for _, line := range lines {
-		switch strings.TrimSpace(line) {
-		case "# 9router-mitm":
-			inBlock = true
-			continue
-		case "# end 9router-mitm":
-			inBlock = false
+	kept := make([]string, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) != "# 9router-mitm" {
+			kept = append(kept, lines[i])
 			continue
 		}
-		if !inBlock {
-			kept = append(kept, line)
+		end := -1
+		for j := i + 1; j < len(lines); j++ {
+			if strings.TrimSpace(lines[j]) == "# end 9router-mitm" {
+				end = j
+				break
+			}
 		}
+		if end == -1 {
+			// No matching end marker: leave this block (and the rest of the
+			// file) untouched rather than deleting every later line.
+			kept = append(kept, lines[i])
+			continue
+		}
+		i = end
 	}
 	return strings.Join(kept, "\n")
 }

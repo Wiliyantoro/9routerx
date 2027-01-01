@@ -59,11 +59,16 @@ func (a opencodeAdapter) Reset(opts Options) (Result, error) {
 		edits = append(edits, Edit{KeyPath: []string{"model"}, Delete: true})
 	}
 	if owned.explorer {
-		edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "model"}, Delete: true})
-		edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "description"}, Delete: true})
-		edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "mode"}, Delete: true})
+		if owned.explorerForeign {
+			edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "model"}, Delete: true})
+			edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "description"}, Delete: true})
+			edits = append(edits, Edit{KeyPath: []string{"agent", "explorer", "mode"}, Delete: true})
+		} else {
+			// Nothing but our keys: drop the whole object instead of
+			// leaving an empty one behind.
+			edits = append(edits, Edit{KeyPath: []string{"agent", "explorer"}, Delete: true})
+		}
 	}
-	edits = append(edits, Edit{KeyPath: []string{"agent", "explorer"}, Delete: true})
 	for _, s := range opts.MCPServers {
 		edits = append(edits, Edit{KeyPath: []string{"mcp", s.Name}, Delete: true})
 	}
@@ -153,7 +158,12 @@ func jsonString(s string) string { return jsoncQuote(s) }
 // opencodeOwnedKeys reports which of the two model keys still point at us.
 // It is read-only and returns false on any error, so a file that cannot be
 // parsed leaves the keys alone rather than deleting them blind.
-type opencodeOwned struct{ model, explorer bool }
+type opencodeOwned struct {
+	model, explorer bool
+	// explorerForeign reports an `agent.explorer` key that is not ours; the
+	// object then survives with only our keys removed.
+	explorerForeign bool
+}
 
 func opencodeOwnedModelKeys(file TargetFile) opencodeOwned {
 	g, err := resolveGuard(file.Dir, relFromDir(file.Dir, file.Path))
@@ -177,6 +187,13 @@ func opencodeOwnedModelKeys(file TargetFile) opencodeOwned {
 	}
 	if agent := findJSONMember(root, "agent"); agent != nil && agent.val.kind == jLBrace {
 		if explorer := findJSONMember(agent.val, "explorer"); explorer != nil && explorer.val.kind == jLBrace {
+			for i := range explorer.val.members {
+				switch explorer.val.members[i].key {
+				case "model", "description", "mode":
+				default:
+					out.explorerForeign = true
+				}
+			}
 			if m := findJSONMember(explorer.val, "model"); m != nil && !m.val.isContainer() {
 				t := p.toks[m.val.tok]
 				if v, ok := jsonStringValue(b[t.off:t.end()]); ok {

@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/keikey"
 )
 
 // Dashboard access tokens (N5 RBAC): operator-minted bearer credentials that
@@ -65,7 +65,148 @@ func isSecretMaterialRead(method, path string) bool {
 	if method != http.MethodGet {
 		return false
 	}
-	return path == "/api/keys" || path == "/api/proxy-pools" || isExportKeysPath(path)
+	if path == "/api/keys" || path == "/api/proxy-pools" || isExportKeysPath(path) {
+		return true
+	}
+	// H-02: the tunnel status and the settings blob repopulate the dashboard
+	// forms with tunnelToken / cfApiToken / tailscaleAuthKey in clear. A scoped
+	// token is not the operator sitting at the form, so both reads are
+	// admin-only.
+	if path == "/api/tunnel/status" || path == "/api/settings" ||
+		path == "/api/settings/history" || strings.HasPrefix(path, "/api/settings/history/") {
+		return true
+	}
+	// AZ-09: provider header overrides are returned raw and may carry custom
+	// credential headers (x-api-key, api-key).
+	if strings.HasPrefix(path, "/api/providers/") && strings.HasSuffix(path, "/overrides") {
+		return true
+	}
+	// AZ-05: content-bearing reads — stored prompt/response bodies, operational
+	// logs, audit/security trails, distilled memories and the usage export.
+	switch {
+	case strings.HasPrefix(path, "/api/usage/request-details"),
+		path == "/api/usage/export",
+		strings.HasPrefix(path, "/api/translator/console-logs"),
+		path == "/api/audit" || strings.HasPrefix(path, "/api/audit/"),
+		path == "/api/security-log" || strings.HasPrefix(path, "/api/security-log/"),
+		path == "/api/security-logs" || strings.HasPrefix(path, "/api/security-logs/"),
+		strings.HasPrefix(path, "/api/sessions/memories"):
+		return true
+	}
+	return false
+}
+
+// isAdminOnlyRoute is the allowlist for the admin scope: host-control, auth
+// and secret surfaces that a write token may not reach even though they are
+// not in the always-protected list (M-01, H-01, H-03, AZ-03, AZ-04, AZ-05).
+// Every rule is additive; a route that matches nothing keeps the historical
+// write/read behaviour.
+func isAdminOnlyRoute(method, path string) bool {
+	if adminOnlyDashboardPaths[path] {
+		return true
+	}
+	// H-01: replacing or disabling the second factor is admin's alone; the
+	// status read stays open.
+	if strings.HasPrefix(path, "/api/totp/") && path != "/api/totp/status" {
+		return true
+	}
+	// H-03 / AZ-03: history snapshots carry auth material and rollback restores
+	// it, bypassing the admin guard on PUT /api/settings.
+	if path == "/api/settings/history" || strings.HasPrefix(path, "/api/settings/history/") {
+		return true
+	}
+	// AZ-04: rotating the vault master key re-wraps every DEK to a caller-chosen key.
+	if path == "/api/vault/rotate" {
+		return true
+	}
+	// M-01: tunnel and Tailscale control publishes the gateway and runs remote
+	// install scripts.
+	switch path {
+	case "/api/tunnel/enable", "/api/tunnel/disable",
+		"/api/tunnel/tailscale-install", "/api/tunnel/tailscale-enable",
+		"/api/tunnel/tailscale-disable", "/api/tunnel/repair-origin":
+		return true
+	}
+	// M-01 / AZ-06: Headroom management starts and stops a host process,
+	// pip-installs extras and proxies to the local Headroom service. Status and
+	// the extras list (GET) stay observable.
+	if strings.HasPrefix(path, "/headroom/") || strings.HasPrefix(path, "/api/headroom/") {
+		rest := strings.TrimPrefix(path, "/api")
+		if rest == "/headroom/status" || (rest == "/headroom/extras" && method == http.MethodGet) {
+			return false
+		}
+		return true
+	}
+	// M-01: CLI tool config writers touch files in the operator's home.
+	if strings.HasPrefix(path, "/api/cli-tools/") && method != http.MethodGet {
+		return true
+	}
+	// M-01: OAuth imports read or exchange credentials; auto-import is also
+	// always-protected (AZ-01).
+	if strings.HasPrefix(path, "/api/oauth/") &&
+		(strings.HasSuffix(path, "/import") || strings.HasSuffix(path, "/bulk-import") || strings.HasSuffix(path, "/auto-import")) {
+		return true
+	}
+	// M-01: jailbreak import fetches remote content, proxy-pool deploy writes a
+	// relay carrying stored credentials.
+	if path == "/api/jailbreak/import" || path == "/api/jailbreak/upload" {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/proxy-pools/") && strings.HasSuffix(path, "-deploy") {
+		return true
+	}
+	// M-05: dashboard-triggered outbound fetch/proxy surfaces.
+	switch path {
+	case "/api/settings/proxy-test", "/api/providers/validate",
+		"/api/provider-nodes/validate", "/api/providers/suggested-models":
+		return true
+	}
+	// AZ-05: a write token must not erase evidence or change log verbosity.
+	if method != http.MethodGet {
+		if path == "/api/security-log" || path == "/api/security-logs" ||
+			strings.HasPrefix(path, "/api/translator/console-logs") {
+			return true
+		}
+	}
+	return false
+}
+
+// isSideEffectGETPath matches GET routes that change state, spend stored
+// credentials or trigger outbound work (AZ-06). Read scope is refused on them
+// and cookie sessions have to pass the CSRF origin check like any write.
+func isSideEffectGETPath(path string) bool {
+	if strings.HasPrefix(path, "/api/oauth/") &&
+		(strings.HasSuffix(path, "/authorize") || strings.HasSuffix(path, "/poll-status")) {
+		return true
+	}
+	switch path {
+	case "/api/notifications/scan", "/api/providers/suggested-models", "/api/doctor", "/api/update/check":
+		return true
+	}
+	if strings.HasPrefix(path, "/headroom/proxy") || strings.HasPrefix(path, "/api/headroom/proxy") {
+		return true
+	}
+	// Provider model lists and TTS voices dial upstream with stored credentials.
+	if strings.HasPrefix(path, "/api/providers/") && strings.HasSuffix(path, "/models") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/media-providers/tts/") && strings.HasSuffix(path, "/voices") {
+		return true
+	}
+	// GET /api/usage/{connectionId} fetches quota from upstream and may refresh
+	// a token; the named read endpoints under the same prefix are pure reads.
+	const usagePrefix = "/api/usage/"
+	if strings.HasPrefix(path, usagePrefix) {
+		rest := strings.TrimPrefix(path, usagePrefix)
+		if rest != "" && !strings.Contains(rest, "/") {
+			switch rest {
+			case "dashboard", "export", "providers", "stream", "stats", "provider-error-rates", "request-details":
+			default:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isSecretMaterialWrite matches the non-GET routes that answer with provider
@@ -142,22 +283,29 @@ func AccessTokenScopeAllows(scope, method, path string) bool {
 		if isSecretMaterialRead(method, path) || isSecretMaterialWrite(path) {
 			return false
 		}
-		return !IsAlwaysProtectedPath(path) && !adminOnlyDashboardPaths[path] && !isExportKeysPath(path)
+		if isAdminOnlyRoute(method, path) {
+			return false
+		}
+		return !IsAlwaysProtectedPath(path) && !isExportKeysPath(path)
 	case db.DashboardTokenScopeRead:
 		if method != http.MethodGet {
 			// Fail-closed for write: a read token answers 403 before the
 			// route's handler runs, whatever the route is.
 			return false
 		}
-		if isOAuthProxyControlPath(path) {
-			// These GETs bind or release a loopback listener and register the
-			// caller's state: control, not the observability a read token is for.
+		if isOAuthProxyControlPath(path) || isSideEffectGETPath(path) {
+			// These GETs bind or release a loopback listener, register the
+			// caller's state, or otherwise act like a write: not the
+			// observability a read token is for.
 			return false
 		}
 		if isSecretMaterialRead(method, path) || isSecretMaterialWrite(path) {
 			return false
 		}
-		return !IsAlwaysProtectedPath(path) && !adminOnlyDashboardPaths[path] && !isExportKeysPath(path)
+		if isAdminOnlyRoute(method, path) {
+			return false
+		}
+		return !IsAlwaysProtectedPath(path) && !isExportKeysPath(path)
 	}
 	return false
 }

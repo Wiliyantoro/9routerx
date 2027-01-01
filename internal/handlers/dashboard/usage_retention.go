@@ -4,12 +4,15 @@ package dashboard
 import (
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // Ledger retention actions.
@@ -36,6 +39,10 @@ var (
 	errLedgerDaysTooWide  = errors.New("days exceeds the 100-year ceiling")
 	errBadLedgerBefore    = errors.New("before must be an RFC3339 timestamp or YYYY-MM-DD date")
 	errLedgerBeforeFuture = errors.New("before must be an instant in the past")
+	// errBodyRead marks a failure reading r.Body, so the handler can answer it
+	// with middleware.WriteBodyReadError (a 413 for an over-limit body) instead
+	// of the 400 a malformed parameter earns.
+	errBodyRead = errors.New("failed to read request body")
 )
 
 type pruneUsageRequest struct {
@@ -61,6 +68,13 @@ func (h *DashboardHandler) HandlePruneUsageHistory(w http.ResponseWriter, r *htt
 
 	retention, err := h.ledgerRetention(r)
 	if err != nil {
+		// A body that could not be read is not a bad parameter: an over-limit
+		// body must answer 413, not fall back to the configured window and
+		// prune with it.
+		if errors.Is(err, errBodyRead) {
+			middleware.WriteBodyReadError(w, r, err)
+			return
+		}
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -128,10 +142,14 @@ func requestedLedgerDays(r *http.Request) (int, error) {
 		return parseLedgerDays(raw)
 	}
 	if raw := r.URL.Query().Get("before"); raw != "" {
-		return daysFromBefore(raw)
+		return daysFromBefore(raw, time.Now())
 	}
 	var body pruneUsageRequest
-	if parsed := decodeOptionalJSON(r, &body); parsed {
+	parsed, err := decodeOptionalJSON(r, &body)
+	if err != nil {
+		return 0, err
+	}
+	if parsed {
 		if body.Days != nil {
 			if err := validateLedgerDays(*body.Days); err != nil {
 				return 0, err
@@ -139,7 +157,7 @@ func requestedLedgerDays(r *http.Request) (int, error) {
 			return *body.Days, nil
 		}
 		if body.Before != "" {
-			return daysFromBefore(body.Before)
+			return daysFromBefore(body.Before, time.Now())
 		}
 	}
 	return 0, nil
@@ -171,7 +189,7 @@ func validateLedgerDays(days int) error {
 // boundary rule. The derived window is validated against the same ceiling as a
 // literal day count, so an ancient date cannot ask for a scan the ceiling exists
 // to bound.
-func daysFromBefore(before string) (int, error) {
+func daysFromBefore(before string, now time.Time) (int, error) {
 	when, err := time.Parse(time.RFC3339, before)
 	if err != nil {
 		when, err = time.Parse("2006-01-02", before)
@@ -179,14 +197,17 @@ func daysFromBefore(before string) (int, error) {
 			return 0, errBadLedgerBefore
 		}
 	}
-	since := time.Since(when)
+	since := now.Sub(when)
 	if since <= 0 {
 		return 0, errLedgerBeforeFuture
 	}
-	// A cutoff less than a day in the past rounds to zero, which the caller reads
-	// as "not configured" and the handler then refuses with the wrong
-	// explanation. One day is the smallest window that means anything here.
-	days := max(int(since.Hours()/24), 1)
+	// Round up, never down: the repository prunes rows older than now-days*24h,
+	// so a floored window moves the cutoff later than the requested instant and
+	// deletes rows the caller asked to keep (a date-only cutoff parses as
+	// midnight UTC, so flooring loses most of a day). One day is the smallest
+	// window that means anything: a cutoff less than a day in the past must not
+	// round to the zero the caller reads as "not configured".
+	days := max(int(math.Ceil(since.Hours()/24)), 1)
 	if err := validateLedgerDays(days); err != nil {
 		return 0, err
 	}
@@ -203,13 +224,23 @@ func isDryRun(r *http.Request) bool {
 
 // decodeOptionalJSON unmarshals r.Body into v when a body was supplied, leaving
 // v untouched and returning false when the body was empty.
-func decodeOptionalJSON(r *http.Request, v any) bool {
+//
+// A read failure and a malformed body are errors, not "no body": the caller
+// falls back to configured retention on an absent body, and doing that for a
+// typo'd or truncated one would delete with a window nobody asked for.
+func decodeOptionalJSON(r *http.Request, v any) (bool, error) {
 	if r.Body == nil {
-		return false
+		return false, nil
 	}
 	body, err := io.ReadAll(r.Body)
-	if err != nil || len(body) == 0 {
-		return false
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errBodyRead, err)
 	}
-	return json.Unmarshal(body, v) == nil
+	if len(body) == 0 {
+		return false, nil
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		return false, err
+	}
+	return true, nil
 }

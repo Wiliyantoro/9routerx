@@ -147,6 +147,49 @@ func TestParseMiniMaxCodePlanWindows(t *testing.T) {
 	}
 }
 
+// A window struct has only unexported fields, so encoding it directly yields
+// `{}` and the dashboard drops the row. The response must carry a real quota.
+func TestMiniMaxCodePlanWindows_SerializeAsQuotaRows(t *testing.T) {
+	body := map[string]any{
+		"base_resp": map[string]any{"status_code": float64(0)},
+		"model_remains": []any{
+			map[string]any{
+				"model_name":                         "MiniMax-M3",
+				"current_interval_remaining_percent": float64(80),
+				"current_interval_status":            float64(1),
+				"start_time":                         float64(1767322445),
+				"end_time":                           float64(1767326045),
+			},
+		},
+	}
+	windows, err := parseMiniMaxCodePlanWindows(body)
+	if err != nil {
+		t.Fatalf("parseMiniMaxCodePlanWindows: %v", err)
+	}
+	if len(windows) != 1 {
+		t.Fatalf("got %d windows, want 1: %+v", len(windows), windows)
+	}
+
+	out := usageResult{plan: "M Plan", quotas: miniMaxCodePlanQuotas(windows)}.toResponse()
+	quotas, ok := out["quotas"].(map[string]any)
+	if !ok {
+		t.Fatalf("quotas = %v, want a map", out["quotas"])
+	}
+	q, ok := quotas[windows[0].name].(map[string]any)
+	if !ok || len(q) == 0 {
+		t.Fatalf("quota %q = %v, want a non-empty row", windows[0].name, quotas[windows[0].name])
+	}
+	if q["remainingPercentage"] != float64(80) {
+		t.Errorf("remainingPercentage = %v, want 80", q["remainingPercentage"])
+	}
+	if q["resetAt"] == nil {
+		t.Error("resetAt = nil, want the window's reset time")
+	}
+	if q["used"] != float64(20) || q["total"] != float64(100) {
+		t.Errorf("used/total = %v/%v, want 20/100", q["used"], q["total"])
+	}
+}
+
 // An answer that carries no plan at all must say so rather than render an empty
 // table the user reads as "unlimited".
 func TestParseMiniMaxCodePlanWindows_RejectsEmptyAnswer(t *testing.T) {

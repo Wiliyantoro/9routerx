@@ -143,6 +143,11 @@ func TestDefaultAccountRotationCountsSuccessfulRetry(t *testing.T) {
 			if err := env.Repo.ResetConnectionHealthState("a"); err != nil {
 				t.Fatal(err)
 			}
+			// A 429 auto-disables the connection; simulate the operator
+			// re-enabling it once the quota window has reset.
+			if err := env.Repo.SetConnectionStatus("a", true); err != nil {
+				t.Fatal(err)
+			}
 		}
 		res := env.Post(t, "/v1/chat/completions", ChatBody("ds/demo", false))
 		if res.Status != http.StatusOK || up.Count() != i+2 {

@@ -3,10 +3,12 @@ package media
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -96,6 +98,136 @@ func TestHermesGet_RedactsLiteralAPIKey(t *testing.T) {
 	model, _ := decodeJSON(t, rec)["settings"].(map[string]any)["model"].(map[string]any)
 	if masked, _ := model["api_key"].(string); masked == "" {
 		t.Errorf("expected a redacted api_key marker, got %v", model)
+	}
+}
+
+// A read-only directory makes the temp-file create fail; the existing config
+// must survive untouched.
+func TestWriteHermesConfig_ReadOnlyDirKeepsOldConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions are not enforced on Windows")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("old: true\n"), 0o600); err != nil {
+		t.Fatalf("seed config: %v", err)
+	}
+	home := hermesHome{Name: "work", Dir: dir, ConfigPath: path}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("chmod dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if probe, err := os.CreateTemp(dir, "probe-*"); err == nil {
+		_ = probe.Close()
+		_ = os.Remove(probe.Name())
+		t.Skip("directory permissions are not enforced for this user")
+	}
+
+	if err := writeHermesConfig(home, "new: true\n"); err == nil {
+		t.Fatal("writeHermesConfig into a read-only dir should fail")
+	}
+	if got := readFileString(t, path); got != "old: true\n" {
+		t.Fatalf("config = %q, want the old content", got)
+	}
+}
+
+// A partial temp-file write must not touch the target or leave a temp file.
+func TestWriteHermesEnv_ShortWriteKeepsOldEnv(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	if err := os.WriteFile(path, []byte("OLD=1\n"), 0o600); err != nil {
+		t.Fatalf("seed env: %v", err)
+	}
+	home := hermesHome{Name: "work", Dir: dir, EnvPath: path}
+	orig := writeTempData
+	writeTempData = func(f *os.File, data []byte) error {
+		if _, err := f.Write(data[:len(data)/2]); err != nil {
+			return err
+		}
+		return io.ErrShortWrite
+	}
+	t.Cleanup(func() { writeTempData = orig })
+
+	if err := writeHermesEnv(home, "sk-new"); err == nil {
+		t.Fatal("writeHermesEnv with a short write should fail")
+	}
+	if got := readFileString(t, path); got != "OLD=1\n" {
+		t.Fatalf("env = %q, want the old content", got)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("leftover files after a failed write: %v", entries)
+	}
+}
+
+func TestWriteHermesEnv_RejectsNewlines(t *testing.T) {
+	dir := t.TempDir()
+	home := hermesHome{Name: "default", Dir: dir, IsDefault: true, EnvPath: filepath.Join(dir, ".env")}
+	if err := writeHermesEnv(home, "sk-original"); err != nil {
+		t.Fatalf("seed env: %v", err)
+	}
+	want := "OPENAI_API_KEY=sk-original\n"
+	if got := readFileString(t, home.EnvPath); got != want {
+		t.Fatalf("seeded env = %q, want %q", got, want)
+	}
+
+	for _, apiKey := range []string{
+		"sk-bad\nTELEGRAM_BOT_TOKEN=evil",
+		"sk-bad\rTELEGRAM_BOT_TOKEN=evil",
+		"\n",
+	} {
+		if err := writeHermesEnv(home, apiKey); err == nil {
+			t.Fatalf("writeHermesEnv(%q) should have been rejected", apiKey)
+		}
+		if got := readFileString(t, home.EnvPath); got != want {
+			t.Fatalf("env changed after rejected value %q: got %q, want %q", apiKey, got, want)
+		}
+	}
+}
+
+func TestHermesPost_RejectsNewlineAPIKeyBeforeWrites(t *testing.T) {
+	root := hermesTestHome(t)
+	workDir := writeProfile(t, root, "work", "model:\n  default: \"deepseek/chat\"\n  provider: \"custom\"\n  base_url: \"https://old.example.com/v1\"\n")
+	freshDir := writeProfile(t, root, "fresh", "telemetry: false\n")
+	workConfig := readFileString(t, filepath.Join(workDir, "config.yaml"))
+	freshConfig := readFileString(t, filepath.Join(freshDir, "config.yaml"))
+
+	h := NewHermesHandler()
+	for name, body := range map[string]map[string]any{
+		"single": {
+			"profile": "work",
+			"baseUrl": "http://127.0.0.1:20130",
+			"apiKey":  "sk-bad\nTELEGRAM_BOT_TOKEN=evil",
+			"model":   "deepseek/chat",
+		},
+		"applyToAll": {
+			"applyToAll": true,
+			"baseUrl":    "http://127.0.0.1:20130",
+			"apiKey":     "sk-bad\rTELEGRAM_BOT_TOKEN=evil",
+			"model":      "deepseek/chat",
+		},
+	} {
+		rec := postSettings(t, h, body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400 (body %q)", name, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "apiKey must not contain newline characters") {
+			t.Errorf("%s: body = %q, want validation reason", name, rec.Body.String())
+		}
+		if got := readFileString(t, filepath.Join(workDir, "config.yaml")); got != workConfig {
+			t.Errorf("%s: work config changed: %q", name, got)
+		}
+		if got := readFileString(t, filepath.Join(freshDir, "config.yaml")); got != freshConfig {
+			t.Errorf("%s: fresh config changed: %q", name, got)
+		}
+		for _, dir := range []string{workDir, freshDir} {
+			if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+				t.Errorf("%s: %s/.env was created (err=%v)", name, dir, err)
+			}
+		}
 	}
 }
 

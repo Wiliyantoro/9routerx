@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Hermes per-profile settings API. Port of upstream
@@ -115,6 +115,10 @@ func (h *HermesHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 	var req hermesSettingsRequest
 	if err := json.UnmarshalRead(r.Body, &req); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if err := validateHermesAPIKey(req.APIKey); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	selections := req.selections()
@@ -440,12 +444,63 @@ func resolveHermesHomeParam(w http.ResponseWriter, profile string) (hermesHome, 
 // orphan directory behind that Hermes would later treat as a profile.
 func writeHermesConfig(home hermesHome, yaml string) error {
 	if home.IsDefault {
-		if err := os.MkdirAll(home.Dir, 0o755); err != nil {
+		if err := os.MkdirAll(home.Dir, 0o700); err != nil {
 			return fmt.Errorf("writeHermesConfig mkdir: %w", err)
 		}
+		_ = os.Chmod(home.Dir, 0o700)
 	}
-	if err := os.WriteFile(home.ConfigPath, []byte(yaml), 0o644); err != nil {
+	// GS-05: config.yaml is a de-facto credential file (it may carry a literal
+	// api_key); write it 0600 via an atomic replace, which also tightens an
+	// existing loose file.
+	if err := writeFileAtomic(home.ConfigPath, []byte(yaml)); err != nil {
 		return fmt.Errorf("writeHermesConfig %s: %w", home.ConfigPath, err)
+	}
+	return nil
+}
+
+// writeTempData is the temp-file write step. A test can replace it to force a
+// partial write.
+var writeTempData = func(f *os.File, data []byte) error {
+	_, err := f.Write(data)
+	return err
+}
+
+// writeFileAtomic replaces path with data atomically: the data goes to a 0600
+// temp file in the same directory, is synced, and is renamed over the target.
+// A crash or a failed write therefore leaves the old file intact instead of a
+// truncated one, and the rename replaces a loose target mode with 0600.
+func writeFileAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name() // CreateTemp creates the file 0600.
+	defer func() {
+		if tmp == "" {
+			return
+		}
+		_ = f.Close()
+		_ = os.Remove(tmp)
+	}()
+	if err := writeTempData(f, data); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	tmp = "" // renamed: nothing left to clean up
+	return nil
+}
+
+func validateHermesAPIKey(apiKey string) error {
+	if strings.ContainsAny(apiKey, "\r\n") {
+		return errors.New("apiKey must not contain newline characters")
 	}
 	return nil
 }
@@ -453,20 +508,24 @@ func writeHermesConfig(home hermesHome, yaml string) error {
 // writeHermesEnv upserts only OPENAI_API_KEY. A profile .env also carries bot
 // tokens and messaging-channel credentials that must stay untouched.
 func writeHermesEnv(home hermesHome, apiKey string) error {
+	if err := validateHermesAPIKey(apiKey); err != nil {
+		return err
+	}
 	if strings.TrimSpace(apiKey) == "" {
 		return nil
 	}
 	if home.IsDefault {
-		if err := os.MkdirAll(home.Dir, 0o755); err != nil {
+		if err := os.MkdirAll(home.Dir, 0o700); err != nil {
 			return fmt.Errorf("writeHermesEnv mkdir: %w", err)
 		}
+		_ = os.Chmod(home.Dir, 0o700)
 	}
 	current, err := readHermesText(home.EnvPath)
 	if err != nil {
 		return err
 	}
 	env := upsertEnvVar(current, hermesAPIKeyEnv, apiKey)
-	if err := os.WriteFile(home.EnvPath, []byte(env), 0o600); err != nil {
+	if err := writeFileAtomic(home.EnvPath, []byte(env)); err != nil {
 		return fmt.Errorf("writeHermesEnv %s: %w", home.EnvPath, err)
 	}
 	return nil

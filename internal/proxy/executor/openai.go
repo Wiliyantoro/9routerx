@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/translator"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // sseSniffBytes bounds the head read that decides a mislabelled stream: SSE

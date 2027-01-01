@@ -15,15 +15,16 @@ import (
 // fakeCDP is a stand-in for Chrome's DevTools endpoint. It records the
 // expression it is handed and answers with the value the test decides.
 type fakeCDP struct {
-	srv      *httptest.Server
-	expr     string
-	value    string
-	upgrader websocket.Upgrader
+	srv        *httptest.Server
+	expr       string
+	resultType string
+	value      any
+	upgrader   websocket.Upgrader
 }
 
 func newFakeCDP(t *testing.T, value string) *fakeCDP {
 	t.Helper()
-	c := &fakeCDP{value: value}
+	c := &fakeCDP{resultType: "string", value: value}
 	c.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := c.upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -48,7 +49,7 @@ func newFakeCDP(t *testing.T, value string) *fakeCDP {
 			reply, _ := json.Marshal(map[string]any{
 				"id": req.ID,
 				"result": map[string]any{
-					"type":  "string",
+					"type":  c.resultType,
 					"value": c.value,
 				},
 			})
@@ -96,5 +97,26 @@ func TestReadDeepSeekUserTokenSendsJavaScriptSource(t *testing.T) {
 	var asLiteral string
 	if err := json.Unmarshal([]byte(c.expr), &asLiteral); err == nil {
 		t.Errorf("the expression is a JSON string literal (%q): Chrome would evaluate it to its own text", asLiteral)
+	}
+}
+
+func TestReadDeepSeekUserTokenRequiresStringResult(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		resultType string
+		value      any
+	}{
+		{name: "null result", resultType: "object", value: nil},
+		{name: "undefined result", resultType: "undefined", value: nil},
+		{name: "string result holding null", resultType: "string", value: nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newFakeCDP(t, "")
+			c.resultType = tt.resultType
+			c.value = tt.value
+			if token, ok := readDeepSeekUserToken(context.Background(), c.wsURL()); ok || token != "" {
+				t.Fatalf("token = %q, ok = %v; want no credential", token, ok)
+			}
+		})
 	}
 }

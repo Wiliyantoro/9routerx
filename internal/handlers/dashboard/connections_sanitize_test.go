@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // A connection proxy URL may embed user:password; the sanitized read must not
@@ -29,6 +29,37 @@ func TestSanitizeProviderConnection_ProxyURLUserInfo(t *testing.T) {
 	}
 	if !strings.Contains(proxyURL, "proxy.example:8080") {
 		t.Errorf("proxy host lost: %q", proxyURL)
+	}
+}
+
+// Other URL-bearing providerSpecificData fields (baseUrl, resourceUrl,
+// gheUrl, azureEndpoint) can embed userinfo too; none may leave the server.
+func TestSanitizeProviderConnection_ProviderSpecificURLUserInfo(t *testing.T) {
+	conn := &models.ProviderConnection{
+		ID:       "test-conn",
+		Provider: "openai",
+		AuthType: "apikey",
+		IsActive: 1,
+		Data: `{"providerSpecificData":{` +
+			`"baseUrl":"https://user:s3cr3t@api.example.com/v1",` +
+			`"resourceUrl":"https://user:s3cr3t@resource.example.com",` +
+			`"gheUrl":"https://user:s3cr3t@ghe.example.com",` +
+			`"azureEndpoint":"https://user:s3cr3t@azure.example.com"}}`,
+	}
+	psd, _ := sanitizeProviderConnection(conn)["providerSpecificData"].(map[string]any)
+	for field, host := range map[string]string{
+		"baseUrl":       "api.example.com",
+		"resourceUrl":   "resource.example.com",
+		"gheUrl":        "ghe.example.com",
+		"azureEndpoint": "azure.example.com",
+	} {
+		got, _ := psd[field].(string)
+		if strings.Contains(got, "s3cr3t") || strings.Contains(got, "user:") {
+			t.Errorf("%s credentials left the server: %q", field, got)
+		}
+		if !strings.Contains(got, host) {
+			t.Errorf("%s host lost: %q", field, got)
+		}
 	}
 }
 

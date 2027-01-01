@@ -484,7 +484,11 @@ func insertTOMLKey(src []byte, doc *tomlDoc, idx int, sectionPath []string, key,
 			at = le
 		}
 	}
-	line := tomlKey(key) + " = " + val + newlineFor(src)
+	nl := newlineFor(src)
+	line := tomlKey(key) + " = " + val + nl
+	if at > 0 && src[at-1] != '\n' {
+		line = nl + line
+	}
 	return splice(src, at, at, []byte(line))
 }
 
@@ -495,7 +499,11 @@ func insertTOMLRootKey(src []byte, doc *tomlDoc, key, val string) []byte {
 	if len(doc.sections) > 0 {
 		at = lineStartOf(src, doc.sections[0].headerStart)
 	}
-	line := tomlKey(key) + " = " + val + newlineFor(src)
+	nl := newlineFor(src)
+	line := tomlKey(key) + " = " + val + nl
+	if at > 0 && src[at-1] != '\n' {
+		line = nl + line
+	}
 	return splice(src, at, at, []byte(line))
 }
 

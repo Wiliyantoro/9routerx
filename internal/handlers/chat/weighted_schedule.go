@@ -4,7 +4,7 @@ package chat
 import (
 	"math/rand/v2"
 
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // weightedConn is one candidate connection's id + optional weight, as B8 reads

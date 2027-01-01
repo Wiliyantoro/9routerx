@@ -2,11 +2,13 @@
 package dashboard
 
 import (
+	"database/sql"
 	json "encoding/json/v2"
+	"errors"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/keikey"
 )
 
 // HandleApplyPlanToKeys applies one plan to many API keys in a single
@@ -26,7 +28,11 @@ func (h *DashboardHandler) HandleApplyPlanToKeys(w http.ResponseWriter, r *http.
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
-	applied, err := h.Repo.SetApiKeyPlanBulk(body.KeyIDs, planID)
+	applied, err := h.Repo.SetApiKeyPlanBulk(r.Context(), body.KeyIDs, planID)
+	if errors.Is(err, sql.ErrNoRows) {
+		handlerutil.WriteJSONError(w, http.StatusNotFound, "plan not found")
+		return
+	}
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -316,9 +316,10 @@ func TestProxyPoolCreateAcceptsSocks5URL(t *testing.T) {
 	}
 }
 
-// The reported flow: with pool rotation enabled (every active pool counts as
-// in use), the health check marks the dead pool failed, and "Delete Failed"
-// must be able to delete it while the live pool stays protected.
+// The reported flow: with pool rotation enabled the health check marks the dead
+// pool failed and "Delete Failed" must be able to delete it. Rotation is not a
+// pin, so the live pool (not pinned by anything) is deletable too — the delete
+// guard only refuses pools a connection or a provider strategy still names.
 func TestDeleteFailedPoolSucceedsAfterHealthCheck(t *testing.T) {
 	repo, router, cleanup := setupProxyPoolHealthRouter(t)
 	defer cleanup()
@@ -360,7 +361,16 @@ func TestDeleteFailedPoolSucceedsAfterHealthCheck(t *testing.T) {
 	}
 
 	del = doJSON(t, router, http.MethodDelete, "/api/proxy-pools/"+aliveID, nil)
-	if del.Code != http.StatusConflict {
-		t.Fatalf("delete live rotating pool = %d, want 409 (still in use): %s", del.Code, del.Body.String())
+	if del.Code != http.StatusOK {
+		t.Fatalf("delete live rotating pool = %d, want 200 (rotation is not a pin): %s", del.Code, del.Body.String())
+	}
+}
+
+func TestWritePoolProbeResultIncompleteDoesNotPersist(t *testing.T) {
+	h := &DashboardHandler{}
+	rec := httptest.NewRecorder()
+	h.writePoolProbeResult(rec, "pool-1", poolProbeResult{Incomplete: true, Total: 3})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("incomplete probe = %d, want 503: %s", rec.Code, rec.Body.String())
 	}
 }

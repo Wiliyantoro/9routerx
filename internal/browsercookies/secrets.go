@@ -49,7 +49,13 @@ func candidatePasswords(ctx context.Context, dbPath string) []string {
 			// readLocalStateMasterKey.
 		default:
 			for _, app := range keyringApps {
-				add(platformKeyringSecret(ctx, app))
+				secret := platformKeyringSecret(ctx, app)
+				// The exact secret is what Chromium stored, whitespace
+				// included, and is tried first. Older secret-tool builds
+				// appended a newline even to a pipe, so the trimmed form is
+				// kept as a fallback rather than replacing it.
+				add(secret)
+				add(strings.TrimSpace(secret))
 			}
 		}
 	}

@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Codex's public OAuth client (app_EMoamEEZ73f0CkXaXp7hrann, the Codex CLI) has

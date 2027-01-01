@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/promptcache"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/promptcache"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // resilienceTestConfig is the minimal provider config the admit path reads.
@@ -185,6 +185,133 @@ func TestResilienceTransportFailureCounts(t *testing.T) {
 	if _, ok := h.resilienceAdmit(t.Context(), provider, cfg); ok {
 		t.Fatal("transport failures did not open the breaker")
 	}
+}
+
+type blockingCancelTransport struct {
+	started chan struct{}
+}
+
+func (t *blockingCancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	close(t.started)
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestClientCancelDoesNotChargeBreaker(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 2,
+		ResetTimeout:     time.Minute,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: 2 * time.Second})
+	cfg := resilienceTestConfig()
+	body := []byte(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+
+	// Three client disconnects would open a two-failure breaker if the
+	// canceled transport error were reported as a provider failure.
+	for range 3 {
+		ctx, cancel := context.WithCancel(t.Context())
+		transport := &blockingCancelTransport{started: make(chan struct{})}
+		go func() {
+			<-transport.started
+			cancel()
+		}()
+		rec := httptest.NewRecorder()
+		if err := h.forwardRequest(ctx, rec, cfg, "sk-test", body, false, false, nil, &http.Client{Transport: transport}, provider, false, false); err == nil {
+			t.Fatal("expected the canceled forward to return an error")
+		}
+		cancel()
+	}
+	if st := h.Resilience.BreakerStatus(provider); st.FailureCount != 0 || st.State == resilience.StateOpen {
+		t.Fatalf("client cancellation charged the breaker: state=%s failures=%d", st.State, st.FailureCount)
+	}
+}
+
+func TestClientCancelReleasesProbeSlot(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     time.Second,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: 2 * time.Second})
+	cfg := resilienceTestConfig()
+	body := []byte(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(1100 * time.Millisecond)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	transport := &blockingCancelTransport{started: make(chan struct{})}
+	go func() {
+		<-transport.started
+		cancel()
+	}()
+	rec := httptest.NewRecorder()
+	if err := h.forwardRequest(ctx, rec, cfg, "sk-test", body, false, false, nil, &http.Client{Transport: transport}, provider, false, false); err == nil {
+		t.Fatal("expected the canceled probe to return an error")
+	}
+	cancel()
+
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("released probe slot not reusable: ok=%v probe=%v state=%s", ok, probe, h.Resilience.BreakerStatus(provider).State)
+	}
+	release()
+}
+
+func TestReserveProbeReturnsSlotWhenSemaphoreRefused(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     50 * time.Millisecond,
+		HalfOpenRequests: 2,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 1, Timeout: 50 * time.Millisecond})
+	cfg := resilienceTestConfig()
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(60 * time.Millisecond)
+
+	firstRelease, firstProbe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || firstProbe == nil {
+		t.Fatalf("first probe admission: ok=%v probe=%v", ok, firstProbe)
+	}
+	// The second probe consumes a breaker slot but the account semaphore is
+	// full, so it must return the breaker slot before giving up.
+	if release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg); ok || release != nil || probe != nil {
+		t.Fatalf("second admission ok=%v probe=%v, want refusal", ok, probe)
+	}
+	firstRelease()
+
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe slot not reusable after semaphore refusal: ok=%v probe=%v", ok, probe)
+	}
+	release()
+}
+
+func TestNeutralReportReleasesProbeSlot(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     50 * time.Millisecond,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: time.Second})
+	cfg := resilienceTestConfig()
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(60 * time.Millisecond)
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe admission: ok=%v probe=%v", ok, probe)
+	}
+	if h.resilienceReportProbe(context.Background(), provider, cfg, http.StatusUnauthorized, probe) {
+		t.Fatal("a 401 must not report an outcome to the breaker")
+	}
+	probe.Release()
+	release()
+
+	release, probe, ok = h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe slot not reusable after neutral answer: ok=%v probe=%v", ok, probe)
+	}
+	release()
 }
 
 func TestResilienceSemaphoreCapsConcurrency(t *testing.T) {

@@ -179,6 +179,30 @@ func TestRotateKeepsOldCiphertextReadable(t *testing.T) {
 	}
 }
 
+// A retried rotation with the same key must not retire the old key again: the
+// handler rotates before rewrapping, so a retry after a partial pass has to
+// keep rows that still sit under the old key readable.
+func TestRotateToCurrentKeyIsNoOp(t *testing.T) {
+	v := newTestVault(t)
+	wrapped, ciphertext, err := v.Seal("secret")
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("retried Rotate: %v", err)
+	}
+	got, err := v.Open(wrapped, ciphertext)
+	if err != nil {
+		t.Fatalf("the retry retired the old key: %v", err)
+	}
+	if got != "secret" {
+		t.Fatalf("Open = %q, want secret", got)
+	}
+}
+
 func TestRewrapOnlyTouchesTheDEK(t *testing.T) {
 	v := newTestVault(t)
 	wrapped, ciphertext, err := v.Seal("secret")
@@ -268,4 +292,55 @@ func TestOpenRejectsMalformedBase64(t *testing.T) {
 	if _, err := v.Open("aGVsbG8=", "!!!not base64!!!"); err == nil {
 		t.Error("Open accepted a ciphertext that is not base64")
 	}
+}
+
+// A distinct rotation must not discard the previous key while rows may still
+// need it. Retiring it is an explicit step after a complete rewrap.
+func TestRotateRefusesToDiscardPreviousKey(t *testing.T) {
+	v := newTestVault(t)
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("first Rotate: %v", err)
+	}
+	if err := v.Rotate(testKey(3)); !errors.Is(err, ErrPreviousKeyPending) {
+		t.Fatalf("second Rotate = %v, want ErrPreviousKeyPending", err)
+	}
+	if !v.HasPrevious() {
+		t.Fatal("a refused rotation dropped the previous key")
+	}
+	v.DropPrevious()
+	if v.HasPrevious() {
+		t.Fatal("DropPrevious left a previous key")
+	}
+	if err := v.Rotate(testKey(3)); err != nil {
+		t.Fatalf("Rotate after DropPrevious: %v", err)
+	}
+}
+
+// Rotating while other goroutines seal and open must not race on the key slots.
+func TestVaultConcurrentUseDuringRotate(t *testing.T) {
+	v := newTestVault(t)
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if wrapped, ciphertext, err := v.Seal("payload"); err == nil {
+				_, _ = v.Open(wrapped, ciphertext)
+			}
+			_ = v.Enabled()
+		}
+	}()
+	for i := 0; i < 50; i++ {
+		if err := v.Rotate(testKey(byte(2 + i%5))); err != nil && !errors.Is(err, ErrPreviousKeyPending) {
+			t.Fatalf("Rotate: %v", err)
+		}
+		v.DropPrevious()
+	}
+	close(stop)
+	<-done
 }

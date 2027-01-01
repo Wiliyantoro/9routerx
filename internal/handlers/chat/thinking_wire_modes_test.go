@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"9routerx/proxy/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/thinking"
 )
 
 // TestInjectProviderThinkingDialectKeys dispositions the operator-override keys
@@ -107,7 +107,7 @@ func TestInjectProviderThinkingDialectKeys(t *testing.T) {
 			for k, v := range tt.client {
 				m[k] = v
 			}
-			h.injectProviderThinking(context.Background(), "deepseek", m)
+			h.injectProviderThinkingMode(h.providerThinkingMode(context.Background(), "deepseek"), m, false, "deepseek", "")
 			if !reflect.DeepEqual(m, tt.want) {
 				t.Fatalf("body = %+v, want %+v", m, tt.want)
 			}

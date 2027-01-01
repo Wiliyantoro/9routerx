@@ -11,7 +11,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // resetLiveCatalog clears the process-wide cache and restores the real endpoints

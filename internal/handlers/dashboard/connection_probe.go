@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // Port of upstream src/app/api/providers/[id]/test/testUtils.js: a real probe
@@ -98,6 +98,10 @@ type probeOutcome struct {
 	message   string
 	refreshed bool
 	tokens    *oauth.TokenResult
+	// status is the upstream HTTP status when the probe received one. It lets
+	// persistProbeResult distinguish a quota 429 from an auth failure without
+	// parsing provider-specific error prose.
+	status int
 }
 
 // connectionProbeDo performs the outbound request of a connection test.
@@ -119,7 +123,7 @@ var connectionProbeDo = func(ctx context.Context, client *http.Client, method, r
 		client = defaultProbeClient
 	}
 	resp, err := client.Do(req)
-	if isProxyFailure(err, resp) {
+	if isProxyFailure(err, resp) && !proxyForbidsDirectProbe(client) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
@@ -388,7 +392,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 		poolID = psdStr(raw, "proxyPoolId")
 	}
 
-	var proxyURLStr string
+	var proxyURLStr, relaySecret string
 	edgeRelay := false
 	if poolID != "" {
 		if pool, err := h.Repo.GetProxyPool(poolID); err == nil && pool != nil && pool.IsActive {
@@ -397,6 +401,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 				return nil, "", fmt.Errorf("proxy pool %s has no usable url", poolID)
 			}
 			edgeRelay = pool.IsEdgeRelay()
+			relaySecret = pool.RelaySecret
 		}
 	}
 	if proxyURLStr == "" {
@@ -418,12 +423,14 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 		return nil, "", nil
 	}
 	if edgeRelay {
-		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw)), "", nil
+		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw), relaySecret), "", nil
 	}
 
 	parsed, err := url.Parse(proxyURLStr)
 	if err != nil {
-		return nil, "", nil
+		// Never echo proxyURLStr: a malformed proxy URL may still carry
+		// userinfo credentials.
+		return nil, "", fmt.Errorf("invalid proxy url")
 	}
 	tr := proxy.NewSafeTransport()
 	tr.Proxy = http.ProxyURL(parsed)
@@ -572,8 +579,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 		if err != nil {
 			return probeOutcome{message: err.Error()}
 		}
+		if status == http.StatusTooManyRequests {
+			return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+		}
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return probeOutcome{message: "Invalid API key or base URL"}
+			return probeOutcome{status: status, message: "Invalid API key or base URL"}
 		}
 		return probeOutcome{valid: true}
 	}
@@ -597,8 +607,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 		if err != nil {
 			return probeOutcome{message: err.Error()}
 		}
+		if status == http.StatusTooManyRequests {
+			return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+		}
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return probeOutcome{message: "Invalid API key or base URL"}
+			return probeOutcome{status: status, message: "Invalid API key or base URL"}
 		}
 		return probeOutcome{valid: true}
 	}
@@ -608,8 +621,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 	if err != nil {
 		return probeOutcome{message: err.Error()}
 	}
+	if status == http.StatusTooManyRequests {
+		return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+	}
 	if status < 200 || status >= 300 {
-		return probeOutcome{message: "Invalid API key or base URL"}
+		return probeOutcome{status: status, message: "Invalid API key or base URL"}
 	}
 	return probeOutcome{valid: true}
 }
@@ -1061,6 +1077,9 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 		raw["testStatus"] = "error"
 		raw["lastError"] = out.message
 		raw["lastErrorAt"] = time.Now().UTC().Format(time.RFC3339)
+		if out.status > 0 {
+			raw["errorCode"] = out.status
+		}
 	}
 
 	if out.refreshed && out.tokens != nil {

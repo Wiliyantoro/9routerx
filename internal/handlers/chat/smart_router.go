@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // Smart Router (System One) combo strategy, ported from upstream
@@ -416,12 +416,20 @@ func (h *ChatHandler) querySystemOneRouter(ctx context.Context, targetModel, sta
 	if conn != nil {
 		connID = conn.ID
 	}
-	if refreshed, _, rErr := h.RefreshOAuthTokenIfExpired(connID, apiKey); rErr == nil && refreshed != "" {
+	refreshed, _, rErr := h.RefreshOAuthTokenIfExpired(connID, apiKey)
+	if rErr != nil {
+		log.Warn("combo", "smart-router: OAuth token refresh error", "conn", connID, "error", rErr)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 	providerCfg, err := h.GetProviderConfig(modelInfo.Provider, connData)
-	if err != nil || providerCfg == nil {
+	if err != nil {
 		return nil, fmt.Errorf("router provider config: %w", err)
+	}
+	if providerCfg == nil {
+		return nil, fmt.Errorf("router provider config: provider %q returned no config", modelInfo.Provider)
 	}
 	if apiKey == "" && providerCfg.DefaultAPIKey != "" {
 		apiKey = providerCfg.DefaultAPIKey

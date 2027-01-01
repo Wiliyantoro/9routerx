@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 // RunLogMaxBytes is the cap the background log is trimmed to at open time.

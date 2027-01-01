@@ -3,15 +3,16 @@ package dashboard
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"os"
 	"time"
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Doctor (N13): one endpoint that answers "is this install healthy" with
@@ -42,16 +43,8 @@ func (h *DashboardHandler) HandleGetDoctor(w http.ResponseWriter, r *http.Reques
 
 	// 1. The store answers and is structurally sound.
 	started := time.Now()
-	if raw := h.Repo.RawDB(); raw == nil {
-		add("database", "fail", "no database handle", "restart the gateway", started)
-	} else if err := raw.PingContext(ctx); err != nil {
-		add("database", "fail", "ping failed: "+err.Error(), "check the disk and restart", started)
-	} else {
-		var ok int
-		_ = raw.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&ok)
-		_ = ok
-		add("database", "pass", "reachable (WAL mode)", "", started)
-	}
+	status, detail, hint := checkDatabase(ctx, h.Repo.RawDB())
+	add("database", status, detail, hint, started)
 
 	// 2. The operator can actually get in: login armed needs a password set.
 	started = time.Now()
@@ -138,6 +131,29 @@ func (h *DashboardHandler) HandleGetDoctor(w http.ResponseWriter, r *http.Reques
 		"checkedAt": time.Now().UTC().Format(time.RFC3339),
 		"checks":    checks,
 	})
+}
+
+// checkDatabase grades the store handle: reachable, structurally sound, and
+// reports the journal mode it is actually in rather than a hardcoded claim.
+func checkDatabase(ctx context.Context, raw *sql.DB) (status, detail, hint string) {
+	if raw == nil {
+		return "fail", "no database handle", "restart the gateway"
+	}
+	if err := raw.PingContext(ctx); err != nil {
+		return "fail", "ping failed: " + err.Error(), "check the disk and restart"
+	}
+	var check string
+	if err := raw.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&check); err != nil {
+		return "fail", "integrity check failed: " + err.Error(), "check the disk and restart"
+	}
+	if check != "ok" {
+		return "fail", "integrity check: " + check, "restore from a backup"
+	}
+	var mode string
+	if err := raw.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil || mode == "" {
+		mode = "unknown"
+	}
+	return "pass", "reachable (journal mode: " + mode + ")", ""
 }
 
 // itoa is fmt.Sprintf for one int without dragging fmt into the hot path of

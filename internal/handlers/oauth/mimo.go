@@ -11,14 +11,13 @@ import (
 	"encoding/base64"
 	json "encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"runtime"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 var (
@@ -72,8 +71,8 @@ func (h *OAuthHandler) HandleMimoExchange(w http.ResponseWriter, r *http.Request
 		CodeVerifier string `json:"codeVerifier"`
 		Name         string `json:"name"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	u, err := mimoDecryptCallback(body.CodeVerifier, body.Code)
 	if err != nil {

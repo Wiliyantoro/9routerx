@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // PoolRepo is the slice of *db.Repo the harvester needs, so the daemon does not

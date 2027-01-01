@@ -3,12 +3,18 @@ services:
   9routerx:
     build: .
     container_name: 9routerx
+    # M-07: publish on loopback only. To expose the dashboard to your LAN,
+    # change this to "192.168.1.10:20128:20128" (your host address) — or
+    # "0.0.0.0:20128:20128" if you really mean every interface — and keep the
+    # dashboard password + API keys strong. HOST=0.0.0.0 is set explicitly
+    # below because the process runs inside the container network.
     ports:
-      - "20128:20128"
+      - "127.0.0.1:20128:20128"
     volumes:
       - 9router-data:/data
     environment:
       - PORT=20128
+      - HOST=0.0.0.0
       - DATA_DIR=/data
       # Token saver toggles (all default off except RTK):
       # - RTK_ENABLED=true

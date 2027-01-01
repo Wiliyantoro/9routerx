@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proc"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proc"
 )
 
 // StartupTimeout bounds how long Start waits for the daemon to answer /health
@@ -207,21 +207,51 @@ func cleanupFailedStart(pid int, execPath string, startErr error, forceKill func
 // executable the pid file recorded, so a recycled PID can never turn this into
 // a kill against an unrelated process.
 func Stop() (StopResult, error) {
+	c := readClaim()
 	pid := RunningPID()
 	if pid == 0 {
 		return StopResult{Reason: "not_running"}, nil
 	}
 
 	if requestGracefulStop() && waitExit(pid, stopGraceMS) {
-		clearPID()
+		clearPIDClaim(c)
 		return StopResult{Stopped: true, PID: pid}, nil
+	}
+
+	// The claim was verified before the graceful attempt, which can take the
+	// whole stop window. Re-verify it right before signalling: the daemon may
+	// have exited, the PID may have been recycled, or a replacement may have
+	// claimed the file, and a stale signal would hit an unrelated process.
+	if !claimStillCurrent(c) {
+		clearPIDClaim(c)
+		if !proc.Alive(pid) {
+			return StopResult{Stopped: true, PID: pid}, nil
+		}
+		return StopResult{PID: pid}, fmt.Errorf("daemon.Stop: pid %d is no longer the daemon in the pid file", pid)
 	}
 
 	if !proc.Terminate(pid, stopGraceMS) {
 		return StopResult{PID: pid}, fmt.Errorf("daemon.Stop: pid %d ignored the stop request and could not be killed", pid)
 	}
-	clearPID()
+	clearPIDClaim(c)
 	return StopResult{Stopped: true, PID: pid}, nil
+}
+
+// claimStillCurrent reports whether the pid file still holds exactly the claim
+// that was verified, and that claim still owns its process.
+func claimStillCurrent(want claim) bool {
+	current := readClaim()
+	return current.pid == want.pid && current.exePath == want.exePath && current.owner()
+}
+
+// clearPIDClaim removes the pid file only while it still holds the given
+// claim, so a stop that raced a restart cannot erase the replacement's file.
+func clearPIDClaim(want claim) {
+	current := readClaim()
+	if current.pid != want.pid || current.exePath != want.exePath {
+		return
+	}
+	clearPID()
 }
 
 // requestGracefulStop asks the daemon to drain over the loopback HTTP endpoint

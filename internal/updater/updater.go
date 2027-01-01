@@ -21,24 +21,25 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/handoff"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/handoff"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/shutdown"
 	"net/url"
 )
 
 // CurrentVersion is the active 9routerx application version.
-// Can be overridden at build time via -ldflags "-X 9routerx/proxy/internal/updater.CurrentVersion=1.8.8"
+// Can be overridden at build time via -ldflags "-X github.com/yanstd888/9routerx/internal/updater.CurrentVersion=1.8.8"
 // Default fallback is read from version.json at init if not overridden.
-var CurrentVersion = "1.12.0"
+var CurrentVersion = "1.14.0"
 
 // DefaultUpdateURL is the primary remote version manifest URL.
 var DefaultUpdateURL = "https://raw.githubusercontent.com/yanstd888/9routerx/main/version.json"
@@ -415,6 +416,23 @@ func checkManifest(ctx context.Context, url string) (*UpdateInfo, error) {
 	if downloadURL == "" {
 		downloadURL = remote.DownloadURL
 	}
+	// SC-02: a manifest that advertises latestVersion X but points its
+	// download URLs at another tag is the ghost-manifest window (version.json
+	// bumped before its assets exist). Refuse the update rather than offer
+	// the previous release's binary as if it were the new one.
+	if hasUpdate && latestVersion != "" && len(remote.DownloadURLs) > 0 {
+		want := "v" + latestVersion + "/"
+		for key, u := range remote.DownloadURLs {
+			// Only release-asset URLs carry a tag to compare; mirrors and
+			// synthetic manifests without /releases/download/ are left alone.
+			if u == "" || !strings.Contains(u, "/releases/download/") {
+				continue
+			}
+			if !strings.Contains(u, want) {
+				return nil, fmt.Errorf("manifest advertises v%s but downloadUrls[%s] = %q does not point at that release", latestVersion, key, u)
+			}
+		}
+	}
 
 	// Digest precedence mirrors downloadUrls: the entry for THIS platform is
 	// authoritative, the legacy flat sha256 (the old contract's "digest of the
@@ -635,6 +653,15 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 		return fmt.Errorf("refusing to install %s: release carries no checksum", downloadURL)
 	}
 
+	// F-10: the anti-downgrade check belongs here, not only in the caller — a
+	// target version parsed out of the asset URL that is not newer than the
+	// running binary is refused unless the operator explicitly overrides it.
+	if target := targetVersionFromURL(downloadURL); target != "" && !allowUpdateDowngrade() {
+		if CompareVersions(target, strings.TrimPrefix(CurrentVersion, "v")) <= 0 {
+			return fmt.Errorf("refusing to install %s: version %s is not newer than the running %s (set ROUTER_ALLOW_UPDATE_DOWNGRADE=1 to override)", downloadURL, target, CurrentVersion)
+		}
+	}
+
 	updateProgressMu.Lock()
 	if updateInProgress {
 		updateProgressMu.Unlock()
@@ -724,6 +751,12 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 		_ = tmpFile.Close()
 		return fmt.Errorf("write binary to temp file: %w", err)
 	}
+	// F-09: flush the verified binary to stable storage before the swap, so a
+	// power loss right after the rename cannot leave a truncated executable.
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return fmt.Errorf("fsync binary temp file: %w", err)
+	}
 	_ = tmpFile.Close()
 
 	// Ensure executable permissions (0755)
@@ -740,6 +773,21 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 	_ = os.Remove(oldPath)
 	_ = os.Remove(newPath)
 
+	// F-09: on POSIX keep the fallback via a hardlink (no copy cost) and rename
+	// the verified temp binary over the active path in ONE step — there is no
+	// window where the executable is missing. Renaming over the running image
+	// fails on Windows, which keeps the move-aside sequence below.
+	if runtime.GOOS != "windows" {
+		if err := os.Link(execPath, oldPath); err == nil {
+			if err := os.Rename(tmpPath, execPath); err == nil {
+				syncDirBestEffort(dir)
+				log.Info("updater", "self-update applied (old binary preserved as fallback)", "binary", execPath, "fallback", oldPath)
+				return nil
+			}
+			_ = os.Remove(oldPath)
+		}
+	}
+
 	if err := os.Rename(execPath, oldPath); err != nil {
 		return fmt.Errorf("backup active binary: %w", err)
 	}
@@ -754,6 +802,7 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 		_ = os.Remove(newPath)
 		return fmt.Errorf("swap binary asset: %w", err)
 	}
+	syncDirBestEffort(dir)
 
 	// D9-FA-3: keep the .old backup on disk. The new binary has NOT been
 	// started yet — if it fails to launch (bad libc, missing .pgo asset,
@@ -1126,6 +1175,11 @@ func StartBackgroundCheck(ctx context.Context, initialAutoUpdate bool) {
 	interval := DefaultCheckInterval
 	if envHours := os.Getenv("AUTO_UPDATE_INTERVAL_HOURS"); envHours != "" {
 		if h, err := strconv.Atoi(envHours); err == nil && h > 0 {
+			// F-10: clamp to 1..720 hours so a huge value cannot overflow
+			// time.Duration and leave time.NewTicker with a non-positive period.
+			if h > 720 {
+				h = 720
+			}
 			interval = time.Duration(h) * time.Hour
 		}
 	}
@@ -1216,7 +1270,7 @@ func RestartSelf() {
 		return
 	}
 
-	spawn := func() {
+	spawn := func() bool {
 		cmd := exec.CommandContext(context.Background(), execPath, restartArgs()...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
@@ -1225,20 +1279,21 @@ func RestartSelf() {
 
 		if err := cmd.Start(); err != nil {
 			log.Error("updater", "spawn updated process failed", "error", err)
-			os.Exit(1)
+			return false
 		}
 
 		log.Info("updater", "replacement process started, old instance exiting", "pid", cmd.Process.Pid)
 		// Release the handle so the child is never killed with this process
 		// (Windows job control) and does not stay a zombie on POSIX.
 		_ = cmd.Process.Release()
+		return true
 	}
 
 	if handoff.Active() && handoff.Held() {
 		// The port stays bound in this process until the replacement serves
 		// on the same socket, so no request is refused in between.
 		shutdown.RestartAfterStop(func() {
-			if err := handoff.HandOver(config.ResolveDataDir(), spawn); err != nil {
+			if err := handoff.HandOver(config.ResolveDataDir(), func() { spawn() }); err != nil {
 				log.Error("updater", "handing the socket over failed", "error", err)
 			}
 			os.Exit(0)
@@ -1247,7 +1302,21 @@ func RestartSelf() {
 	}
 
 	shutdown.RestartAfterStop(func() {
-		spawn()
+		started := spawn()
+		// F-09 health gate: when an update left a .old fallback, the new binary
+		// has to answer /health before the old process exits for good. If it
+		// does not (crash on boot, truncated file), restore the fallback and
+		// start it instead of leaving the gateway dead.
+		if started {
+			if _, err := os.Stat(execPath + ".old"); err == nil {
+				if !waitForReplacementHealth() {
+					log.Error("updater", "replacement failed the health gate; restoring previous binary", "binary", execPath)
+					if restoreOldBinary(execPath) {
+						spawn()
+					}
+				}
+			}
+		}
 		os.Exit(0)
 	})
 }
@@ -1283,4 +1352,74 @@ func CompareVersions(v1, v2 string) int {
 // and a final release is always welcome.
 func autoApplyAllowed(current, latest string) bool {
 	return parseSemver(current).hasPrerelease() || !parseSemver(latest).hasPrerelease()
+}
+
+// downloadVersionRE extracts the release tag from a GitHub release asset URL
+// (…/download/v1.2.3/asset or …/v1.2.3/asset). URLs without a version segment
+// (mirrors, test servers) yield no match and skip the anti-downgrade check.
+var downloadVersionRE = regexp.MustCompile(`/v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-+]+)?)/`)
+
+func targetVersionFromURL(u string) string {
+	if m := downloadVersionRE.FindStringSubmatch(u); len(m) == 2 {
+		return m[1]
+	}
+	return ""
+}
+
+func allowUpdateDowngrade() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("ROUTER_ALLOW_UPDATE_DOWNGRADE")))
+	return v == "1" || v == "true"
+}
+
+// syncDirBestEffort flushes a directory entry after a rename (F-09). Errors are
+// ignored: some filesystems and Windows do not support fsync on a directory,
+// and the binary itself was already fsynced before the rename.
+func syncDirBestEffort(dir string) {
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
+}
+
+// restoreOldBinary puts the previous binary back after a failed health gate
+// (F-09) and reports whether the restore happened.
+func restoreOldBinary(execPath string) bool {
+	oldPath := execPath + ".old"
+	if _, err := os.Stat(oldPath); err != nil {
+		return false
+	}
+	if err := os.Rename(oldPath, execPath); err != nil {
+		return false
+	}
+	syncDirBestEffort(filepath.Dir(execPath))
+	return true
+}
+
+// updateHealthGateTimeout bounds how long a replacement binary gets to answer
+// /health after an update before the previous binary is restored (F-09).
+var updateHealthGateTimeout = 30 * time.Second
+
+// waitForReplacementHealth polls the local /health endpoint until it answers
+// 200 or the gate timeout passes.
+func waitForReplacementHealth() bool {
+	port := config.LoadConfig().Port
+	if port <= 0 {
+		port = config.DefaultPort
+	}
+	deadline := time.Now().Add(updateHealthGateTimeout)
+	url := fmt.Sprintf("http://127.0.0.1:%d/health", port)
+	for time.Now().Before(deadline) {
+		time.Sleep(500 * time.Millisecond)
+		resp, err := http.Get(url) //nolint:noctx // bounded probe loop with its own timeout
+		if err != nil {
+			continue
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			return true
+		}
+	}
+	return false
 }

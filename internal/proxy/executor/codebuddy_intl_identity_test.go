@@ -4,7 +4,7 @@ package executor
 import (
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // TestCodebuddyIntlIdentityUnified pins A1: every intl surface emits the same

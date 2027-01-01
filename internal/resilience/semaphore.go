@@ -88,6 +88,11 @@ type gate struct {
 	maxConcurrency int
 	queue          []*waiter
 	blockedUntil   time.Time
+	// refs counts callers currently holding this gate: in-flight slots, queued
+	// waiters and pending blocks. Guarded by semMu. cleanupGate will not drop a
+	// gate with a ref, so an acquirer that obtained it from gateFor can never
+	// end up running against an orphan while a new gate is created for the key.
+	refs int
 }
 
 // registry holds one gate per key.
@@ -103,11 +108,21 @@ func gateFor(key string, maxConcurrency int) *gate {
 		g.mu.Lock()
 		g.maxConcurrency = maxConcurrency
 		g.mu.Unlock()
+		g.refs++
 		return g
 	}
-	g := &gate{maxConcurrency: maxConcurrency}
+	g := &gate{maxConcurrency: maxConcurrency, refs: 1}
 	semGates[key] = g
 	return g
+}
+
+// unrefGate drops one caller's hold on g.
+func unrefGate(g *gate) {
+	semMu.Lock()
+	if g.refs > 0 {
+		g.refs--
+	}
+	semMu.Unlock()
 }
 
 // cleanupGate drops an idle gate so the registry does not grow forever. A gate
@@ -121,12 +136,17 @@ func cleanupGate(key string, g *gate) {
 		return
 	}
 	semMu.Lock()
-	// Re-check under the registry lock: a concurrent acquire may have taken it.
+	// Re-check under the registry lock: a concurrent acquire may have taken it,
+	// and a gate with a live reference must be kept.
+	if g.refs > 0 || semGates[key] != g {
+		semMu.Unlock()
+		return
+	}
 	g.mu.Lock()
 	stillIdle := g.running == 0 && len(g.queue) == 0 &&
 		(g.blockedUntil.IsZero() || time.Now().After(g.blockedUntil))
 	g.mu.Unlock()
-	if stillIdle && semGates[key] == g {
+	if stillIdle {
 		delete(semGates, key)
 	}
 	semMu.Unlock()
@@ -159,6 +179,7 @@ func Acquire(ctx context.Context, key string, opts SemaphoreOptions) (func(), er
 	// A full queue is refused outright rather than waiting for a timeout.
 	if len(g.queue) >= opts.MaxQueueSize {
 		g.mu.Unlock()
+		unrefGate(g)
 		return nil, fmt.Errorf("%w: queue full for %q", ErrSemaphoreCapacity, key)
 	}
 	w := &waiter{ready: make(chan func(), 1), seq: semaphoreSeq.Add(1)}
@@ -172,6 +193,7 @@ func Acquire(ctx context.Context, key string, opts SemaphoreOptions) (func(), er
 		return release, nil
 	case <-timer.C:
 		if g.removeWaiter(w) {
+			unrefGate(g)
 			return nil, fmt.Errorf("%w: timed out after %s for %q", ErrSemaphoreCapacity, opts.Timeout, key)
 		}
 		// The slot was granted in the same instant the timer fired: honour it
@@ -179,6 +201,7 @@ func Acquire(ctx context.Context, key string, opts SemaphoreOptions) (func(), er
 		return <-w.ready, nil
 	case <-ctx.Done():
 		if g.removeWaiter(w) {
+			unrefGate(g)
 			return nil, ctx.Err()
 		}
 		return <-w.ready, nil
@@ -213,6 +236,7 @@ func AcquireWeighted(ctx context.Context, key string, opts SemaphoreOptions, sha
 	}
 	if len(g.queue) >= opts.MaxQueueSize {
 		g.mu.Unlock()
+		unrefGate(g)
 		return nil, fmt.Errorf("%w: queue full for %q", ErrSemaphoreCapacity, key)
 	}
 	w := &waiter{ready: make(chan func(), 1), share: share, seq: semaphoreSeq.Add(1)}
@@ -226,11 +250,13 @@ func AcquireWeighted(ctx context.Context, key string, opts SemaphoreOptions, sha
 		return release, nil
 	case <-timer.C:
 		if g.removeWaiter(w) {
+			unrefGate(g)
 			return nil, fmt.Errorf("%w: timed out after %s for %q", ErrSemaphoreCapacity, opts.Timeout, key)
 		}
 		return <-w.ready, nil
 	case <-ctx.Done():
 		if g.removeWaiter(w) {
+			unrefGate(g)
 			return nil, ctx.Err()
 		}
 		return <-w.ready, nil
@@ -259,6 +285,7 @@ func makeRelease(key string, g *gate) func() {
 			g.running--
 			g.mu.Unlock()
 			drain(key, g)
+			unrefGate(g)
 			cleanupGate(key, g)
 		})
 	}
@@ -330,6 +357,7 @@ func Block(key string, duration time.Duration) {
 		defer timer.Stop()
 		<-timer.C
 		drain(key, g)
+		unrefGate(g)
 		cleanupGate(key, g)
 	}()
 }

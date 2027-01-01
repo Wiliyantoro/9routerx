@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"9routerx/proxy/internal/browserlogin"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/browserlogin"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Browser login for the web-cookie providers (N12): the same throwaway

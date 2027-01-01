@@ -40,11 +40,11 @@ AUTO_UPDATE ?= false
 # Build-epoch fingerprint injected into internal/brand (see
 # tools/scripts/README-markers.md): release binaries carry a stamp, developer
 # builds keep the empty default — both distinguishable on purpose.
-BUILD_EPOCH ?= $(strip $(shell date +%s 2>/dev/null))
+BUILD_EPOCH ?= $(strip $(shell git log -1 --format=%ct 2>/dev/null || date +%s 2>/dev/null))
 
 # Double quotes, not single: cmd.exe treats ' as a literal character, so the
 # single-quoted form passed a quoted symbol name straight to the linker.
-LDFLAGS := -s -w -X "9routerx/proxy/internal/updater.CurrentVersion=$(VERSION)" -X "9routerx/proxy/internal/brand.buildEpoch=$(BUILD_EPOCH)"
+LDFLAGS := -s -w -X "github.com/yanstd888/9routerx/internal/updater.CurrentVersion=$(VERSION)" -X "github.com/yanstd888/9routerx/internal/brand.buildEpoch=$(BUILD_EPOCH)"
 
 .PHONY: build build-optimized run dev version update test test-short test-live test-integration vet vet-integration bench bench-go cross mitm-enable mitm-disable mitm-status docker docker-build clean help web-build web-dev changelog-merge
 
@@ -255,10 +255,10 @@ cross: web-build
 	@cat SHA256SUMS.txt
 .PHONY: cross-one cross-tray-one $(CROSS_BUILD_TARGETS)
 cross-one:
-	go build -ldflags="$(LDFLAGS)" -o $(OUT) ./cmd/9routerx/
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$(LDFLAGS)" -o $(OUT) ./cmd/9routerx/
 
 cross-tray-one:
-	go build -ldflags="$(LDFLAGS)" -o $(OUT) ./cmd/9routerx-tray/
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$(LDFLAGS)" -o $(OUT) ./cmd/9routerx-tray/
 
 ## icons — regenerate the Windows icon assets from the logo
 #

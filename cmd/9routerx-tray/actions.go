@@ -11,9 +11,9 @@ import (
 	"runtime"
 	"time"
 
-	"9routerx/proxy/internal/daemon"
-	"9routerx/proxy/internal/proc"
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/proc"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // gatewayBinaryName mirrors cmd/9routerx's rename rule so an `opencode-go`

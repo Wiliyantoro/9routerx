@@ -8,12 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/securitylog"
 )
 
 // keypolicy_requests.go is the per-interval request cap of the serenhope

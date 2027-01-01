@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // ---- Codex Responses API SSE → Chat SSE ----
@@ -1213,7 +1213,7 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 		Model:      model,
 	}
 
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
 
 	var headersWritten bool

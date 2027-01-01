@@ -18,10 +18,10 @@ import (
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // mintDashboardAccessToken stores one live access token so the scope helpers
@@ -71,6 +71,7 @@ func TestLogin_LocalDefaultPasswordRotationStillWorks(t *testing.T) {
 
 	body := `{"password":"123456","newPassword":"operator-set"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
+	req.Host = "127.0.0.1:20128"
 	req.RemoteAddr = "127.0.0.1:1234"
 	rec := httptest.NewRecorder()
 	h.HandleAuthLogin(rec, req)
@@ -95,6 +96,7 @@ func TestLogin_ProxiedDefaultPasswordMustChange(t *testing.T) {
 	h := NewDashboardHandler(repo)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"password":"123456"}`))
+	req.Host = "127.0.0.1:20128"
 	req.RemoteAddr = "127.0.0.1:5555"
 	req.Header.Set("X-Forwarded-For", "203.0.113.10")
 	rec := httptest.NewRecorder()
@@ -275,7 +277,7 @@ func TestAutoBackupRestoreRequiresPasswordStepUp(t *testing.T) {
 	defer cleanup()
 	h := NewDashboardHandler(repo)
 	storePassword(t, repo, "step-up-pass")
-	if err := repo.SetAutoBackupConfig(context.Background(), db.AutoBackupConfig{Destination: t.TempDir()}); err != nil {
+	if err := repo.SetAutoBackupConfig(context.Background(), db.AutoBackupConfig{IntervalHours: 24, Destination: t.TempDir()}); err != nil {
 		t.Fatalf("seed config: %v", err)
 	}
 
@@ -424,6 +426,7 @@ func TestBackupCodeSingleUseUnderConcurrency(t *testing.T) {
 			<-start
 			req := httptest.NewRequest(http.MethodPost, "/api/auth/login",
 				strings.NewReader(`{"password":"s3cret-pass","code":"backup-code-1"}`))
+			req.Host = "127.0.0.1:20128"
 			rec := httptest.NewRecorder()
 			h.HandleAuthLogin(rec, req)
 			codes[i] = rec.Code

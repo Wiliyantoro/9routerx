@@ -41,11 +41,12 @@ func ParseIP(host string) net.IP {
 // addresses clouds and carriers actually use for internal services.
 var cidrBlocks = func() []*net.IPNet {
 	specs := []string{
-		"100.64.0.0/10",   // RFC6598 carrier-grade NAT; 100.100.100.200 is Alibaba's metadata service
-		"192.0.0.0/24",    // RFC6890 IETF protocol assignments, incl. Oracle's 192.0.0.192 metadata
-		"198.18.0.0/15",   // RFC2544 benchmark range, used by some VM host-internal networks
-		"192.88.99.0/24",  // deprecated 6to4 relay anycast
-		"198.51.100.0/24", // RFC5737 documentation ranges: never a real image host
+		"168.63.129.16/32", // Azure WireServer / platform DNS VIP: public space, no private-range predicate catches it (M-05)
+		"100.64.0.0/10",    // RFC6598 carrier-grade NAT; 100.100.100.200 is Alibaba's metadata service
+		"192.0.0.0/24",     // RFC6890 IETF protocol assignments, incl. Oracle's 192.0.0.192 metadata
+		"198.18.0.0/15",    // RFC2544 benchmark range, used by some VM host-internal networks
+		"192.88.99.0/24",   // deprecated 6to4 relay anycast
+		"198.51.100.0/24",  // RFC5737 documentation ranges: never a real image host
 		"203.0.113.0/24",
 		"::/128",         // unspecified
 		"64:ff9b:1::/48", // RFC8215 local-use NAT64

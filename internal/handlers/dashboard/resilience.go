@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/resilience"
 )
 
 // Provider-level resilience status for the dashboard.

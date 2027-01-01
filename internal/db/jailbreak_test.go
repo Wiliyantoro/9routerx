@@ -35,6 +35,23 @@ func TestJailbreakDocRoundTrip(t *testing.T) {
 	}
 }
 
+func TestJailbreakPresetExistsChecksLegacyDefaultKey(t *testing.T) {
+	repo := newSettingsRepo(t)
+	if _, err := repo.db.Exec(
+		`INSERT INTO kv (scope, key, value) VALUES (?, ?, ?)`,
+		jailbreakScope, jailbreakDocPrefix+"default", `{"id":"default","prompt":"legacy"}`,
+	); err != nil {
+		t.Fatalf("seed legacy default: %v", err)
+	}
+	exists, err := repo.JailbreakPresetExists("default")
+	if err != nil {
+		t.Fatalf("exists: %v", err)
+	}
+	if !exists {
+		t.Fatal("JailbreakPresetExists(default) = false, want true for the legacy doc:default row GetJailbreakPreset reads")
+	}
+}
+
 func TestJailbreakModelToggleOptIn(t *testing.T) {
 	repo := newSettingsRepo(t)
 

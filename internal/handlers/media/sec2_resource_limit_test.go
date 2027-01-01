@@ -13,9 +13,9 @@ import (
 	json "encoding/json/v2"
 	"github.com/gorilla/websocket"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // refillingReader serves n repeated bytes without allocating them, so a test
@@ -131,7 +131,7 @@ func TestSec2_CodexImageStreamDropsOversizedFrame(t *testing.T) {
 	}
 	stream.WriteString("\ndata: \"end\"]}\n\n")
 
-	image, _ := parseCodexImageStream(strings.NewReader(stream.String()))
+	image, _, _ := parseCodexImageStream(strings.NewReader(stream.String()))
 	if image != "small" {
 		t.Fatalf("image = %q, want the small frame: the oversized frame must be dropped", image)
 	}

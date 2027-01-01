@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // isolateDataDir points the package's data dir at a temp directory for the

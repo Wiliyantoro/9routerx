@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // TestDecideStop_SupervisedSendsNoToken is C3's positive half: the four

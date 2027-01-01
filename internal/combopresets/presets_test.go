@@ -4,7 +4,7 @@ package combopresets
 import (
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // claudeExpectedCount derives the preset total from the same three sources the

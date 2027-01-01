@@ -2,11 +2,11 @@
 package executor
 
 import (
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/translator"
 	"context"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/translator"
 	"io"
 	"net/http"
 	"net/http/httptest"

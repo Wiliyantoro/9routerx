@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/resilience"
 )
 
 // TestHandleUpdateSettingsPushesAdmissionBounds pins the live update: a

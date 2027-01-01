@@ -2,17 +2,18 @@
 package dashboard
 
 import (
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/updater"
 	"context"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/updater"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -299,11 +300,40 @@ func connectionSecretHint(data map[string]any) string {
 // secret material, and a proxy URL's userinfo is exactly that.
 func maskURLUserInfo(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
+	if err != nil {
+		return stripUserInfo(raw)
+	}
+	if u.User == nil {
 		return raw
 	}
 	u.User = url.User("***")
 	return u.String()
+}
+
+// stripUserInfo drops the userinfo section of a URL the parser rejected.
+// url.Parse returns a nil URL on malformed input, so the raw value is all
+// there is; cut everything between the scheme separator and the last '@'
+// before the first '/', '?' or '#'. A value with no scheme separator but an
+// '@' collapses to a constant marker, since its userinfo cannot be located.
+func stripUserInfo(raw string) string {
+	sep := strings.Index(raw, "://")
+	if sep < 0 {
+		if strings.Contains(raw, "@") {
+			return "***"
+		}
+		return raw
+	}
+	rest := raw[sep+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority := rest[:end]
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return raw
+	}
+	return raw[:sep+3] + authority[at+1:] + rest[end:]
 }
 
 // sanitizeProviderConnection mirrors upstream sanitize(): only safe fields,
@@ -346,7 +376,7 @@ func sanitizeProviderConnection(c *models.ProviderConnection) map[string]any {
 		// badges (⏱), quota/rate-limit panels, model assignment. Secret
 		// keys (apiKey/accessToken/refreshToken/authToken/...) stay dropped.
 		"backoffLevel", "rateLimitedUntil", "rateLimit", "rateLimitsByModel",
-		"freebuffModel", "assignedModel", "freebucks",
+		"freebuffModel", "assignedModel", "freebucks", "scheduleWeight",
 	} {
 		if v, ok := data[f]; ok && v != nil {
 			if f == "lastError" {
@@ -390,13 +420,15 @@ func sanitizeProviderConnection(c *models.ProviderConnection) map[string]any {
 			"profileArn", "accessKeyId", "profile",
 		} {
 			if v, ok := psd[f]; ok && v != nil {
-				if f == "connectionProxyUrl" {
-					if s, isStr := v.(string); isStr {
-						out[f] = maskURLUserInfo(s)
-						continue
-					}
+				// Any of these can carry a URL with userinfo (baseUrl,
+				// azureEndpoint, resourceUrl, gheUrl, connectionProxyUrl, ...).
+				// Mask every string instead of keeping a field list that the
+				// next URL field would silently fall out of.
+				if s, isStr := v.(string); isStr {
+					out[f] = maskURLUserInfo(s)
+				} else {
+					out[f] = v
 				}
-				out[f] = v
 			}
 		}
 		if len(out) > 0 {
@@ -534,6 +566,37 @@ func isCompatibleNodeProviderID(providerID string) bool {
 	return strings.HasPrefix(providerID, "openai-compatible-") ||
 		strings.HasPrefix(providerID, "anthropic-compatible-") ||
 		strings.HasPrefix(providerID, "custom-embedding-")
+}
+
+// mergeConnectionPayload returns the MutateConnectionData callback used when a
+// create overwrites an existing row: the stored payload is replaced by the
+// incoming one, except that a proxy-pool binding the caller did not mention is
+// kept. The login modal never carries proxyPoolId, so a plain overwrite unbound
+// the operator's pool after every re-login; an explicit unbind goes through the
+// edit path. The callback can run again after a SQLITE_BUSY retry, so it
+// rebuilds its map from scratch instead of editing the previous attempt's.
+func mergeConnectionPayload(dataStr string, hasProxyPoolField bool) func(map[string]any) error {
+	return func(fields map[string]any) error {
+		next := make(map[string]any)
+		if err := json.Unmarshal([]byte(dataStr), &next); err != nil {
+			return fmt.Errorf("decode connection data: %w", err)
+		}
+		if _, inData := next["proxyPoolId"]; !hasProxyPoolField && !inData {
+			if prevPool, _ := fields["proxyPoolId"].(string); strings.TrimSpace(prevPool) != "" {
+				next["proxyPoolId"] = prevPool
+				if prevPSD, ok := fields["providerSpecificData"].(map[string]any); ok {
+					if prevPSDPool, _ := prevPSD["proxyPoolId"].(string); strings.TrimSpace(prevPSDPool) != "" {
+						mergeMapField(next, "providerSpecificData", map[string]any{"proxyPoolId": prevPSDPool})
+					}
+				}
+			}
+		}
+		clear(fields)
+		for key, value := range next {
+			fields[key] = value
+		}
+		return nil
+	}
 }
 
 // HandleCreateConnection handles POST /api/connections.
@@ -679,46 +742,6 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 		return
 	}
 
-	// preserveUnmentionedProxyPool keeps a stored proxy-pool binding when the
-	// incoming payload does not mention one. A re-login (re-OAuth, re-key) posts
-	// the connection's identity and a fresh credential, but the login modal
-	// never carries proxyPoolId — so the overwrite below used to write a data
-	// blob without it and the operator's configured pool came back as "none"
-	// after every login. An explicit unbind (proxyPoolId: null on the edit path)
-	// goes through HandleUpdateConnection, not here, so omission on a create
-	// means "leave it as it was".
-	preserveUnmentionedProxyPool := func(existingData string) string {
-		if hasProxyPoolField {
-			return dataStr
-		}
-		var prev map[string]any
-		if existingData == "" || json.Unmarshal([]byte(existingData), &prev) != nil {
-			return dataStr
-		}
-		prevPool, _ := prev["proxyPoolId"].(string)
-		if strings.TrimSpace(prevPool) == "" {
-			return dataStr
-		}
-		var merged map[string]any
-		if json.Unmarshal([]byte(dataStr), &merged) != nil || merged == nil {
-			return dataStr
-		}
-		if _, has := merged["proxyPoolId"]; has {
-			return dataStr
-		}
-		merged["proxyPoolId"] = prevPool
-		if psd, ok := prev["providerSpecificData"].(map[string]any); ok {
-			prevPSDPool, _ := psd["proxyPoolId"].(string)
-			if strings.TrimSpace(prevPSDPool) != "" {
-				mergeMapField(merged, "providerSpecificData", map[string]any{"proxyPoolId": prevPSDPool})
-			}
-		}
-		if encoded, err := json.Marshal(merged); err == nil {
-			return string(encoded)
-		}
-		return dataStr
-	}
-
 	// A create that reuses a name that is already in use used to replace the
 	// stored key without a word: a script naming rows "Key 1", "Key 2", … kept
 	// the existing pool entries and handed back a success. A caller that means
@@ -745,7 +768,19 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 			// Overwriting rewrites the row in place, keeping its id and its
 			// place in the rotation; adding a second row with the same name would
 			// leave the account picker with two candidates it cannot tell apart.
-			if err := h.Repo.ReplaceProviderConnectionPayload(existing.ID, name, preserveUnmentionedProxyPool(existing.Data)); err != nil {
+			// The merge runs against the row as stored inside one transaction:
+			// the pool binding read from a snapshot taken earlier could
+			// otherwise carry a stale payload over a concurrent token refresh.
+			if rawData != "" {
+				connName := ""
+				if existing.Name != nil {
+					connName = *existing.Name
+				}
+				err = h.Repo.ReplaceProviderConnectionPayload(existing.ID, connName, rawData)
+			} else {
+				err = h.Repo.MutateConnectionData(existing.ID, mergeConnectionPayload(dataStr, hasProxyPoolField))
+			}
+			if err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
@@ -789,7 +824,16 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			if err := h.Repo.ReplaceProviderConnectionPayload(dup.ID, connectionDisplayName(dup), preserveUnmentionedProxyPool(dup.Data)); err != nil {
+			if rawData != "" {
+				connName := ""
+				if dup.Name != nil {
+					connName = *dup.Name
+				}
+				err = h.Repo.ReplaceProviderConnectionPayload(dup.ID, connName, rawData)
+			} else {
+				err = h.Repo.MutateConnectionData(dup.ID, mergeConnectionPayload(dataStr, hasProxyPoolField))
+			}
+			if err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
@@ -895,6 +939,34 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	hasAPIKey := newAPIKey != ""
 	a, hasIsActive := rawBody["isActive"].(bool)
 
+	// Weighted credential scheduling (B8): an integer weight stored in the
+	// connection data blob (0 excludes the connection from rotation, absent =
+	// egalitarian weight 1). null or "" clears the weight; a negative or
+	// fractional value is refused instead of silently truncated.
+	var scheduleWeight *int
+	hasScheduleWeight := false
+	if sw, present := rawBody["scheduleWeight"]; present {
+		hasScheduleWeight = true
+		switch v := sw.(type) {
+		case nil:
+		case string:
+			if strings.TrimSpace(v) != "" {
+				handlerutil.WriteJSONError(w, http.StatusBadRequest, "scheduleWeight must be a non-negative integer or null")
+				return
+			}
+		case float64:
+			if v < 0 || v != math.Trunc(v) {
+				handlerutil.WriteJSONError(w, http.StatusBadRequest, "scheduleWeight must be a non-negative integer or null")
+				return
+			}
+			w := int(v)
+			scheduleWeight = &w
+		default:
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "scheduleWeight must be a non-negative integer or null")
+			return
+		}
+	}
+
 	// Upstream normalizeProxyPoolUpdate: null/""/"__none__" unbinds, anything
 	// else must reference an existing pool.
 	proxyPoolID := ""
@@ -923,7 +995,7 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	}
 
 	// Fast path: if only updating active status
-	if hasIsActive && !hasName && !hasPriority && !hasData && !hasPSD && !hasAssignedModel && !hasProxyPool && !hasAPIKey {
+	if hasIsActive && !hasName && !hasPriority && !hasData && !hasPSD && !hasAssignedModel && !hasProxyPool && !hasAPIKey && !hasScheduleWeight {
 		// Write-ahead audit with the state the toggle came from.
 		h.recordAudit(r, AuditActionUpdateConnection, id,
 			connectionAuditState(existing), map[string]any{"isActive": a})
@@ -955,7 +1027,11 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	}
 
 	dataStr := existing.Data
-	if hasData || hasPSD || hasAssignedModel || hasProxyPool || hasAPIKey {
+	// dataOpaque marks a submitted `data` payload that is not a JSON object.
+	// Like create, the update stores such a legacy payload verbatim, so the
+	// dataMap re-encode below must not overwrite it.
+	dataOpaque := false
+	if hasData || hasPSD || hasAssignedModel || hasProxyPool || hasAPIKey || hasScheduleWeight {
 		dataMap := make(map[string]any)
 		if existing.Data != "" {
 			_ = json.Unmarshal([]byte(existing.Data), &dataMap)
@@ -977,6 +1053,7 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 					}
 				} else {
 					dataStr = d
+					dataOpaque = true
 				}
 			case map[string]any:
 				for k, v := range d {
@@ -1026,6 +1103,14 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 			}
 		}
 
+		if hasScheduleWeight {
+			if scheduleWeight == nil {
+				delete(dataMap, "scheduleWeight")
+			} else {
+				dataMap["scheduleWeight"] = *scheduleWeight
+			}
+		}
+
 		if hasProxyPool {
 			// Write both locations: upstream keeps the binding in
 			// providerSpecificData.proxyPoolId, while this backend's chat
@@ -1041,8 +1126,10 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 			}
 		}
 
-		if b, err := json.Marshal(dataMap); err == nil {
-			dataStr = string(b)
+		if !dataOpaque {
+			if b, err := json.Marshal(dataMap); err == nil {
+				dataStr = string(b)
+			}
 		}
 	}
 
@@ -1610,26 +1697,9 @@ func (h *DashboardHandler) writeConnectionModels(w http.ResponseWriter, r *http.
 		})
 		return
 	}
-	// Cline / ClinePass publish live catalogues on their own host rather than a
-	// plain /models URL, and the two namespaces are disjoint, so the branch
-	// resolves which connection it is before fetching.
-	if isClineFamily(conn.Provider) {
-		items, warning, ferr := fetchClineModels(r.Context(), conn.Provider, conn.Data, clineCatalogTimeout)
-		if ferr != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadGateway, "failed to fetch Cline models: "+ferr.Error())
-			return
-		}
-		payload := map[string]any{
-			"provider":     conn.Provider,
-			"connectionId": conn.ID,
-			"models":       items,
-		}
-		if warning != "" {
-			payload["warning"] = warning
-		}
-		handlerutil.WriteJSON(w, http.StatusOK, payload)
-		return
-	}
+	// Cline / ClinePass are handled above: the earlier branch returns on every
+	// path (missing token, transport error, non-200, success), so a second
+	// branch here was unreachable.
 	// Qoder's catalogue lives behind a COSY-signed gateway endpoint rather than
 	// a plain /models URL, so it needs its own branch.
 	if conn.Provider == "qoder" || conn.Provider == "qoder-cn" || conn.Provider == "qoder-team" {

@@ -2,8 +2,8 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/resilience"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/resilience"
 	"net/http"
 	"net/http/httptest"
 	"strings"

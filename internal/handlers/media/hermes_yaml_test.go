@@ -98,6 +98,25 @@ func TestAuxRoles_UpsertCreatesSectionAndKeepsSiblings(t *testing.T) {
 	}
 }
 
+func TestAuxRoles_UpsertAtEOFWithoutTrailingNewline(t *testing.T) {
+	yaml := upsertHermesAuxRole("", "compression", buildAuxRoleBlock("compression", "p/m", "http://x/v1"))
+	// Hand-edited files may end mid-line; the role block must not be glued
+	// onto the last value.
+	yaml = strings.TrimSuffix(yaml, "\n")
+	yaml = upsertHermesAuxRole(yaml, "review", buildAuxRoleBlock("review", "p/r", "http://y/v1"))
+
+	roles := parseHermesAuxRoles(yaml)
+	if len(roles) != 2 {
+		t.Fatalf("want 2 roles, got %d: %+v\n%q", len(roles), roles, yaml)
+	}
+	if roles["compression"].Model == nil || *roles["compression"].Model != "p/m" {
+		t.Errorf("compression model = %v, want p/m", roles["compression"].Model)
+	}
+	if roles["review"].Model == nil || *roles["review"].Model != "p/r" {
+		t.Errorf("review model = %v, want p/r", roles["review"].Model)
+	}
+}
+
 func TestRemoveHermesAuxRole_DropsSectionWhenEmpty(t *testing.T) {
 	yaml := upsertHermesAuxRole("telemetry: false\n", "compression", buildAuxRoleBlock("compression", "p/m", "http://x/v1"))
 	got := removeHermesAuxRole(yaml, "compression")

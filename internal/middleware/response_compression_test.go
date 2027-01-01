@@ -34,6 +34,27 @@ func runCompress(t *testing.T, gateOn, acceptGzip bool, ct, body string) *httpte
 	return rec
 }
 
+// A handler that already encoded the body (pre-compressed static assets) must
+// not be gzipped again and relabelled.
+func TestResponseCompressionSkipsPreEncodedBody(t *testing.T) {
+	t.Setenv("9ROUTERX_RESPONSE_COMPRESSION", "1")
+	body := bigBody()
+	h := ResponseCompression(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "br")
+		_, _ = w.Write([]byte(body))
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Content-Encoding"); got != "br" {
+		t.Fatalf("Content-Encoding = %q, want br (relabelled or double-encoded)", got)
+	}
+	if rec.Body.String() != body {
+		t.Error("pre-encoded body was altered")
+	}
+}
+
 // TestResponseCompression pins A10's negotiation contract.
 func TestResponseCompression(t *testing.T) {
 	t.Run("gate off leaves body plain", func(t *testing.T) {

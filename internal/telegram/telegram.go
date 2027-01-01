@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // botTokenPattern is Telegram's bot-token shape: a numeric bot id, a colon,

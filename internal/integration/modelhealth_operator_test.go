@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"9routerx/proxy/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
 )
 
 // The two invariants the maintainer's review of #687 called out, driven through

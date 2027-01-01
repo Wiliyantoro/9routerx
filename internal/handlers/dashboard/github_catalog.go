@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // GitHub Copilot model catalogue.

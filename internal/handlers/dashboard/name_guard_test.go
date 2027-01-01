@@ -264,4 +264,70 @@ func TestGuardNameCollision(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("a failed alias lookup refuses the write instead of assuming no alias", func(t *testing.T) {
+		h, cleanup := seed(t)
+		defer cleanup()
+
+		// Closing the handle is the one way to make the alias read fail without
+		// a seam in the concrete repo. The guard must answer 500: treating the
+		// error as "no alias" would let the combo write proceed and leave the
+		// new combo unreachable behind the alias it never saw.
+		if err := h.Repo.RawDB().Close(); err != nil {
+			t.Fatalf("close db: %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		if !h.guardNameCollision(rec, nsCombo, "fresh-combo") {
+			t.Fatal("guardNameCollision = false, want true after a failed lookup")
+		}
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body %s)", rec.Code, rec.Body)
+		}
+	})
+}
+
+// A failed lookup must refuse the write, not read as "no conflict": the guard is
+// the only thing keeping a bare name from being written into both spaces, so an
+// unreadable repo has to fail closed with a 500 instead of letting the write
+// through unguarded.
+func TestGuardNameCollision_LookupErrorRefusesTheWrite(t *testing.T) {
+	tests := []struct {
+		name   string
+		method string
+		target string
+		body   string
+	}{
+		{"alias write, combo lookup fails", http.MethodPut, "/api/models/alias",
+			`{"model":"openai/gpt-4o","alias":"fresh-name"}`},
+		{"combo write, alias lookup fails", http.MethodPost, "/api/combos",
+			`{"id":"c9","name":"fresh-name","models":["oc/space-bunny-free"]}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, cleanup := setupTestDB(t)
+			defer cleanup()
+			h := NewDashboardHandler(repo)
+			router := chi.NewRouter()
+			router.Route("/api", func(r chi.Router) {
+				r.Put("/models/alias", h.HandleSetModelAlias)
+				r.Post("/combos", h.HandleCreateCombo)
+			})
+
+			// A closed pool makes every later read fail, which is the DB read
+			// failure the guard used to swallow.
+			if err := repo.RawDB().Close(); err != nil {
+				t.Fatalf("close db: %v", err)
+			}
+
+			req := httptest.NewRequest(tt.method, tt.target, bytes.NewReader([]byte(tt.body)))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500 (body %s)", rec.Code, rec.Body)
+			}
+		})
+	}
 }

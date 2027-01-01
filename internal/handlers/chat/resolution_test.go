@@ -5,8 +5,8 @@ import (
 	json "encoding/json/v2"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
 )
 
 func TestNewChatHandler_DefaultsAllOff(t *testing.T) {

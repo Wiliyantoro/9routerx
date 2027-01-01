@@ -97,8 +97,8 @@ func fetchMiniMaxCodeUsage(ctx context.Context, provider, accessToken, userID st
 				"resetAt": nil, "message": wErr.Error(),
 			}
 		}
-		for _, w := range windows {
-			quotas[w.name] = w
+		for name, quota := range miniMaxCodePlanQuotas(windows) {
+			quotas[name] = quota
 		}
 	}
 	if len(quotas) == 0 {
@@ -412,7 +412,19 @@ func checkMiniMaxCodeEnvelope(env map[string]any, what string) (map[string]any, 
 type miniMaxCodeWindow struct {
 	name      string
 	remaining float64
-	resetAt   any
+	resetAt   string
+}
+
+// miniMaxCodePlanQuotas renders M Plan windows as dashboard quota rows. A
+// window struct has only unexported fields, so it must be converted here: JSON
+// would encode it as an empty object and the dashboard would silently lose
+// every window.
+func miniMaxCodePlanQuotas(windows []miniMaxCodeWindow) map[string]any {
+	out := make(map[string]any, len(windows))
+	for _, w := range windows {
+		out[w.name] = usageQuota(100-w.remaining, 100, w.resetAt)
+	}
+	return out
 }
 
 // miniMaxCodePlanWindows reads the M Plan's rate windows from

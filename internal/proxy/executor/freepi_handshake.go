@@ -32,11 +32,13 @@ import (
 // the account warm without re-hitting the ad endpoint on every request.
 var freepiAdBaseFor = freepiAdBase
 
+// freepiImpFireTimeout bounds the imp_url GET. A var so tests can shorten it.
+var freepiImpFireTimeout = 4 * time.Second
+
 const (
 	freepiHandshakeTTL     = 55 * time.Minute
 	freepiSessionIdleTTL   = 6 * time.Hour
 	freepiClientVersionTTL = 6 * time.Hour
-	freepiImpFireTimeout   = 4 * time.Second
 	freepiImpReportTimeout = 5 * time.Second
 	freepiHandshakeTimeout = 6 * time.Second
 	freepiAdBase           = "https://api.freepi.ai"
@@ -97,7 +99,10 @@ func FreepiLaunchSessionHandshake(ctx context.Context, client *http.Client, toke
 		return false
 	}
 	if impURL != "" {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, impURL, nil)
+		// Bound the imp fire: the handshake is fire-and-forget and the caller's
+		// context may outlive the request that triggered it.
+		ictx, ictxCancel := context.WithTimeout(ctx, freepiImpFireTimeout)
+		req, err := http.NewRequestWithContext(ictx, http.MethodGet, impURL, nil)
 		if err == nil {
 			req.Header.Set("Authorization", "Bearer "+clean)
 			resp, err := client.Do(req)
@@ -105,6 +110,7 @@ func FreepiLaunchSessionHandshake(ctx context.Context, client *http.Client, toke
 				_ = resp.Body.Close()
 			}
 		}
+		ictxCancel()
 	}
 	freepiReportImpression(ctx, client, clean, sid, adID, clickToken, impURL != "")
 	freepiStampLaunch(key, sid)

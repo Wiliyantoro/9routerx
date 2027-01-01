@@ -43,10 +43,10 @@
   {/if}
   <span class="min-w-0 truncate">{label}</span>
   {#if vision}
-    <Eye class={isAdded ? 'w-3 h-3 text-white/90 shrink-0' : 'w-3 h-3 text-blue-500 shrink-0'} title={t('Vision — Supports image input')} />
+    <span title={t('Vision — Supports image input')} class="inline-flex"><Eye class={isAdded ? 'w-3 h-3 text-white/90 shrink-0' : 'w-3 h-3 text-blue-500 shrink-0'} /></span>
   {/if}
   {#if reasoning}
-    <Brain class={isAdded ? 'w-3 h-3 text-white/90 shrink-0' : 'w-3 h-3 text-amber-500 shrink-0'} title={t('Reasoning / Thinking')} />
+    <span title={t('Reasoning / Thinking')} class="inline-flex"><Brain class={isAdded ? 'w-3 h-3 text-white/90 shrink-0' : 'w-3 h-3 text-amber-500 shrink-0'} /></span>
   {/if}
   {#if deprecated}
     <span

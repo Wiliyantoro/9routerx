@@ -6,9 +6,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // HandleGetVaultStatus handles GET /api/vault/status.
@@ -29,6 +30,12 @@ func (h *DashboardHandler) HandleGetVaultStatus(w http.ResponseWriter, r *http.R
 		"plaintextCount": plaintext,
 	})
 }
+
+// vaultRotationMu serializes rotations. Two admitted requests must not advance
+// the key slots under each other: a rewrap pass acknowledges rows for the
+// rotation that started it, and a later request could retire both of its keys
+// before it commits.
+var vaultRotationMu sync.Mutex
 
 // HandleRotateVault handles POST /api/vault/rotate.
 //
@@ -71,23 +78,58 @@ func (h *DashboardHandler) HandleRotateVault(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	rewrapped, failures, err := h.Repo.RewrapConnectionDEKs(v, newKey)
-	if err != nil {
-		if errors.Is(err, vault.ErrDisabled) {
-			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+	vaultRotationMu.Lock()
+	defer vaultRotationMu.Unlock()
+
+	// Rotate first: the old key moves to the previous slot, so every row stays
+	// readable under one of the two keys at every point. Rewrapping first would
+	// write rows under newKey while the vault still held only the old key, and
+	// an error or crash before the rotate would lose them for good.
+	if err := v.Rotate(newKey); err != nil {
+		if errors.Is(err, vault.ErrPreviousKeyPending) {
+			handlerutil.WriteJSONError(w, http.StatusConflict,
+				err.Error()+". Submit the current key to finish rewrapping and retire it, then rotate again.")
 			return
 		}
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if err := v.Rotate(newKey); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+
+	// From here the new key is active: a failure must say so, or an operator
+	// could restart with only the old environment key and lose every write
+	// accepted under the new one.
+	rewrapped, failures, err := h.Repo.RewrapConnectionDEKs(v, newKey)
+	if err == nil {
+		var sessionRewrapped int
+		var sessionFailures []string
+		sessionRewrapped, sessionFailures, err = h.Repo.RewrapSessionDEKs(v, newKey)
+		rewrapped += sessionRewrapped
+		failures = append(failures, sessionFailures...)
+	}
+	if err != nil {
+		if errors.Is(err, vault.ErrDisabled) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError,
+			"the new master key is active; persist it as ROUTER_MASTER_KEY and retry the rewrap: "+err.Error())
 		return
 	}
+	if len(failures) == 0 {
+		// Every sealed row now opens under the new key, so the old one can go:
+		// keeping it would block the next rotation.
+		v.DropPrevious()
+	}
 
+	status := "ok"
+	if len(failures) > 0 {
+		status = "partial"
+	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"status":    "ok",
-		"rewrapped": rewrapped,
-		"failures":  failures,
+		"status":          status,
+		"rewrapped":       rewrapped,
+		"failures":        failures,
+		"keyActive":       true,
+		"previousRetired": len(failures) == 0,
 	})
 }

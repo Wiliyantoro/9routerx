@@ -4,15 +4,15 @@ package dashboard
 import (
 	"io"
 
-	"9routerx/proxy/internal/db"
 	"bytes"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/codexquota"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/codexquota"
 )
 
 // insertResetCreditConn seeds a provider connection the reset-credit handlers
@@ -249,6 +249,52 @@ func TestCodexResetCreditUpstreamAuthFailureIsNotA401(t *testing.T) {
 			}
 			if rec.Code != http.StatusBadGateway {
 				t.Errorf("upstream %d surfaced as %d, want 502", upstream, rec.Code)
+			}
+		})
+	}
+}
+
+// A malformed or oversized consume body used to leave the selection token
+// empty, and an empty token redeems the first available credit. Both shapes
+// must be refused before the redeem call.
+func TestCodexResetCreditConsumeRejectsMalformedBody(t *testing.T) {
+	oversized, _ := json.Marshal(map[string]string{
+		"selectionToken": "c1",
+		"idempotencyKey": string(bytes.Repeat([]byte("k"), 9*1024)),
+	})
+	tests := []struct {
+		name string
+		body []byte
+	}{
+		{name: "invalid json", body: []byte(`{"selectionToken":`)},
+		{name: "oversized", body: oversized},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, cleanup := setupSettingsTestDB(t)
+			defer cleanup()
+			router := setupTestRouter(repo)
+
+			var upstreamCalls int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				upstreamCalls++
+				w.Write([]byte(`{"credits":[{"credit_id":"c1"}],"outcome":"reset"}`))
+			}))
+			defer srv.Close()
+			pointCodexResetURLs(t, srv.URL)
+			insertResetCreditConn(t, repo, "codex-1", "codex", "oauth", codexOAuthData("tok-1", "acct-1"))
+
+			req := httptest.NewRequest(http.MethodPost, "/api/usage/codex-1/reset-credits/consume", bytes.NewReader(tc.body))
+			req.Header.Set(cliTokenHeader, auth.CLIToken())
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+			}
+			if upstreamCalls != 0 {
+				t.Errorf("ConsumeResetCredit reached upstream %d times, want 0", upstreamCalls)
 			}
 		})
 	}

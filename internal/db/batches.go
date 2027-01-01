@@ -13,6 +13,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// ErrBatchNotCancellable is the sentinel for a batch that is missing or already
+// in a terminal state (F5): the HTTP layer matches it with errors.Is instead of
+// comparing an error string.
+var ErrBatchNotCancellable = errors.New("CancelBatch: batch not found or not cancellable")
+
 type Batch struct {
 	ID               string         `json:"id"`
 	InputFileID      string         `json:"input_file_id"`
@@ -121,11 +126,14 @@ func (r *Repo) ListBatches(ctx context.Context, filter BatchFilter) ([]*Batch, e
 	}
 
 	if filter.After != "" {
-		query += " AND id > ?"
-		args = append(args, filter.After)
+		// Keyset cursor on the same composite order as the page below: the id
+		// alone is not chronological and created_at has second resolution, so
+		// comparing only one column repeats or skips rows between pages.
+		query += " AND (created_at, id) < (SELECT created_at, id FROM batches WHERE id = ? AND api_key_id = ?)"
+		args = append(args, filter.After, filter.APIKeyID)
 	}
 
-	query += " ORDER BY created_at DESC"
+	query += " ORDER BY created_at DESC, id DESC"
 
 	// The page size is a query parameter: clamp it like ListAuditLogs so one
 	// request cannot materialise the whole table in memory.
@@ -208,7 +216,7 @@ func (r *Repo) CancelBatch(ctx context.Context, id, apiKeyID string) error {
 		return fmt.Errorf("CancelBatch rows: %w", err)
 	}
 	if affected == 0 {
-		return fmt.Errorf("CancelBatch: batch not found or not cancellable")
+		return ErrBatchNotCancellable
 	}
 	return nil
 }

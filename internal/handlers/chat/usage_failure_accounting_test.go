@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 func TestLogFailure_DifferentiatesCanceledFromError(t *testing.T) {
@@ -82,12 +82,29 @@ func TestLogFailure_DifferentiatesCanceledFromError(t *testing.T) {
 		t.Errorf("expected at least 2 diagnostic rows in requestDetails, got %d", errorDetailsCount)
 	}
 
-	// Verify usageHistory is untouched (billed spend ledger must not record failures)
-	var usageHistoryCount int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM usageHistory`).Scan(&usageHistoryCount); err != nil {
+	// F-17: a failed attempt that consumed upstream tokens IS recorded in
+	// usageHistory (operator visibility), but never as billed spend: cost 0,
+	// status "error", and no client attribution so the client's budget is not
+	// charged. A successful row or any cost here would mean failures leaked
+	// into the billed ledger.
+	var usageHistoryCount, successRows, attributedRows int
+	var totalCost float64
+	if err := database.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0), COALESCE(SUM(cost), 0) FROM usageHistory`).Scan(&usageHistoryCount, &successRows, &totalCost); err != nil {
 		t.Fatalf("count usageHistory: %v", err)
 	}
-	if usageHistoryCount != 0 {
-		t.Errorf("usageHistory rows = %d, want 0: failures must not be logged as billed spend", usageHistoryCount)
+	if err := database.QueryRow(`SELECT COUNT(*) FROM usageHistory WHERE COALESCE(clientKey, '') != ''`).Scan(&attributedRows); err != nil {
+		t.Fatalf("count attributed usageHistory: %v", err)
+	}
+	if successRows != 0 {
+		t.Errorf("usageHistory success rows = %d, want 0: failures must not be logged as billed spend", successRows)
+	}
+	if totalCost != 0 {
+		t.Errorf("usageHistory total cost = %v, want 0: failed attempts must not bill", totalCost)
+	}
+	if attributedRows != 0 {
+		t.Errorf("usageHistory client-attributed rows = %d, want 0: failed attempts must not charge a client budget", attributedRows)
+	}
+	if usageHistoryCount != 2 {
+		t.Errorf("usageHistory rows = %d, want 2 error-status rows carrying the captured tokens (F-17)", usageHistoryCount)
 	}
 }

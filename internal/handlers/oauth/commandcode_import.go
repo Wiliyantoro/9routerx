@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // commandcodeAuthCandidates lists the paths the Command Code CLI writes its

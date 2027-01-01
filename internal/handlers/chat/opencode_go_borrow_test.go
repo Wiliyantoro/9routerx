@@ -6,7 +6,7 @@ import (
 	json "encoding/json/v2"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // The paid go lane shares its backend account with opencode-zen: with no go

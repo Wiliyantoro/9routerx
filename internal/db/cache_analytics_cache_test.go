@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
 )
 
 // seedCacheAnalyticsRow writes one usageHistory row with the token payload the
@@ -196,6 +196,59 @@ func TestPromptCacheGetReturnsSnapshot(t *testing.T) {
 	}
 }
 
+// TestPromptCacheGetDoesNotHoldLockDuringSQL pins that a slow database read
+// does not serialise every analytics window behind the cache mutex.
+func TestPromptCacheGetDoesNotHoldLockDuringSQL(t *testing.T) {
+	repo, cleanup := setupAnalyticsTestDB(t)
+	defer cleanup()
+	resetPromptCacheWindows()
+	t.Cleanup(resetPromptCacheWindows)
+
+	database := repo.RawDB()
+	database.SetMaxOpenConns(1)
+	tx, err := database.Begin()
+	if err != nil {
+		t.Fatalf("begin held transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := time.Now().UTC()
+	cutoff := analyticsrange.Resolve("30d", now).Cutoff().Format(time.RFC3339)
+	baseline := database.Stats().WaitCount
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := promptCacheWindows.get(repo, cutoff)
+		done <- err
+	}()
+
+	// Wait until get is blocked waiting for the only database connection.
+	deadline := time.Now().Add(5 * time.Second)
+	for database.Stats().WaitCount <= baseline {
+		if time.Now().After(deadline) {
+			t.Fatal("get never waited on the database connection")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if !promptCacheWindows.mu.TryLock() {
+		t.Fatal("get holds the cache lock while waiting on the database")
+	}
+	promptCacheWindows.mu.Unlock()
+
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("release held transaction: %v", err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("get after release: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("get did not finish after the connection was released")
+	}
+}
+
 // TestCompressionAnalyticsSummaryCachedParityAndAdvance pins the compression
 // side: the cached summary equals the fresh one, and a row written after the
 // cached build reaches the next read through the watermark signature.
@@ -219,7 +272,7 @@ func TestCompressionAnalyticsSummaryCachedParityAndAdvance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fresh summary: %v", err)
 	}
-	cached, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	cached, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("cached summary: %v", err)
 	}
@@ -240,12 +293,49 @@ func TestCompressionAnalyticsSummaryCachedParityAndAdvance(t *testing.T) {
 		t.Fatalf("seed second compression row: %v", err)
 	}
 
-	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("second cached read: %v", err)
 	}
 	if second.TotalRequests != fresh.TotalRequests+1 || second.TotalTokensSaved != fresh.TotalTokensSaved+100 {
 		t.Errorf("second read = %d requests / %d saved, want %d/%d (the watermark must fold the new row in)",
 			second.TotalRequests, second.TotalTokensSaved, fresh.TotalRequests+1, fresh.TotalTokensSaved+100)
+	}
+}
+
+func TestCompressionAnalyticsSummaryCachedReturnsSnapshot(t *testing.T) {
+	repo, cleanup := setupAnalyticsTestDB(t)
+	defer cleanup()
+	resetCompressionSummaries()
+	t.Cleanup(resetCompressionSummaries)
+
+	win := analyticsrange.Resolve("30d", time.Now().UTC())
+	first, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
+	if err != nil {
+		t.Fatalf("first cached read: %v", err)
+	}
+	first.Period = "poisoned"
+	wantModes := len(first.ByMode)
+	wantSources := len(first.RealUsage.BySource)
+	if first.ByMode != nil {
+		for k := range first.ByMode {
+			delete(first.ByMode, k)
+		}
+	}
+	if first.RealUsage.BySource != nil {
+		for k := range first.RealUsage.BySource {
+			delete(first.RealUsage.BySource, k)
+		}
+	}
+	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
+	if err != nil {
+		t.Fatalf("second cached read: %v", err)
+	}
+	if second.Period == "poisoned" {
+		t.Fatal("caller mutation leaked into the cached summary")
+	}
+	if len(second.ByMode) != wantModes || len(second.RealUsage.BySource) != wantSources {
+		t.Fatalf("caller map mutation leaked into the cached summary: modes %d/%d sources %d/%d",
+			len(second.ByMode), wantModes, len(second.RealUsage.BySource), wantSources)
 	}
 }

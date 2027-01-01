@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/cursorsession"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/cursorsession"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 const (
@@ -346,6 +346,9 @@ func cursorWriteDone(w http.ResponseWriter) error {
 func cursorFramePump(ctx context.Context, body io.Reader, onFrame func(payload []byte) bool) error {
 	var pending []byte
 	buf := make([]byte, 32<<10)
+	maxFrame := cursorMaxFrameBytes()
+	maxStream := 64 * maxFrame
+	total := 0
 	for {
 		if ctx != nil {
 			if err := ctx.Err(); err != nil {
@@ -354,13 +357,28 @@ func cursorFramePump(ctx context.Context, body io.Reader, onFrame func(payload [
 		}
 		n, err := body.Read(buf)
 		if n > 0 {
+			// EX-02: bound the whole stream as well as one frame — a peer that
+			// sends valid tiny frames forever would otherwise grow the buffers
+			// and the caller's accumulators without limit.
+			total += n
+			if total > maxStream {
+				cursorOversizeFrames.Add(1)
+				return fmt.Errorf("cursor stream exceeds %d bytes", maxStream)
+			}
 			pending = append(pending, buf[:n]...)
-			var frames []cursorFrame
-			frames, pending = cursorDecodeFrames(pending)
-			for _, f := range frames {
-				payload := cursorDecompressPayload(f.Payload, f.Flags)
-				if !onFrame(payload) {
-					return nil
+			if len(pending) > maxFrame {
+				// EX-02: an incomplete frame larger than the cap is dropped and
+				// counted rather than buffered forever.
+				cursorOversizeFrames.Add(1)
+				pending = pending[:0]
+			} else {
+				var frames []cursorFrame
+				frames, pending = cursorDecodeFrames(pending)
+				for _, f := range frames {
+					payload := cursorDecompressPayload(f.Payload, f.Flags)
+					if !onFrame(payload) {
+						return nil
+					}
 				}
 			}
 		}

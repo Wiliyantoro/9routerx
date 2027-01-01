@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 func TestNotrackCookieAndModel(t *testing.T) {
@@ -130,5 +130,41 @@ func TestForwardNotrackWebHonorsWebExecutorGate(t *testing.T) {
 	}
 	if hits != 0 {
 		t.Fatalf("upstream touched %d times while disabled", hits)
+	}
+}
+
+// A tool-enabled request with fewer messages than the tool prompt's assumption
+// used to index messages[0] / messages[1] out of range.
+func TestNotrackPayloadShortMessagesWithTools(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"no messages", `{"messages":[],"tools":[{"function":{"name":"lookup"}}]}`},
+		{"system only", `{"messages":[{"role":"system","content":"be brief"}],"tools":[{"function":{"name":"lookup"}}]}`},
+		{"user only", `{"messages":[{"role":"user","content":"hi"}],"tools":[{"function":{"name":"lookup"}}]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := notrackPayload([]byte(tc.body))
+			if err != nil {
+				t.Fatalf("notrackPayload: %v", err)
+			}
+			if !strings.Contains(string(out), "lookup") {
+				t.Errorf("tool prompt missing from payload: %s", out)
+			}
+		})
+	}
+}
+
+// Without tools the plain single-message and system+user shorthands still apply.
+func TestNotrackPayloadShortMessagesWithoutTools(t *testing.T) {
+	user, err := notrackPayload([]byte(`{"messages":[{"role":"user","content":"hi"}]}`))
+	if err != nil || !strings.Contains(string(user), `"user_input":"hi"`) {
+		t.Fatalf("user only: %s, %v", user, err)
+	}
+	pair, err := notrackPayload([]byte(`{"messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hi"}]}`))
+	if err != nil || !strings.Contains(string(pair), "be brief") || !strings.Contains(string(pair), "hi") {
+		t.Fatalf("system+user: %s, %v", pair, err)
 	}
 }

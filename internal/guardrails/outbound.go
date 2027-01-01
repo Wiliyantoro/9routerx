@@ -55,6 +55,17 @@ const claudeBlockFrame = `data: {"type":"message_stop"}` + "\n\n"
 const responsesBlockFrames = "event: response.failed\n" +
 	`data: {"type":"response.failed","response":{"id":"guardrail","status":"failed","error":{"code":"guardrail_blocked","message":"` + BlockedMessage + `"}}}` + "\n\n"
 
+// openAIPolicyErrorFrame is the in-band failure for an unavailable policy on a
+// committed Chat Completions stream. A plain finish_reason:"stop" is
+// indistinguishable from a completed answer, which would bill and cache a
+// truncated turn as success.
+const openAIPolicyErrorFrame = `data: {"error":{"message":"` + BlockedMessage + `","type":"guardrail_error","code":"policy_unavailable"}}` + "\n\n"
+
+// claudePolicyErrorFrame is the Anthropic error event; message_stop alone
+// reads as a normal end of turn.
+const claudePolicyErrorFrame = "event: error\n" +
+	`data: {"type":"error","error":{"type":"api_error","message":"` + BlockedMessage + `"}}` + "\n\n"
+
 // StreamFormat names the wire format a stream is written in, which decides the
 // frames a block has to close it with.
 type StreamFormat uint8
@@ -127,6 +138,10 @@ type Outbound struct {
 	// committed records that the status line has already gone out, so a block
 	// can no longer become a 4xx and must instead end the stream.
 	committed bool
+	// policyUnavailable records that the block came from an unreadable policy
+	// store, so the stream closes with an explicit error instead of a normal
+	// stop that hides the failure.
+	policyUnavailable bool
 }
 
 // NewOutboundFor wraps w. It returns nil when the engine does nothing, so a
@@ -323,9 +338,21 @@ func (o *Outbound) writeRawFrames(window []pendingFrame) error {
 	return nil
 }
 
-// encodePayload re-encodes a decoded payload carrying one judged string.
+// encodePayload re-encodes a decoded payload after masking, carrying the masked
+// form of every judged string payloadText returned.
+//
+// A single frame can hold several judged slots (content plus tool-call
+// arguments, or an Anthropic text plus partial_json delta). Handing the joined
+// masked text to the first slot would leave the rest with their original,
+// unredacted text, so it is distributed back over the slots by their original
+// lengths.
 func encodePayload(payload map[string]any, text string) []byte {
-	setPayloadText(payload, []string{text})
+	original := payloadText(payload)
+	spans := make([]int, len(original))
+	for i, part := range original {
+		spans[i] = len(part)
+	}
+	setPayloadText(payload, remap(joinText(original), text, spans))
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		// A payload that decoded cleanly always re-encodes, so this would be a
@@ -370,6 +397,7 @@ func tailFrames(held []pendingFrame) int {
 // must not be released afterwards.
 func (o *Outbound) block(decision *Decision) error {
 	o.blocked = true
+	o.policyUnavailable = decision.PolicyUnavailable()
 	o.heldFrames = nil
 	o.frame.Reset()
 	if o.audit != nil {
@@ -380,7 +408,14 @@ func (o *Outbound) block(decision *Decision) error {
 	if !o.committed {
 		o.committed = true
 		o.terminated = true
-		http.Error(o.ResponseWriter, BlockedMessage+".", http.StatusBadGateway)
+		status := http.StatusBadGateway
+		if o.policyUnavailable {
+			// 451 is the status the routing layer already reports for a
+			// guardrail refusal; 502 would put this in the retryable-upstream
+			// class and lock the account for a policy failure.
+			status = http.StatusUnavailableForLegalReasons
+		}
+		http.Error(o.ResponseWriter, BlockedMessage+".", status)
 		return nil
 	}
 	// The status is spent, so the error can only be reported in-band. Frames go
@@ -398,6 +433,20 @@ func (o *Outbound) writeTerminalFrames() error {
 		return nil
 	}
 	o.terminated = true
+	if o.policyUnavailable {
+		switch o.format {
+		case FormatClaude:
+			return o.writeFrame([]byte(claudePolicyErrorFrame))
+		case FormatResponses:
+			// response.failed already carries an explicit error object.
+			return o.writeFrame([]byte(responsesBlockFrames))
+		default:
+			if err := o.writeFrame([]byte(openAIPolicyErrorFrame)); err != nil {
+				return err
+			}
+			return o.writeFrame([]byte(sseDoneFrame))
+		}
+	}
 	switch o.format {
 	case FormatClaude:
 		return o.writeFrame([]byte(claudeBlockFrame))

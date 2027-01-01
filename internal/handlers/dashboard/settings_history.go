@@ -2,10 +2,13 @@
 package dashboard
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleGetSettingsHistory serves GET /api/settings/history?key=K: the newest
@@ -21,7 +24,7 @@ func (h *DashboardHandler) HandleGetSettingsHistory(w http.ResponseWriter, r *ht
 	}
 	entries, err := h.Repo.GetSettingsHistory(r.URL.Query().Get("key"), limit)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "settings", "failed to load settings history", err)
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
@@ -41,11 +44,26 @@ func (h *DashboardHandler) HandleRollbackSettingsKey(w http.ResponseWriter, r *h
 	}
 	source := "dashboard_rollback"
 	if err := h.Repo.RollbackSettingsKey(entryID, source); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		if errors.Is(err, sql.ErrNoRows) {
+			handlerutil.WriteJSONError(w, http.StatusNotFound, "history entry not found")
+			return
+		}
+		if errors.Is(err, db.ErrSettingsRollbackCredential) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, db.ErrSettingsRollbackInvalidEntry) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "history entry is not restorable")
+			return
+		}
+		handlerutil.WriteInternalError(w, "settings", "failed to roll back settings key", err, "id", entryID)
 		return
 	}
 	// A rollback can restore providerMaxConcurrency/providerMaxQueue: push the
 	// stored bounds to the live controller, like HandleUpdateSettings does.
 	h.applyAdmissionSettings()
+	// It can also restore a token-saver key (RTK intensity, Headroom policy);
+	// republish those so the live config matches the restored value.
+	h.refreshTokenSaver()
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"rolledBack": entryID})
 }

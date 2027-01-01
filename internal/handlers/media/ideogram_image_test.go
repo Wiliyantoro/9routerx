@@ -2,12 +2,12 @@
 package media
 
 import (
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
 	"context"
 	"database/sql"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"io"
 	"net/http"
 	"net/http/httptest"

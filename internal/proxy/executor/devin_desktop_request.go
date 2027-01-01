@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"9routerx/proxy/internal/translator"
 	"github.com/google/uuid"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 type devinDesktopSource uint64

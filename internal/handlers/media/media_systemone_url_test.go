@@ -23,6 +23,9 @@ func TestBuildSystemoneURL(t *testing.T) {
 		// No registry path: the lane's "/systemone" suffix, unless already named.
 		{"https://proxy.example/custom", "https://x/y", "", "https://proxy.example/custom/systemone"},
 		{"https://proxy.example/custom/systemone", "https://x/y", "", "https://proxy.example/custom/systemone"},
+		// A path without a leading slash must be joined, not panic on LastIndex.
+		{"http://localhost:11434", "https://x/y", "systemone", "http://localhost:11434/systemone"},
+		{"http://localhost:11434", "https://x/y", "/", "http://localhost:11434"},
 	}
 	for _, tc := range cases {
 		if got := buildSystemoneURL(tc.override, tc.cfgURL, tc.cfgPath); got != tc.want {

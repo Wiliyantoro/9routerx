@@ -2,12 +2,12 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/freeresilience"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
 	"context"
 	"errors"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 	"net/http"
 	"sort"
 	"strings"
@@ -69,12 +69,7 @@ func providerServesModel(provider, model string) bool {
 	if providers.IsFreeModel(provider, providers.FreeModelCandidate{ID: model}) {
 		return true
 	}
-	for _, listed := range providers.GetProviderModels(provider) {
-		if listed == model {
-			return true
-		}
-	}
-	return false
+	return providers.ContainsProviderModel(provider, model)
 }
 
 // freeFallbackCandidates lists the healthy free providers other than the

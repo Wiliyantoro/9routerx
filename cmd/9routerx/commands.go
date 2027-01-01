@@ -7,7 +7,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/mitm"
+	"github.com/yanstd888/9routerx/internal/mitm"
 )
 
 func resolveDataDir() string {

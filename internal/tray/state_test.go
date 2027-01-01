@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // TestResolve_UnknownIsNotStopped is C5: an unanswered question must never

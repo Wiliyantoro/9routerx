@@ -8,8 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/keikey"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/keikey"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // planRequest is this file's own write shape: it must not depend on the
@@ -235,6 +236,9 @@ func TestApplyPlanToKeysInvalidatesAuthCache(t *testing.T) {
 	}
 	router := setupTestRouter(repo)
 	id, _ := createTestKey(t, router, "Bulk Planned Key")
+	if err := repo.CreatePlan(db.Plan{ID: "plan-after", TenantID: "default", Name: "After", Period: db.PlanPeriodMonthly}); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
 
 	const lookup = "bulk-plan-test-lookup"
 	oldPlan := "plan-before"
@@ -249,5 +253,12 @@ func TestApplyPlanToKeysInvalidatesAuthCache(t *testing.T) {
 	}
 	if _, ok := keikey.DefaultAuthCache().Get(lookup); ok {
 		t.Fatal("cached key row survived the bulk plan assignment, so the old plan's limits and allowlist stay in force")
+	}
+
+	rec = doJSON(t, router, http.MethodPost, "/api/plans/plan-missing/apply-keys", planBody(map[string]any{
+		"keyIds": []string{id},
+	}))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown plan expected 404, got %d: %s", rec.Code, rec.Body.String())
 	}
 }

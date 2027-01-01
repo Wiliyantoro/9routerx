@@ -5,10 +5,20 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// ErrSettingsRollbackCredential refuses a rollback of a masked credential key:
+// the stored value is masked, so restoring it would clobber the live secret.
+var ErrSettingsRollbackCredential = errors.New("credential keys cannot be rolled back")
+
+// ErrSettingsRollbackInvalidEntry marks a history row whose stored value cannot
+// be restored (legacy truncated payload). Retrying or restoring the database
+// cannot recover the missing bytes, so the handler answers 400, not 500.
+var ErrSettingsRollbackInvalidEntry = errors.New("history entry is not restorable")
 
 // Settings history (E3): every write to the settings blob snapshots the keys
 // it touched — old value, new value, source — into settingsHistory, capped at
@@ -24,7 +34,7 @@ const settingsHistoryPerKey = 100
 
 // maskedSettingKeys are the settings keys whose values are credential
 // material — their history entries carry a fixed mask instead of the values.
-var maskedSettingKeys = []string{"password", "dashboardPasswordHash", "oidcClientSecret", "mitmSudoEncrypted", "jwtSecret"}
+var maskedSettingKeys = []string{"password", "dashboardPasswordHash", "oidcClientSecret", "mitmSudoEncrypted", "jwtSecret", "totp", "tunnelToken", "tunnelCfApiToken", "tailscaleAuthKey", "proxyUrl"}
 
 func isMaskedSettingKey(key string) bool {
 	lower := strings.ToLower(key)
@@ -159,11 +169,11 @@ func (r *Repo) RollbackSettingsKey(entryID int64, source string) error {
 		return fmt.Errorf("settings rollback: read history %d: %w", entryID, err)
 	}
 	if isMaskedSettingKey(key) {
-		return fmt.Errorf("settings rollback: %s is a credential key — rotate it in the panel instead", key)
+		return fmt.Errorf("%w: %s must be rotated in the panel instead", ErrSettingsRollbackCredential, key)
 	}
 	var value any
 	if err := json.Unmarshal([]byte(oldValue), &value); err != nil {
-		return fmt.Errorf("settings rollback: stored old value is not JSON: %w", err)
+		return fmt.Errorf("%w: stored old value is not JSON: %w", ErrSettingsRollbackInvalidEntry, err)
 	}
 	if err := r.UpdateSettingsRaw(map[string]any{key: value}); err != nil {
 		return fmt.Errorf("settings rollback: apply: %w", err)

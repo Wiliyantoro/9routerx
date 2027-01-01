@@ -32,6 +32,21 @@ func TestHermesAdapterPlan(t *testing.T) {
 	}
 }
 
+// TestHermesAdapterPlanUsesV1Base pins the endpoint the gateway actually
+// serves: a bare origin 404s every request.
+func TestHermesAdapterPlanUsesV1Base(t *testing.T) {
+	adapter := hermesAdapter{baseAdapter: baseAdapter{id: "hermes"}}
+	for _, base := range []string{"https://gw", "https://gw/", "https://gw/v1"} {
+		plans, err := adapter.Plan(Options{BaseURL: base, APIKey: "sk-hermes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := plans[0].Edits[0].ValueJSON; !strings.Contains(got, `"api_base":"https://gw/v1"`) {
+			t.Errorf("BaseURL %q: llm block = %s, want api_base https://gw/v1", base, got)
+		}
+	}
+}
+
 // TestHermesAdapterApplyAndBackUp pins the real apply: the YAML file is
 // valid after the write and a backup exists.
 func TestHermesAdapterApplyAndBackUp(t *testing.T) {

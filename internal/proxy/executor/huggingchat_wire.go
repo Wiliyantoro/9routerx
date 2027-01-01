@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 type huggingchatFormBody struct {

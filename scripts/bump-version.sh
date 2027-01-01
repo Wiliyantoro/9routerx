@@ -8,7 +8,7 @@ set -euo pipefail
 #        ./scripts/bump-version.sh 1.10.0-exp.1     (experimental release)
 #
 # Updates: VERSION, version.json, internal/updater/updater.go (fallback),
-# CITATION.cff and web/package.json.
+# CITATION.cff, Formula/routerx.rb (version line) and web/package.json.
 # Dockerfile and Makefile read VERSION at build time, so they need no edit.
 # GitHub releases, GHCR/Docker images and the npm package all derive from
 # VERSION plus the v<version> tag, so one file moves every channel.
@@ -48,20 +48,13 @@ if [ "$IS_PRERELEASE" = true ]; then
   STABLE="$(grep -o '"latestVersion": *"[^"]*"' version.json | cut -d'"' -f4)"
   echo "  → version.json untouched (experimental build; manifest still advertises $STABLE)"
 else
-  # sed, not python3. `command -v python3` succeeds on Windows for the
-  # Microsoft Store app-execution stub, which then exits non-zero without
-  # running anything — and under `set -e` that aborted the bump after VERSION
-  # had already been rewritten, leaving the manifest on the old version and the
-  # release gate rejecting the tag. This path also has to work under BSD sed
-  # (macOS), which rejects `sed -i` without an argument, hence the .bak dance.
-  sed -i.bak "s/\"latestVersion\": *\"[^\"]*\"/\"latestVersion\": \"$NEW_VER\"/" version.json
-  rm -f version.json.bak
-  if ! grep -q "\"latestVersion\": *\"$NEW_VER\"" version.json; then
-    echo "ERROR: version.json still does not advertise $NEW_VER:" >&2
-    cat version.json >&2
-    exit 1
-  fi
-  echo "  → version.json"
+  # SC-02: version.json is NOT bumped here. It is the manifest every install
+  # polls, and a latestVersion that moves before the release assets exist
+  # advertises the new version with the previous release's URLs and digests.
+  # The release workflow writes the whole manifest atomically (URLs, sha256s,
+  # notes) after the binaries are uploaded, and the channel gate accepts a
+  # manifest that still names the previous stable release.
+  echo "  → version.json untouched (written by the release workflow after assets are final)"
 fi
 
 # 3. internal/updater/updater.go fallback
@@ -94,7 +87,16 @@ if grep -q '"version": ' web/package.json; then
   echo "  → web/package.json"
 fi
 
-# 5. Dockerfile fallback (optional, now reads VERSION, but keep comment in sync)
+# 5. Formula/routerx.rb version line. Only the version string moves here;
+#    the per-platform digests are written at release time from SHA256SUMS.txt
+#    (and the tag must pass SC-07a's version check before assets are uploaded).
+if [ -f Formula/routerx.rb ] && grep -q '^  version "[^"]*"$' Formula/routerx.rb; then
+  sed -i.bak "s/^  version \"[^\"]*\"$/  version \"$NEW_VER\"/" Formula/routerx.rb
+  rm -f Formula/routerx.rb.bak
+  echo "  → Formula/routerx.rb (version line only)"
+fi
+
+# 6. Dockerfile fallback (optional, now reads VERSION, but keep comment in sync)
 if grep -q 'ARG VERSION' Dockerfile; then
   echo "  → Dockerfile (reads VERSION at build, no hardcoded fallback needed)"
 fi
@@ -103,7 +105,7 @@ echo ""
 if [ "$IS_PRERELEASE" = true ]; then
   echo "Done. $NEW_VER is an EXPERIMENTAL build."
   echo "  channel:   experimental (GitHub prerelease, docker :exp)"
-  echo "  next:      git add VERSION internal/updater/updater.go"
+  echo "  next:      git add VERSION internal/updater/updater.go Formula/routerx.rb"
   echo "             git commit -m \"chore: bump to $NEW_VER\""
   echo "             git tag v$NEW_VER"
   echo ""
@@ -112,5 +114,5 @@ if [ "$IS_PRERELEASE" = true ]; then
   echo "  ./scripts/bump-version.sh ${NEW_VER%%-*}"
 else
   echo "Done. Version is now $NEW_VER (single source: VERSION file)"
-  echo "Next: git add VERSION version.json internal/updater/updater.go && git commit -m \"chore: bump version to $NEW_VER\" && git tag v$NEW_VER"
+  echo "Next: git add VERSION version.json internal/updater/updater.go Formula/routerx.rb && git commit -m \"chore: bump version to $NEW_VER\" && git tag v$NEW_VER"
 fi

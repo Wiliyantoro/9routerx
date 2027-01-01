@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/fetchgate"
+	"github.com/yanstd888/9routerx/internal/fetchgate"
 )
 
 // usageFetchGap is the floor these tests assert on. The production gate is

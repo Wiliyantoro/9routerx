@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // TestSetupServerRouter_CatalogSyncIsAdminOnly pins that the catalog-sync
@@ -36,6 +36,14 @@ func TestSetupServerRouter_CatalogSyncIsAdminOnly(t *testing.T) {
 	r.ServeHTTP(keyRec, keyReq)
 	if keyRec.Code != http.StatusForbidden {
 		t.Fatalf("client API key catalog-sync status = %d, want 403: %s", keyRec.Code, keyRec.Body.String())
+	}
+
+	keyPost := httptest.NewRequest(http.MethodPost, "/api/models/catalog-sync", nil)
+	keyPost.Header.Set("Authorization", "Bearer catalog-test-key")
+	keyPostRec := httptest.NewRecorder()
+	r.ServeHTTP(keyPostRec, keyPost)
+	if keyPostRec.Code != http.StatusForbidden {
+		t.Fatalf("client API key catalog-sync trigger = %d, want 403: %s", keyPostRec.Code, keyPostRec.Body.String())
 	}
 
 	token, err := auth.Sign("router-test-secret", time.Now())

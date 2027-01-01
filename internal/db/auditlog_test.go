@@ -225,3 +225,47 @@ func TestListAuditLogsFailsOnMissingTable(t *testing.T) {
 		t.Errorf("InsertAuditLog error = %v, want a wrapped insert failure", err)
 	}
 }
+
+// TestClearAuditLogsBeforeNormalizesUTCOffset pins the cutoff handling: a
+// non-UTC offset must delete the same rows as its UTC instant, and a future
+// cutoff must be rejected instead of wiping the table.
+func TestClearAuditLogsBeforeNormalizesUTCOffset(t *testing.T) {
+	r := openAuditTestRepo(t)
+	ctx := context.Background()
+	for _, e := range []AuditLogEntry{
+		{Timestamp: "2025-12-31T21:59:59Z", Action: "before"},
+		{Timestamp: "2025-12-31T22:00:00Z", Action: "at"},
+		{Timestamp: "2025-12-31T22:00:01Z", Action: "after"},
+	} {
+		if err := r.InsertAuditLog(ctx, e); err != nil {
+			t.Fatalf("InsertAuditLog: %v", err)
+		}
+	}
+
+	// 2026-01-01T00:00:00+02:00 is 2025-12-31T22:00:00Z.
+	pruned, err := r.ClearAuditLogsBefore(ctx, "2026-01-01T00:00:00+02:00")
+	if err != nil {
+		t.Fatalf("ClearAuditLogsBefore: %v", err)
+	}
+	if pruned != 1 {
+		t.Errorf("pruned = %d, want 1", pruned)
+	}
+	left, err := r.ListAuditLogs(ctx, 0, "", "")
+	if err != nil {
+		t.Fatalf("ListAuditLogs: %v", err)
+	}
+	if len(left) != 2 || left[0].Action != "after" || left[1].Action != "at" {
+		t.Fatalf("remaining = %+v, want at and after", left)
+	}
+
+	if _, err := r.ClearAuditLogsBefore(ctx, "2999-01-01T00:00:00Z"); err == nil {
+		t.Fatal("future cutoff accepted, want an error")
+	}
+	left, err = r.ListAuditLogs(ctx, 0, "", "")
+	if err != nil {
+		t.Fatalf("ListAuditLogs: %v", err)
+	}
+	if len(left) != 2 {
+		t.Errorf("future cutoff deleted rows: %d left, want 2", len(left))
+	}
+}

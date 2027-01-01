@@ -32,7 +32,7 @@ var thoughtSignatureTables = []tableDef{
 // EnsureThoughtSignatureTables creates the persistent signature table. Exported
 // so a test fixture that builds only part of the schema still gets the shape
 // the runtime queries.
-func EnsureThoughtSignatureTables(db *sql.DB) error {
+func EnsureThoughtSignatureTables(db schemaExec) error {
 	if db == nil {
 		return fmt.Errorf("thought signature tables: nil db")
 	}

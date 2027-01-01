@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Ideogram's native image lane: port of the pinned
@@ -93,8 +93,11 @@ func (h *MediaHandler) handleIdeogramImage(w http.ResponseWriter, r *http.Reques
 	}
 	model := ideogramModel(modelInfo, req.Model)
 	conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), "ideogram", modelInfo.ConnectionID, nil, model)
-	if err != nil || connData == nil {
+	if err != nil {
 		return fmt.Errorf("no active connection for ideogram: %w", err)
+	}
+	if connData == nil {
+		return fmt.Errorf("no active connection for ideogram")
 	}
 	cfg, err := h.ChatH.GetProviderConfig("ideogram", connData)
 	if err != nil {

@@ -2,7 +2,6 @@
 package oauth
 
 import (
-	"context"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -12,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 var (
@@ -259,7 +258,22 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 
 	if h.Repo != nil && h.Repo.RawDB() != nil {
 		var existingDataStr string
-		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existingDataStr)
+		var existingProvider string
+		err := h.Repo.RawDB().QueryRowContext(r.Context(),
+			"SELECT data, provider FROM providerConnections WHERE id = ?", connID,
+		).Scan(&existingDataStr, &existingProvider)
+		// The id is derived from the account email, so it is predictable. A row
+		// of another provider (the dashboard accepts an explicit connection id)
+		// can already own it: rewriting that row would land the Google token in
+		// a foreign connection's payload and drop its credential. Mint a fresh
+		// id for this account instead of ever touching a row we do not own.
+		if err == nil && existingProvider != "" && existingProvider != "antigravity" {
+			log.Warn("oauth", "antigravity connection id owned by another provider, allocating a new id",
+				"conn", connID, "owner", existingProvider)
+			connID = "ag-" + randomString(12)
+			err = nil
+			existingDataStr = ""
+		}
 		if err == nil && existingDataStr != "" {
 			var existingData map[string]any
 			if err := json.Unmarshal([]byte(existingDataStr), &existingData); err == nil {
@@ -277,8 +291,8 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 				}
 			}
 			dataBytes, _ = json.Marshal(dataMap)
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
-				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?",
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
+				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ? AND provider = 'antigravity'",
 				connName, string(dataBytes), now, connID,
 			)
 		} else {
@@ -286,7 +300,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 			if h.Repo != nil {
 				priority = h.Repo.ResolveDefaultPriority("antigravity")
 			}
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
 				"INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, 'antigravity', 'oauth', ?, ?, 1, ?, ?, ?)",
 				connID, connName, priority, string(dataBytes), now, now,
 			)

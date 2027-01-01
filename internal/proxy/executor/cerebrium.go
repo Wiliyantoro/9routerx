@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ForwardCerebrium refuses a request without a deployment URL before any

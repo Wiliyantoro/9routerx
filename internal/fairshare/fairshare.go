@@ -105,21 +105,31 @@ func currentBucket(now time.Time) int {
 	return int(now.Unix()/int64(bucketSpan/time.Second)) % bucketCount
 }
 
-// advance zeroes every bucket the clock has rolled past since the last touch.
-// A bucket the clock is currently in is kept; a key silent for the whole
-// window reads as zero share.
+// advance zeroes only the buckets the clock has rolled into since the last
+// touch; the 12 buckets form a ring, so older buckets stay counted until the
+// window itself rolls over them. A key silent for the whole window reads as
+// zero share.
 func (l *ledger) advance(now time.Time) {
-	cur := currentBucket(now)
 	if l.touched.IsZero() {
 		l.touched = now
 		return
 	}
-	prev := currentBucket(l.touched)
-	if prev == cur && now.Sub(l.touched) < bucketSpan {
+	bucketSecs := int64(bucketSpan / time.Second)
+	prevEpoch := l.touched.Unix() / bucketSecs
+	curEpoch := now.Unix() / bucketSecs
+	if curEpoch <= prevEpoch {
 		return
 	}
-	for i := range l.buckets {
-		l.buckets[i] = 0
+	elapsed := curEpoch - prevEpoch
+	if elapsed >= bucketCount {
+		for i := range l.buckets {
+			l.buckets[i] = 0
+		}
+	} else {
+		prevIdx := int(prevEpoch % bucketCount)
+		for i := int64(1); i <= elapsed; i++ {
+			l.buckets[(prevIdx+int(i))%bucketCount] = 0
+		}
 	}
 	l.touched = now
 }

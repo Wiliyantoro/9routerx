@@ -19,10 +19,10 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/tlsstealth"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/tlsstealth"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // Venice keyless webchat lane (XRPORT T2a). The outerface endpoint wants a
@@ -396,7 +396,7 @@ func veniceContentDelta(line []byte) (string, bool) {
 // streamVeniceFreeResponse converts the line-JSON stream into OpenAI SSE, or
 // aggregates it into one completion for a non-streaming caller.
 func streamVeniceFreeResponse(w http.ResponseWriter, upstream io.Reader, model string, isStream bool) error {
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	flusher, isFlusher := w.(http.Flusher)
 	if isStream {

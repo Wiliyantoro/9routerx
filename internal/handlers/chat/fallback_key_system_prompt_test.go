@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // fallback_key_system_prompt_test.go pins the handler-level wiring of the

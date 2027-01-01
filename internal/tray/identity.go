@@ -17,7 +17,7 @@
 package tray
 
 import (
-	"9routerx/proxy/internal/service"
+	"github.com/yanstd888/9routerx/internal/service"
 )
 
 // StopPath says how, or whether, this process may stop the gateway.

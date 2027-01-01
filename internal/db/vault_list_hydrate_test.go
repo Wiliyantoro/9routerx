@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // TestVaultListHydratesTheCredential pins the list query's hydration.
@@ -161,5 +161,41 @@ func TestListProviderConnectionsByProvider(t *testing.T) {
 		if !strings.Contains(strings.Join(plan, " "), "SEARCH providerConnections USING INDEX idx_pc_") {
 			t.Errorf("provider filter lacks an index seek: %v", plan)
 		}
+	}
+}
+
+// A cancelled request must stop the extra sealed-credential read instead of
+// letting hydration run to completion on background context.
+func TestVaultHydrateContextPropagatesCancellation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.sqlite")
+	database, cleanup := setupTestDBAt(t, path)
+	defer cleanup()
+
+	v, err := vault.New([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo := NewRepo(database)
+	repo.SetVault(v)
+
+	const connID = "conn-hydrate-context"
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO providerConnections
+		 (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt)
+		 VALUES (?, 'gemini-web', 'cookie', 'test', 1, 1, '{}', ?, ?)`,
+		connID, now, now,
+	); err != nil {
+		t.Fatalf("insert connection: %v", err)
+	}
+	conn, err := repo.GetProviderConnectionByID(connID)
+	if err != nil || conn == nil {
+		t.Fatalf("get connection: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := repo.hydrateContext(ctx, conn); !errors.Is(err, context.Canceled) {
+		t.Fatalf("hydrateContext error = %v, want context.Canceled", err)
 	}
 }

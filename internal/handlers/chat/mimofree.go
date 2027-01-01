@@ -2,12 +2,12 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/log"
 	"bytes"
 	"context"
 	"crypto/sha256"
 	json "encoding/json/v2"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/log"
 	"io"
 	"math/rand"
 	"net/http"
@@ -16,11 +16,13 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/thinking"
-	"9routerx/proxy/internal/translator"
+	"golang.org/x/sync/singleflight"
+
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/thinking"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // MiMo anti-abuse: the free chat endpoint returns 403 "Illegal access"
@@ -37,12 +39,18 @@ const sessionIDLength = 24
 const sessionAffixPrefix = "ses_"
 const sessionChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
+// mimoBootstrapTimeout bounds the bootstrap fetch. The chat request context
+// carries no deadline, so without it a stalled upstream pins the fetch forever.
+// It is a variable so tests can shorten it.
+var mimoBootstrapTimeout = 30 * time.Second
+
 var (
-	mimoJWT     string
-	mimoJWTExp  time.Time
-	mimoJWTMu   sync.Mutex
-	mimoSession string
-	mimoOnce    sync.Once
+	mimoJWT       string
+	mimoJWTExp    time.Time
+	mimoJWTMu     sync.Mutex
+	mimoJWTFlight singleflight.Group
+	mimoSession   string
+	mimoOnce      sync.Once
 )
 
 func getMimoSessionID() string {
@@ -124,6 +132,15 @@ func (h *ChatHandler) MimoFreeChat(ctx context.Context, w http.ResponseWriter, b
 			return fmt.Errorf("mimo re-bootstrap: %w", err)
 		}
 		req.Header.Set(constants.HeaderAuthorization, constants.AuthPrefixBearer+jwt)
+		// The first Do consumed req.Body, so the retry would send an empty
+		// payload while ContentLength still advertises the original length.
+		if req.GetBody == nil {
+			return fmt.Errorf("mimo retry: request body cannot be replayed")
+		}
+		req.Body, err = req.GetBody()
+		if err != nil {
+			return fmt.Errorf("mimo retry body: %w", err)
+		}
 		resp, err = h.Client.Do(req)
 		if err != nil {
 			return fmt.Errorf("mimo retry: %w", err)
@@ -156,15 +173,59 @@ func (h *ChatHandler) MimoFreeChat(ctx context.Context, w http.ResponseWriter, b
 	return nil
 }
 
-// getMimoJWT returns a valid JWT, bootstrapping one if necessary.
-func getMimoJWT(ctx context.Context) (string, error) {
+// cachedMimoJWT returns a cached JWT that stays valid for more than the
+// refresh margin.
+func cachedMimoJWT() (string, bool) {
 	mimoJWTMu.Lock()
 	defer mimoJWTMu.Unlock()
-
 	if mimoJWT != "" && time.Until(mimoJWTExp) > 5*time.Minute {
-		return mimoJWT, nil
+		return mimoJWT, true
+	}
+	return "", false
+}
+
+// getMimoJWT returns a valid JWT, bootstrapping one if necessary. The fetch is
+// single-flighted and runs outside mimoJWTMu, so concurrent MiMo requests share
+// one upstream bootstrap instead of queueing behind the lock.
+func getMimoJWT(ctx context.Context) (string, error) {
+	if jwt, ok := cachedMimoJWT(); ok {
+		return jwt, nil
 	}
 
+	// The flight is shared across callers, so the bootstrap must not inherit
+	// the initiating caller's cancellation: one client disconnecting would
+	// otherwise cancel the HTTP request for everyone waiting on it.
+	// WithoutCancel detaches the fetch from any single caller and the timeout
+	// bounds it; DoChan lets each caller cancel only its own wait.
+	ch := mimoJWTFlight.DoChan("bootstrap", func() (any, error) {
+		if jwt, ok := cachedMimoJWT(); ok {
+			return jwt, nil
+		}
+		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mimoBootstrapTimeout)
+		defer cancel()
+		jwt, err := fetchMimoJWT(fetchCtx)
+		if err != nil {
+			return "", err
+		}
+		mimoJWTMu.Lock()
+		mimoJWT, mimoJWTExp = jwt, time.Now().Add(50*time.Minute)
+		mimoJWTMu.Unlock()
+		return jwt, nil
+	})
+
+	select {
+	case res := <-ch:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		return res.Val.(string), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// fetchMimoJWT bootstraps a JWT from the MiMo free endpoint.
+func fetchMimoJWT(ctx context.Context) (string, error) {
 	fingerprint := generateMimoFingerprint()
 	bootstrapBody, err := json.Marshal(map[string]string{"client": fingerprint})
 	if err != nil {
@@ -202,11 +263,7 @@ func getMimoJWT(ctx context.Context) (string, error) {
 	if result.JWT == "" {
 		return "", fmt.Errorf("bootstrap returned empty JWT")
 	}
-
-	mimoJWT = result.JWT
-	mimoJWTExp = time.Now().Add(50 * time.Minute)
-
-	return mimoJWT, nil
+	return result.JWT, nil
 }
 
 // injectMimoMarker ensures the request body has the anti-abuse system message and

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // providerNodeColumns is the shared column list for every providerNodes read.

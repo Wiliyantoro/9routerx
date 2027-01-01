@@ -5,8 +5,8 @@ import (
 	"context"
 	"fmt"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // Per-period budget spend (F-2).

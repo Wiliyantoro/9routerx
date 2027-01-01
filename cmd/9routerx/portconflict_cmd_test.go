@@ -9,7 +9,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 func TestFirstRunPromptDoesNotStealPickerInput(t *testing.T) {

@@ -9,10 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 BUN="${BUN:-$(command -v bun || true)}"
-if [[ -z "${BUN}" ]]; then
-  for candidate in "$HOME/.bun/bin/bun"; do
-    [[ -x "$candidate" ]] && BUN="$candidate" && break
-  done
+if [[ -z "${BUN}" && -x "$HOME/.bun/bin/bun" ]]; then
+  # DY-04: a one-item quoted `for` list tripped ShellCheck SC2066.
+  BUN="$HOME/.bun/bin/bun"
 fi
 
 if [[ ! -f web/dist/index.html ]]; then
@@ -26,6 +25,6 @@ fi
 
 VERSION="$(cat VERSION)"
 echo "==> building 9routerx ${VERSION}"
-go build -ldflags="-s -w -X 9routerx/proxy/internal/updater.CurrentVersion=${VERSION}" \
+go build -ldflags="-s -w -X github.com/yanstd888/9routerx/internal/updater.CurrentVersion=${VERSION}" \
   -o ./9routerx ./cmd/9routerx/
 echo "==> ./9routerx"

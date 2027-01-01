@@ -13,13 +13,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 // Codex has no image endpoint of its own: its image models are Responses-API
@@ -137,7 +137,10 @@ func (h *MediaHandler) handleCodexImage(w http.ResponseWriter, r *http.Request, 
 		if attemptErr == nil {
 			return nil
 		}
-		if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
+		// Keep the previous failure when the probe policy asks for it, but
+		// never drop the only error we have: a nil lastErr would end the loop
+		// reporting success after a failed attempt.
+		if lastErr == nil || !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
 			lastErr = attemptErr
 		}
 		if usePinned {
@@ -313,7 +316,11 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
 	}
 	refreshed, _, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshed != "" {
+	if err != nil {
+		log.Warn("media", "codex OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 
@@ -360,7 +367,10 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 		return h.codexImageUpstreamError(r, resp.StatusCode, respBody, conn, cleanModel)
 	}
 
-	image, usage := parseCodexImageStream(resp.Body)
+	image, usage, err := parseCodexImageStream(resp.Body)
+	if err != nil {
+		return fmt.Errorf("codex image stream read failed: %w", err)
+	}
 	if image == "" {
 		return fmt.Errorf("codex did not return an image: the account may not be entitled (paid ChatGPT plan required)")
 	}

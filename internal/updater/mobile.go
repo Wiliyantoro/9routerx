@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // The update path is bounded in layers, not by one wall-clock number. A phone
@@ -252,6 +252,13 @@ func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, pa
 	appendMode := false
 	switch {
 	case resp.StatusCode == http.StatusPartialContent && offset > 0:
+		// F-10: a 206 must answer the exact range we asked for; a server that
+		// answers a different start offset (or no Content-Range at all) would
+		// append the wrong bytes. Drop the part file and retry from zero.
+		if !contentRangeMatches(resp.Header.Get("Content-Range"), offset) {
+			_ = os.Truncate(partPath, 0)
+			return retryable(fmt.Errorf("resume range mismatch: Content-Range %q does not start at byte %d", resp.Header.Get("Content-Range"), offset))
+		}
 		appendMode = true
 	case resp.StatusCode == http.StatusOK:
 		offset = 0
@@ -365,4 +372,23 @@ func printDownloadProgress(done, total int64) {
 		return
 	}
 	fmt.Fprintf(os.Stderr, "downloaded %.1f MB\n", float64(done)/(1<<20))
+}
+
+// contentRangeMatches reports whether a 206 Content-Range header
+// ("bytes start-end/total") starts exactly at offset (F-10).
+func contentRangeMatches(header string, offset int64) bool {
+	header = strings.TrimSpace(header)
+	if len(header) < len("bytes ") || !strings.EqualFold(header[:len("bytes ")], "bytes ") {
+		return false
+	}
+	spec := strings.TrimSpace(header[len("bytes "):])
+	if i := strings.IndexByte(spec, '/'); i >= 0 {
+		spec = spec[:i]
+	}
+	startStr, _, ok := strings.Cut(spec, "-")
+	if !ok {
+		return false
+	}
+	start, err := strconv.ParseInt(strings.TrimSpace(startStr), 10, 64)
+	return err == nil && start == offset
 }

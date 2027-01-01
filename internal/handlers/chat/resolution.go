@@ -2,28 +2,28 @@
 package chat
 
 import (
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/freeresilience"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/piivault"
-	"9routerx/proxy/internal/promptcache"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/thinking"
 	"context"
 	"fmt"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/piivault"
+	"github.com/yanstd888/9routerx/internal/promptcache"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/thinking"
 	"net/http"
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
 )
 
 // NewChatHandler creates a ChatHandler with the given repository and a streaming-capable HTTP client.
@@ -357,12 +357,6 @@ func (h *ChatHandler) loadExpansionLookups(entries []string, seen map[string]boo
 	return combos, aliases, true
 }
 
-// expandComboModels recursively expands combo names into concrete model leaves
-// with cycle detection (visiting map) and max depth guard (max 5).
-func (h *ChatHandler) expandComboModels(models []string, visiting map[string]bool, depth int) []string {
-	return h.expandComboModelsWith(models, visiting, depth, nil, nil, false)
-}
-
 // expandComboModelsWith is expandComboModels with optional pre-loaded combo and
 // alias maps. loaded reports whether those maps are complete: when true a miss
 // is authoritative and no per-name DB read happens at all; when false (nil maps
@@ -615,8 +609,9 @@ func codexOnlyModelSlug(model string) bool {
 	if lower == providers.CodexAutoReviewModel {
 		return true
 	}
-	// gpt-5.<x> and gpt-6.<x>.
-	if len(lower) > 7 && (strings.HasPrefix(lower, "gpt-5.") || strings.HasPrefix(lower, "gpt-6.")) {
+	// gpt-5.<x> and gpt-6.<x>. The prefix is 6 bytes, so require at least one
+	// character after it: single-digit variants like gpt-5.2 are 7 chars.
+	if len(lower) > len("gpt-5.") && (strings.HasPrefix(lower, "gpt-5.") || strings.HasPrefix(lower, "gpt-6.")) {
 		return true
 	}
 	// gpt-6-<variant>.

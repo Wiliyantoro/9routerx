@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // OpenDesign Go device sign-in (upstream decolua/9router@d64241e6,

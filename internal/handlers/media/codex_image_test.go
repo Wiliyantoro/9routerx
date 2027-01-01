@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // codexImageUpstream is a fake Responses endpoint that records the request it
@@ -187,6 +188,37 @@ func TestHandleImages_Codex_NoImageIsAnErrorAndRecordsNothing(t *testing.T) {
 	}
 }
 
+// A pinned attempt that is refused locally must still surface its error: a
+// probe that had already recorded a reached failure made KeepPreviousFailure
+// return true, lastErr stayed nil and the client saw an empty 200.
+func TestHandleImages_Codex_PinnedFailureIsNotReportedAsSuccess(t *testing.T) {
+	database, cleanup := setupMultimodalTestDB(t)
+	t.Cleanup(cleanup)
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('conn-codex-nokey', 'codex', 'apikey', 'Codex No Key', 1, 1, '{}', '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	handler := newTestMediaHandler(db.NewRepo(database))
+
+	recorder := &handlerutil.ProbeConnectionRecorder{}
+	recorder.Set("conn-earlier")
+	recorder.KeepPreviousFailure() // an earlier account was reached and failed
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-5.6-sol-image","prompt":"a red fox"}`))
+	req.Header.Set("x-connection-id", "conn-codex-nokey")
+	req = req.WithContext(handlerutil.WithProbeConnectionRecorder(req.Context(), recorder))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for a failed pinned attempt, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "no API key") {
+		t.Fatalf("expected the failure reason in the body, got %s", rec.Body.String())
+	}
+}
+
 func codexUsageRow(t *testing.T, repo *db.Repo, model string) *db.UsageHistoryRow {
 	t.Helper()
 	row := codexUsageRowOrNil(repo, model)
@@ -359,7 +391,7 @@ func assertOptionalToken(t *testing.T, name string, got, want *int) {
 func TestParseCodexImageStream(t *testing.T) {
 	t.Run("usage nested under response", func(t *testing.T) {
 		stream := codexImageStream("aW1hZ2U=", `{"input_tokens":8,"output_tokens":2}`)
-		image, usage := parseCodexImageStream(strings.NewReader(stream))
+		image, usage, _ := parseCodexImageStream(strings.NewReader(stream))
 		if image != "aW1hZ2U=" {
 			t.Errorf("image = %q, want aW1hZ2U=", image)
 		}
@@ -373,7 +405,7 @@ func TestParseCodexImageStream(t *testing.T) {
 			`data: {"item":{"type":"image_generation_call","result":"aW1n"}}` + "\n\n" +
 			"event: response.done\n" +
 			`data: {"usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}` + "\n\n"
-		image, usage := parseCodexImageStream(strings.NewReader(stream))
+		image, usage, _ := parseCodexImageStream(strings.NewReader(stream))
 		if image != "aW1n" {
 			t.Errorf("image = %q, want aW1n", image)
 		}
@@ -385,7 +417,7 @@ func TestParseCodexImageStream(t *testing.T) {
 	t.Run("no usage reported", func(t *testing.T) {
 		stream := "event: response.output_item.done\n" +
 			`data: {"item":{"type":"image_generation_call","result":"aW1n"}}` + "\n\n"
-		_, usage := parseCodexImageStream(strings.NewReader(stream))
+		_, usage, _ := parseCodexImageStream(strings.NewReader(stream))
 		if usage != nil {
 			t.Errorf("usage = %+v, want none", usage)
 		}
@@ -394,7 +426,7 @@ func TestParseCodexImageStream(t *testing.T) {
 	t.Run("no image reported", func(t *testing.T) {
 		stream := "event: response.completed\n" +
 			`data: {"response":{"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
-		image, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, _, _ := parseCodexImageStream(strings.NewReader(stream))
 		if image != "" {
 			t.Errorf("image = %q, want none so the caller errors", image)
 		}
@@ -405,7 +437,7 @@ func TestParseCodexImageStream(t *testing.T) {
 			`data: {"item":{"type":"image_generation_call","result":"first"}}` + "\n\n" +
 			"event: response.output_item.done\n" +
 			`data: {"item":{"type":"image_generation_call","result":"second"}}` + "\n\n"
-		image, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, _, _ := parseCodexImageStream(strings.NewReader(stream))
 		if image != "second" {
 			t.Errorf("image = %q, want the final one", image)
 		}

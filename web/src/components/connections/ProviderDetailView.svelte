@@ -36,7 +36,6 @@
   import { createProviderStrategy } from '../../lib/providerStrategyState.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { runAutoclawCaptcha, type AutoclawCaptchaConfig } from '../../lib/autoclawCaptcha'
-  import { parseModelIds } from '../../lib/bulk-models'
   import {
     importCustomModelsBestEffort,
     notifyCustomModelsChanged,
@@ -54,12 +53,12 @@
     compareLiveModels,
     fetchProviderModelsData,
     fetchSuggestedModels,
-    getIconPath,
     isChatModel,
     type CustomModelData,
     type ModelItem,
     type SuggestedModel
   } from './types'
+  import { connectionMatchesStatusFilter, type ConnectionStatusFilter } from './connectionStatusFilter'
   import { proxyBadgeInfo } from './proxyBadge'
   import {
     formatCheckAllSummary,
@@ -465,7 +464,9 @@
 
   // Proxy Pools
   let proxyPools = $state<ProxyPool[]>([])
-  let activeProxyPools = $derived(proxyPools.filter((p) => p.isActive))
+  // Pools the backend rotation will actually pick: active and not failed by
+  // the last probe (testStatus '' = never tested, still eligible).
+  let activeProxyPools = $derived(proxyPools.filter((p) => p.isActive && (p.testStatus ?? '') !== 'failed'))
 
   // Selection state
   let selectedConnIds = $state<string[]>([])
@@ -721,7 +722,7 @@
     const q = proxyPoolSearch.trim().toLowerCase()
     if (!q) return proxyPools
     return proxyPools.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.proxyUrl.toLowerCase().includes(q)
+      (p) => p.name.toLowerCase().includes(q) || (p.proxyUrl ?? '').toLowerCase().includes(q)
     )
   })
 
@@ -774,7 +775,6 @@
     }
     return providerConnections.find((c) => c.isActive === 1) ?? providerConnections[0]
   })
-  let freebuffConnection = $derived(targetFreebuffConn)
   let freebuffSession = $state<FreebuffSessionStatusResponse | null>(null)
   let isLoadingSession = $state(false)
   let isAuthorizingFreebuff = $state(false)
@@ -782,7 +782,7 @@
   let currentFreebuffInit = $state<{
     fingerprintId: string
     fingerprintHash: string
-    expiresAt: number
+    expiresAt: number | string
     loginUrl: string
   } | null>(null)
 
@@ -1133,6 +1133,12 @@
     } else {
       selectedConnIds = [...selectedConnIds, id]
     }
+  }
+
+  function selectByStatus(filter: ConnectionStatusFilter) {
+    selectedConnIds = providerConnections
+      .filter((conn) => connectionMatchesStatusFilter(conn, getCooldownInfo(conn), filter))
+      .map((conn) => conn.id)
   }
 
   async function handleDeleteSelected() {
@@ -3658,13 +3664,32 @@
     <!-- Select All Checkbox & Sensor Email Toggle -->
     {#if providerConnections.length > 0}
       <div class="mb-3 flex items-center justify-between gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
-        <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
-          <input
-            type="checkbox"
-            checked={isAllSelected}
-            onchange={toggleSelectAll}
-            class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
-          />{t('Select All')}</label>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
+            <input
+              type="checkbox"
+              checked={isAllSelected}
+              onchange={toggleSelectAll}
+              class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+            />{t('Select All')}</label
+          >
+          <span class="text-[11px] text-text-subtle">{t('Select by status')}:</span>
+          <button
+            type="button"
+            onclick={() => selectByStatus('active')}
+            class="cursor-pointer rounded-md border border-border-subtle px-1.5 py-0.5 text-[11px] text-text-muted hover:border-primary/40 hover:text-primary"
+          >{t('Active')}</button>
+          <button
+            type="button"
+            onclick={() => selectByStatus('quota')}
+            class="cursor-pointer rounded-md border border-border-subtle px-1.5 py-0.5 text-[11px] text-text-muted hover:border-amber-500/40 hover:text-amber-500"
+          >{t('Quota Exhausted (429)')}</button>
+          <button
+            type="button"
+            onclick={() => selectByStatus('invalid')}
+            class="cursor-pointer rounded-md border border-border-subtle px-1.5 py-0.5 text-[11px] text-text-muted hover:border-red-500/40 hover:text-red-500"
+          >{t('Invalid API key or base URL')}</button>
+        </div>
 
         <!-- Sensor Email Toggle Button -->
         <button
@@ -4500,7 +4525,7 @@
           isLoading={isLoadingSession}
           expiresInMin={sessionExpiresInMin}
           onRefresh={loadFreebuffSession}
-          models={visibleModels.map((m) => ({ id: m.id, name: m.name }))}
+          models={visibleModels.map((m) => ({ id: m.id, name: m.name ?? '' }))}
           onSwitch={switchFreebuffModel}
           connections={providerConnections.map((c) => {
             const specific = c.providerSpecificData as Record<string, any> | undefined

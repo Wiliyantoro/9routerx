@@ -2,12 +2,12 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 	"net/http"
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/constants"
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 const defaultBypassText = "CLI Command Execution: Clear Terminal"
@@ -63,6 +63,7 @@ func handleBypassRequest(w http.ResponseWriter, body []byte, model string, isStr
 	if last.Role == "assistant" {
 		if text := getText(last.Content); strings.TrimSpace(text) == "{" {
 			shouldBypass = true
+			isNaming = true
 		}
 	}
 

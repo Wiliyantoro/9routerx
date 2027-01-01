@@ -57,7 +57,7 @@ per-feature provenance.
 - **Config bundle** (`9routerx export-bundle`/`import-bundle`, `sxb1:` sealed format, idempotent import).
 - **TLS stealth controller + mandatory alert system** (daily compliance alert, permanent dashboard banner, profile catalog).
 - **Compliance audit log v2** UI + CSV export, **notification→webhook fan-out** choke point.
-- **Full rebranding**: 9RouterX identity (name, UI, iconography), module path `9routerx/proxy`, `9ROUTERX_*` env var namespace with the one-version `internal/envcompat` fallback, fresh CHANGELOG, wiki/skills rebrand.
+- **Full rebranding**: 9RouterX identity (name, UI, iconography), module path `github.com/yanstd888/9routerx`, `9ROUTERX_*` env var namespace with the one-version `internal/envcompat` fallback, fresh CHANGELOG, wiki/skills rebrand.
 - All Go implementations of every ported concept above, the test suites
   built around them (79 packages), the TASK documents, and all
   performance tuning.

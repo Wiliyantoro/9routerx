@@ -2,16 +2,17 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy/executor"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -68,12 +69,38 @@ func AdoptRequiredClaudeCodeVersion(errBody []byte) bool {
 	if adoptedClaudeVersion != "" {
 		current = adoptedClaudeVersion
 	}
-	if reqVer > current {
+	if compareDottedVersions(reqVer, current) > 0 {
 		adoptedClaudeVersion = reqVer
 		log.Warn("claude", "adopted newer Claude Code version from upstream rejection", "version", reqVer)
 		return true
 	}
 	return false
+}
+
+// compareDottedVersions compares dotted numeric versions segment by segment,
+// so "2.10.0" sorts above "2.9.5" (a plain string compare gets that wrong).
+// Missing segments count as zero; a non-numeric segment counts as zero too,
+// which is fine for the digit-only Claude Code versions upstream reports.
+func compareDottedVersions(a, b string) int {
+	as := strings.Split(a, ".")
+	bs := strings.Split(b, ".")
+	n := max(len(as), len(bs))
+	for i := range n {
+		var av, bv int
+		if i < len(as) {
+			av, _ = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			bv, _ = strconv.Atoi(bs[i])
+		}
+		if av > bv {
+			return 1
+		}
+		if av < bv {
+			return -1
+		}
+	}
+	return 0
 }
 
 // deriveUuid mirrors the JS deriveUuid: deterministic UUID-v4-shaped string
@@ -160,7 +187,7 @@ func randomUUID() string {
 // metadata.user_id into a Claude Messages request body.
 func applyClaudeCloaking(body []byte, apiKey, sessionID string) []byte {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := json.UnmarshalNumbered(body, &req); err != nil {
 		return body
 	}
 	// `null` unmarshals without error and leaves req nil; the writes below would panic.

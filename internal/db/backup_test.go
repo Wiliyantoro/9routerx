@@ -14,6 +14,18 @@ func backupRestoreTestRepo(t *testing.T) *Repo {
 	return openEphemeralSchemaDB(t)
 }
 
+func TestGetAutoBackupConfigReturnsParseError(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO kv (scope, key, value) VALUES (?, 'config', ?)`, autoBackupScope, `{not-json`,
+	); err != nil {
+		t.Fatalf("seed malformed config: %v", err)
+	}
+	if _, err := repo.GetAutoBackupConfig(context.Background()); err == nil {
+		t.Fatal("GetAutoBackupConfig returned nil error for malformed stored JSON")
+	}
+}
+
 // TestRestoreFromSQLiteBackupTwice pins the connection discipline of the
 // restore: ATTACH, the copy transaction and DETACH all run on one pooled
 // connection. The earlier shape attached through a *sql.Tx (one pooled

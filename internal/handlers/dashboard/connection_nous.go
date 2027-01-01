@@ -7,9 +7,10 @@ import (
 	json "encoding/json/v2"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Inference prefers the minted agent key. It can expire independently of
@@ -46,12 +47,25 @@ func (h *DashboardHandler) writeNousModels(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "no Nous credential configured")
 		return
 	}
+	// Resolve the pool before any catalogue or refresh request: a nil client
+	// would be replaced by a default-transport one inside serveNousCatalog or
+	// refreshConnectionToken, and the stored Nous credential would leave from
+	// the host's own egress.
+	client, _, err := h.probeHTTPClient(data, raw)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	// The catalogue read must take the same assigned egress as the refresh,
+	// and must never be replayed directly after a pool refusal.
+	if client != nil {
+		r = r.WithContext(withProbeClient(r.Context(), proxy.ForbidDirectReplay(client)))
+	}
 	if !canRefresh || (bearer != "" && !connectionTokenExpired("nous", data)) {
 		if serveNousCatalog(w, r, conn, bearer, canRefresh, data) {
 			return
 		}
 	}
-	client, _, _ := h.probeHTTPClient(data, raw)
 	tokens := h.refreshConnectionToken(r.Context(), conn.ID, "nous", data, client)
 	if tokens == nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "Nous token refresh failed")

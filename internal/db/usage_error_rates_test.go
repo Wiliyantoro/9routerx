@@ -26,11 +26,12 @@ func TestGetProviderHourlyErrorRatesAggregation(t *testing.T) {
 	repo := setupUsageErrorRatesTestRepo(t)
 	ctx := context.Background()
 
-	// Seed hour 1: 2026-11-05 10:00:00 -> provider "openai": 3 successes in usageHistory, 1 error in requestDetails
+	// Seed hour 1: 2026-11-05 10:00:00 -> provider "openai": 3 successes in usageHistory (mixed
+	// legacy 'success' and current 'ok'), 1 error in requestDetails
 	hour1 := "2026-11-05 10:15:00"
-	for i := 0; i < 3; i++ {
+	for _, status := range []string{"ok", "success", "ok"} {
 		if err := repo.InsertUsageHistory("openai", "gpt-4o", "c1", "sk-1", "/v1/chat/completions",
-			10, 10, 0, "success", 20, "{}", "{}", ""); err != nil {
+			10, 10, 0, status, 20, "{}", "{}", ""); err != nil {
 			t.Fatalf("InsertUsageHistory: %v", err)
 		}
 	}

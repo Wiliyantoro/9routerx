@@ -4,7 +4,7 @@ package dashboard
 import (
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // canListConnectionModels reports whether writeConnectionModels has a

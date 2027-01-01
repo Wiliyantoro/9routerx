@@ -12,10 +12,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/sessionvault"
-	"9routerx/proxy/internal/webexec"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/sessionvault"
+	"github.com/yanstd888/9routerx/internal/webexec"
 )
 
 // errValidationFailed is the injected validator's verdict for the expired

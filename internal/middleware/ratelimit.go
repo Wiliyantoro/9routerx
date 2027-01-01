@@ -12,13 +12,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/policy"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/policy"
+	"math"
 )
 
 // RateLimiter implements per-key rate limiting with sliding window RPM,
@@ -207,7 +208,7 @@ func (rl *RateLimiter) concurrencyFull(keyID string, limit int) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	counter, exists := rl.active[keyID]
-	return exists && counter != nil && atomic.LoadInt32(counter) >= int32(limit)
+	return exists && counter != nil && atomic.LoadInt32(counter) >= clampInt32(limit)
 }
 
 // ReleaseConcurrency decrements the concurrency counter for a key and then
@@ -369,7 +370,7 @@ func (rl *RateLimiter) tryAdmitLocked(keyID string, rpm, concurrency int) bool {
 	claimedSlot := false
 	if concurrency > 0 {
 		counter := rl.activeCounterLocked(keyID)
-		if atomic.LoadInt32(counter) >= int32(concurrency) {
+		if atomic.LoadInt32(counter) >= clampInt32(concurrency) {
 			return false
 		}
 		atomic.AddInt32(counter, 1)
@@ -795,8 +796,11 @@ func RequireRateLimit(rl *RateLimiter, defaults Defaults, usage TokenUsageReader
 			// to a refusal — and before TPM so an over-budget request is
 			// answered with 402 rather than a token-bucket 429 that would send
 			// the client looking at the wrong limit.
-			if budgetCheck(w, r, apiKey, limits) {
+			if release, refused := budgetCheck(w, r, apiKey, limits); refused {
 				return
+			} else if release != nil {
+				// F-16: release the in-flight budget hold when the request ends.
+				defer release()
 			}
 
 			// TPM is charged up front and is not queueable: a token bucket
@@ -1099,25 +1103,30 @@ func queueRetryAfter(limits Limits) int {
 // A key that is over its alert threshold but under a soft ceiling is served
 // with a warning header rather than refused, so a client can see the budget
 // closing without being cut off mid-session.
-func budgetCheck(w http.ResponseWriter, r *http.Request, apiKey *models.APIKey, limits Limits) bool {
+func budgetCheck(w http.ResponseWriter, r *http.Request, apiKey *models.APIKey, limits Limits) (func(), bool) {
 	// A hash-only key has no plaintext left; its ledger spelling is the mask
 	// stored at issuance, which the reader matches like any other secret.
 	secret := db.LedgerIdentity(apiKey)
 	if !limits.Budget.Armed() || secret == "" {
-		return false
+		return nil, false
 	}
 	reader := rlFromRequest(r)
 	if reader == nil {
-		return false
+		return nil, false
 	}
 	now := time.Now()
 	limits.Budget.WindowResetAt = providerWindowReset(r, reader.budgetConnections(), now)
 	d := budget.Check(r.Context(), reader.budgetReader(), secret, limits.Budget, now)
+	// F-16: Check reads the spend already in the ledger, so parallel requests
+	// all see the same number. Reserve folds the in-flight holds into the
+	// decision atomically and holds one unit per armed axis on admission; the
+	// caller releases the hold when the request ends.
+	d, release := activeBudgetHolds.Reserve(secret, limits.Budget, d.Spend, now)
 	if d.Alerting && !d.Refuse {
 		w.Header().Set("X-Budget-Status", "approaching")
 	}
 	if !d.Refuse {
-		return false
+		return release, false
 	}
 	log.Warn("rate limit", "budget exhausted", "key", apiKey.ID, "axis", d.Axis,
 		"spendMicros", d.Spend.Micros, "spendTokens", d.Spend.Tokens)
@@ -1127,12 +1136,16 @@ func budgetCheck(w http.ResponseWriter, r *http.Request, apiKey *models.APIKey, 
 	if budget.BreachMode() == budget.BreachModeDowngrade {
 		observ.IncRateLimitReject("budget_downgrade_"+d.Axis, apiKey.ID)
 		*r = *r.WithContext(budget.WithBudgetDowngrade(r.Context(), d))
-		return false
+		return release, false
 	}
 	observ.IncRateLimitReject("budget_"+d.Axis, apiKey.ID)
 	rejectBudgetExhausted(w, d)
-	return true
+	return nil, true
 }
+
+// activeBudgetHolds is the process-wide in-flight budget reservation table
+// (F-16), shared across requests and limiters.
+var activeBudgetHolds = budget.NewReservations()
 
 // rlFromRequest recovers the limiter that is running this middleware. The
 // closure in RequireRateLimit holds it, but the helper is called from a
@@ -1474,4 +1487,17 @@ func promptTokensForRequest(r *http.Request) int {
 		Closer: original,
 	}
 	return estimatePromptTokens(body)
+}
+
+// clampInt32 caps v to the int32 range before comparison with an atomic int32
+// counter (L-09): a configured limit above 2^31 wrapped negative and never
+// matched the counter.
+func clampInt32(v int) int32 {
+	if v > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if v < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(v)
 }

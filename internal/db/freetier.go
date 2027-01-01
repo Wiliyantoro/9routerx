@@ -26,6 +26,7 @@ type FreeTierBudget struct {
 	ResetDay       int    `json:"resetDay"`
 	UsedThisPeriod int64  `json:"usedThisPeriod"`
 	LastUpdated    string `json:"lastUpdated"`
+	PeriodStart    string `json:"periodStart"`
 }
 
 // freeTierCatalogSeed mirrors the dashboard's curated free-tier catalog: the
@@ -116,7 +117,7 @@ func (r *Repo) SetFreeTierBudget(provider string, quota int64, resetDay int) err
 // GetFreeTierBudgets returns every tracked provider's live counter.
 func (r *Repo) GetFreeTierBudgets() ([]FreeTierBudget, error) {
 	rows, err := r.db.QueryContext(context.Background(),
-		`SELECT provider, monthlyQuota, resetDay, usedThisPeriod, lastUpdated FROM freeTierBudget ORDER BY provider`,
+		`SELECT provider, monthlyQuota, resetDay, usedThisPeriod, lastUpdated, periodStart FROM freeTierBudget ORDER BY provider`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get free tier budgets: %w", err)
@@ -125,7 +126,7 @@ func (r *Repo) GetFreeTierBudgets() ([]FreeTierBudget, error) {
 	out := make([]FreeTierBudget, 0, 16)
 	for rows.Next() {
 		var b FreeTierBudget
-		if err := rows.Scan(&b.Provider, &b.MonthlyQuota, &b.ResetDay, &b.UsedThisPeriod, &b.LastUpdated); err != nil {
+		if err := rows.Scan(&b.Provider, &b.MonthlyQuota, &b.ResetDay, &b.UsedThisPeriod, &b.LastUpdated, &b.PeriodStart); err != nil {
 			return nil, fmt.Errorf("get free tier budgets: scan: %w", err)
 		}
 		out = append(out, b)
@@ -158,9 +159,10 @@ func (r *Repo) IncrementFreeTierUsage(provider string, tokens int64) error {
 
 // ResetFreeTierPeriod zeroes one provider's counter and stamps the new period.
 func (r *Repo) ResetFreeTierPeriod(provider string) error {
+	stamp := time.Now().UTC().Format(time.RFC3339)
 	_, err := r.db.ExecContext(context.Background(),
-		`UPDATE freeTierBudget SET usedThisPeriod = 0, lastUpdated = ? WHERE provider = ?`,
-		time.Now().UTC().Format(time.RFC3339), provider,
+		`UPDATE freeTierBudget SET usedThisPeriod = 0, lastUpdated = ?, periodStart = ? WHERE provider = ?`,
+		stamp, stamp, provider,
 	)
 	if err != nil {
 		return fmt.Errorf("reset free tier period %s: %w", provider, err)
@@ -193,12 +195,12 @@ func (r *Repo) ResetFreeTierPeriodsDue(now time.Time) ([]string, error) {
 			continue
 		}
 		periodStart := freeTierPeriodStart(now, b.ResetDay)
-		if b.LastUpdated != "" {
+		if b.PeriodStart != "" {
 			// A stamp we cannot parse reads as "no stamp": the counter is
 			// reset rather than trusted, the same direction a billing counter
 			// should fail.
-			if stamped, perr := time.Parse(time.RFC3339, b.LastUpdated); perr == nil && !stamped.Before(periodStart) {
-				// The stamp belongs to the current period: nothing due.
+			if stamped, perr := time.Parse(time.RFC3339, b.PeriodStart); perr == nil && !stamped.Before(periodStart) {
+				// The period marker belongs to the current period: nothing due.
 				continue
 			}
 		}
@@ -215,9 +217,10 @@ func (r *Repo) ResetFreeTierPeriodsDue(now time.Time) ([]string, error) {
 // so a backdated or test-driven pass leaves a stamp that agrees with the
 // period it opened.
 func (r *Repo) resetFreeTierPeriodAt(provider string, now time.Time) error {
+	stamp := now.UTC().Format(time.RFC3339)
 	_, err := r.db.ExecContext(context.Background(),
-		`UPDATE freeTierBudget SET usedThisPeriod = 0, lastUpdated = ? WHERE provider = ?`,
-		now.UTC().Format(time.RFC3339), provider,
+		`UPDATE freeTierBudget SET usedThisPeriod = 0, lastUpdated = ?, periodStart = ? WHERE provider = ?`,
+		stamp, stamp, provider,
 	)
 	if err != nil {
 		return fmt.Errorf("reset free tier period %s: %w", provider, err)

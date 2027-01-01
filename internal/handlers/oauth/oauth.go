@@ -3,7 +3,6 @@ package oauth
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -15,9 +14,9 @@ import (
 	"net/url"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // OAuthHandler handles OAuth token import and social auth exchange endpoints.
@@ -28,6 +27,25 @@ type OAuthHandler struct {
 // NewOAuthHandler initializes an OAuthHandler.
 func NewOAuthHandler(repo *db.Repo) *OAuthHandler {
 	return &OAuthHandler{Repo: repo}
+}
+
+// readOptionalJSONBody decodes a request body into v when one is present. It
+// returns false after writing a 400 when the body is malformed, so callers
+// never misreport a decode failure as a missing field.
+func readOptionalJSONBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		return false
+	}
+	if len(raw) == 0 {
+		return true
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON body")
+		return false
+	}
+	return true
 }
 
 // HandleOAuthImport saves credentials from CLI token import (Codex, Cursor, GitLab, etc.).
@@ -95,7 +113,7 @@ func (h *OAuthHandler) HandleOAuthImport(w http.ResponseWriter, r *http.Request)
 	}
 
 	now := currentTimestamp()
-	_, err = h.Repo.RawDB().ExecContext(context.Background(),
+	_, err = h.Repo.RawDB().ExecContext(r.Context(),
 		`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'apikey', ?, 1, ?, ?, ?)`,
 		connID, provider, connName, string(data), now, now,
 	)
@@ -125,7 +143,12 @@ func (h *OAuthHandler) HandleOAuthKiroSocialAuthorize(w http.ResponseWriter, r *
 	}
 
 	// Generate PKCE challenge
-	codeVerifier := randomString(64)
+	codeVerifier, err := pkceCodeVerifier()
+	if err != nil {
+		log.Error("oauth", "kiro social PKCE verifier generation failed", "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate PKCE verifier")
+		return
+	}
 	codeChallenge := sha256Base64(codeVerifier)
 	state := randomString(32)
 
@@ -245,13 +268,16 @@ func (h *OAuthHandler) HandleOAuthKiroSocialExchange(w http.ResponseWriter, r *h
 	data, err := json.Marshal(dataMap)
 	if err != nil {
 		log.Error("oauth", "marshal Kiro social data failed", "error", err)
-	} else if h.Repo != nil && h.Repo.RawDB() != nil {
-		now := currentTimestamp()
-		if _, err := h.Repo.RawDB().ExecContext(context.Background(),
-			`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'oauth', ?, 1, ?, ?, ?)`,
-			connID, "kiro", "Kiro Social", string(data), now, now,
-		); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to process connection data")
+		return
+	}
+	if h.Repo != nil && h.Repo.RawDB() != nil {
+		if err := h.Repo.UpsertProviderConnectionFull(connID, "kiro", "oauth", "Kiro Social", nil, string(data)); err != nil {
 			log.Error("oauth", "save Kiro social connection failed", "error", err)
+			// The token is one-shot and the row was not written: answering
+			// success would burn it with nothing stored, so let the client retry.
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to save connection: %v", err))
+			return
 		}
 	}
 
@@ -301,7 +327,7 @@ func (h *OAuthHandler) HandleOAuthCodexBulkImport(w http.ResponseWriter, r *http
 			continue
 		}
 		now := currentTimestamp()
-		_, err = h.Repo.RawDB().ExecContext(context.Background(),
+		_, err = h.Repo.RawDB().ExecContext(r.Context(),
 			`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, 'codex', 'oauth', ?, 1, ?, ?, ?)`,
 			connID, name, string(data), now, now,
 		)
@@ -353,6 +379,18 @@ func randomString(n int) string {
 		b[i] = letters[int(b[i])%len(letters)]
 	}
 	return string(b)
+}
+
+// pkceCodeVerifier returns an RFC 7636 code verifier: 43 unreserved characters
+// (base64url of 32 random bytes, no padding), inside the 43–128 range with 256
+// bits of entropy. crypto/rand only, no math/rand fallback: a predictable
+// verifier lets an observer redeem the authorization code.
+func pkceCodeVerifier() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate PKCE code verifier: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func sha256Base64(input string) string {

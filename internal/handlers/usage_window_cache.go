@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // usageWindowCache memoizes the raw-history aggregate for a sub-day usage
@@ -357,9 +357,11 @@ func subtractFrom(t *rawTotals, row db.UsageHistoryRow, promptTok, complTok, cac
 // sliding window, so a `24h` window read every five seconds reports the totals
 // it would have reported had it been re-folded from scratch.
 //
-// The rows that left the window are the ones the cache already folded, and they
-// are still in the table because usageHistory is never pruned. Reading them back
-// and subtracting is exact: the same per-row values go down as went up.
+// The rows that left the window are the ones the cache already folded. They
+// stay in the table until a ledger prune deletes them; a prune bumps
+// db.LedgerPruneEpoch and the cache rebuilds instead of subtracting rows that
+// are gone. Until then reading them back and subtracting is exact: the same
+// per-row values go down as went up.
 func (a *rawAggregate) subtractOutOfWindow(repo *db.Repo, oldCutoff, newCutoff string) error {
 	if newCutoff <= oldCutoff {
 		return nil
@@ -403,6 +405,10 @@ type rawWindowEntry struct {
 	// rdCutoff is the window's lower bound in requestDetails' millisecond
 	// RFC3339 spelling at the time of the last error fold.
 	rdCutoff string
+	// pruneEpoch is db.LedgerPruneEpoch when this entry was folded. A prune
+	// deletes rows the aggregate counted at the old end, which the watermark
+	// cannot see, so a changed epoch forces a rebuild.
+	pruneEpoch uint64
 }
 
 // rawWindowCache caches one aggregate per window shape.
@@ -461,6 +467,13 @@ func (c *rawWindowCache) getRawWindow(repo *db.Repo, window usagePeriod) (*rawAg
 		if err != nil || entry.rollupSig != dailyRollupSignature(count, newest) {
 			return c.rebuild(repo, key, cutoff, rdCutoff, now)
 		}
+	}
+
+	// A ledger prune deletes rows the aggregate folded, and MAX(timestamp)
+	// cannot see a delete at the old end. The epoch is the only signal, so a
+	// change rebuilds before any delta or subtraction trusts the cached totals.
+	if entry.pruneEpoch != db.LedgerPruneEpoch() {
+		return c.rebuild(repo, key, cutoff, rdCutoff, now)
 	}
 
 	watermark, err := repo.GetUsageHistoryWatermark()
@@ -594,6 +607,10 @@ func dailyRollupSignature(count int64, newest string) string {
 // nothing is silently dropped. Reading it afterwards would skip exactly that
 // row.
 func (c *rawWindowCache) rebuildAgg(repo *db.Repo, key, cutoff, rdCutoff string, now time.Time) (*rawAggregate, error) {
+	// Read the prune epoch before the rows, for the same reason as the
+	// watermark: a prune after this read leaves the entry on the old epoch, so
+	// the next poll rebuilds instead of folding a delta over deleted rows.
+	pruneEpoch := db.LedgerPruneEpoch()
 	watermark, err := repo.GetUsageHistoryWatermark()
 	if err != nil {
 		return nil, err
@@ -609,7 +626,7 @@ func (c *rawWindowCache) rebuildAgg(repo *db.Repo, key, cutoff, rdCutoff string,
 		agg.foldRow(rows[i])
 	}
 
-	entry := &rawWindowEntry{agg: agg, watermark: watermark, cutoff: cutoff, fetchedAt: now, rdCutoff: rdCutoff}
+	entry := &rawWindowEntry{agg: agg, watermark: watermark, cutoff: cutoff, fetchedAt: now, rdCutoff: rdCutoff, pruneEpoch: pruneEpoch}
 	if watermark != "" && watermark <= cutoff {
 		// Nothing in this window has been written yet. An empty watermark would
 		// let the first delta re-read from the window start, which is correct but
@@ -833,7 +850,7 @@ func applyRawAggregate(resp *UsageStatsResponse, agg *rawAggregate, nodeNameMap,
 type cacheHitTotalsEntry struct {
 	hit       int64
 	total     int64
-	watermark string
+	token     int64
 	fetchedAt time.Time
 }
 
@@ -848,6 +865,11 @@ type cacheHitTotalsCache struct {
 
 var cacheHitTotals cacheHitTotalsCache
 
+// cacheHitTotalsMaxEntries bounds the read cache. Its key is the exact since
+// string, which moves with the request, so an unbounded map would keep one
+// entry per poll for the process lifetime.
+const cacheHitTotalsMaxEntries = 32
+
 // resetCacheHitTotalsCache drops the cached reads. Tests use it to observe a
 // cold cache; production never calls it.
 func resetCacheHitTotalsCache() {
@@ -856,15 +878,43 @@ func resetCacheHitTotalsCache() {
 	cacheHitTotals.mu.Unlock()
 }
 
+// pruneCacheHitTotalsLocked drops entries past the TTL and, while the map is at
+// the cap, the least recently served one. Caller holds the lock.
+func pruneCacheHitTotalsLocked(now time.Time) {
+	for key, entry := range cacheHitTotals.entries {
+		if now.Sub(entry.fetchedAt) > usageCacheTTL {
+			delete(cacheHitTotals.entries, key)
+		}
+	}
+	for len(cacheHitTotals.entries) >= cacheHitTotalsMaxEntries {
+		oldestKey := ""
+		var oldest time.Time
+		for key, entry := range cacheHitTotals.entries {
+			if oldestKey == "" || entry.fetchedAt.Before(oldest) {
+				oldestKey, oldest = key, entry.fetchedAt
+			}
+		}
+		if oldestKey == "" {
+			return
+		}
+		delete(cacheHitTotals.entries, oldestKey)
+	}
+}
+
 // cachedUsageCacheHitTotals serves the cache-hit totals for since from the
-// cache, recounting when the ledger watermark moved. A watermark read that
+// cache, recounting when the ledger change token moved. The token is captured
+// before the query and stored with the result, so an insert that lands while
+// the query runs does not make the stale totals look current. A token read that
 // itself fails falls through to the uncached read rather than blocking it.
 func cachedUsageCacheHitTotals(repo *db.Repo, since string) (int64, int64, error) {
 	cacheHitTotals.mu.Lock()
 	defer cacheHitTotals.mu.Unlock()
 
-	if entry, ok := cacheHitTotals.entries[since]; ok && time.Since(entry.fetchedAt) <= usageCacheTTL {
-		if watermark, err := repo.GetUsageHistoryWatermark(); err == nil && watermark == entry.watermark {
+	now := time.Now()
+	pruneCacheHitTotalsLocked(now)
+	token, tokenErr := repo.GetUsageHistoryChangeToken()
+	if entry, ok := cacheHitTotals.entries[since]; ok && now.Sub(entry.fetchedAt) <= usageCacheTTL {
+		if tokenErr == nil && token == entry.token {
 			entry.fetchedAt = time.Now()
 			return entry.hit, entry.total, nil
 		}
@@ -874,11 +924,11 @@ func cachedUsageCacheHitTotals(repo *db.Repo, since string) (int64, int64, error
 	if err != nil {
 		return 0, 0, err
 	}
-	if wm, werr := repo.GetUsageHistoryWatermark(); werr == nil {
+	if tokenErr == nil {
 		if cacheHitTotals.entries == nil {
 			cacheHitTotals.entries = make(map[string]*cacheHitTotalsEntry)
 		}
-		cacheHitTotals.entries[since] = &cacheHitTotalsEntry{hit: hit, total: total, watermark: wm, fetchedAt: time.Now()}
+		cacheHitTotals.entries[since] = &cacheHitTotalsEntry{hit: hit, total: total, token: token, fetchedAt: time.Now()}
 	}
 	return hit, total, nil
 }

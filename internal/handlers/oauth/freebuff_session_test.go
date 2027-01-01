@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestHandleFreebuffSessionStatus_MethodNotAllowed(t *testing.T) {

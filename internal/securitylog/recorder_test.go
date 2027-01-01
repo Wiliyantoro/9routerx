@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func openTestRepo(t *testing.T) *db.Repo {
@@ -188,4 +188,20 @@ func TestRecorderPersistsCriticalWhenSaturated(t *testing.T) {
 	if got := (<-r.ch).Type; got != "queued" {
 		t.Errorf("queued event = %q, want it untouched", got)
 	}
+}
+
+func TestRecorderCloseIsIdempotentUnderConcurrency(t *testing.T) {
+	repo := openTestRepo(t)
+	rec := NewRecorder(repo, 100)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec.Close()
+		}()
+	}
+	wg.Wait()
+	rec.Close()
 }

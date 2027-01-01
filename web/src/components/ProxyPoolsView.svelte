@@ -21,6 +21,7 @@
     getStatusVariant,
     hasMeasuredLatency,
     isFailedStatus,
+    partitionFailedPools,
     poolStatusCounts,
     sortProxyPools,
     type PoolSortOption,
@@ -31,6 +32,7 @@
     ok: number
     blocked: number
     failed: number
+    blockedBy: string[]
   }
 
   function formatDateTime(value: string | null | undefined): string {
@@ -98,6 +100,10 @@
     confirmText?: string
     onConfirm: () => Promise<void> | void
   } | null>(null)
+  // Failed pools the delete guard cannot remove because a connection or a
+  // provider strategy still pins them; listed after Delete Failed so the
+  // operator sees who holds each one instead of a disappearing toast.
+  let boundFailedPools = $state<ProxyPool[]>([])
   let relayMenuRef = $state<HTMLDivElement | null>(null)
 
   // Tested pools float to the top (most recently tested first);
@@ -314,8 +320,11 @@
           }
           const data = await res.json().catch(() => ({}))
           if (res.status === 409) {
+            const who = describeUsedBy(data)
             notifications.warning(
-              `Cannot delete: the pool is still in use (${data.boundConnectionCount || 0} active binding(s): a connection, provider strategy or the pool rotation).`
+              who
+                ? `Cannot delete: the pool is still used by ${who}. Unbind it there first.`
+                : `Cannot delete: the pool is still in use (${data.boundConnectionCount || 0} binding(s)).`
             )
           } else {
             notifications.error(data.error || data?.error?.message || 'Failed to delete proxy pool')
@@ -443,10 +452,12 @@
   }
 
   // The raw fetch is deliberate here: the gateway answers 409 while a pool is
-  // still bound, and the caller has to tell that apart from a real failure
-  // instead of collapsing both into one thrown Error.
+  // pinned by a connection or provider strategy, and the caller has to tell
+  // that apart from a real failure instead of collapsing both into one thrown
+  // Error. blockedBy keeps the first "used by" names so the summary can say
+  // what still pins a pool instead of only how many were kept.
   async function deletePools(ids: string[]): Promise<BulkOutcome> {
-    const outcome: BulkOutcome = { ok: 0, blocked: 0, failed: 0 }
+    const outcome: BulkOutcome = { ok: 0, blocked: 0, failed: 0, blockedBy: [] }
     for (const id of ids) {
       try {
         const res = await fetch(`/api/proxy-pools/${encodeURIComponent(id)}`, {
@@ -454,8 +465,12 @@
           headers: getAuthHeaders(),
         })
         if (res.ok) outcome.ok += 1
-        else if (res.status === 409) outcome.blocked += 1
-        else outcome.failed += 1
+        else if (res.status === 409) {
+          outcome.blocked += 1
+          const data = await res.json().catch(() => ({}))
+          const who = describeUsedBy(data)
+          if (who) outcome.blockedBy.push(who)
+        } else outcome.failed += 1
       } catch {
         outcome.failed += 1
       }
@@ -463,8 +478,22 @@
     return outcome
   }
 
+  // describeUsedBy renders the 409/usedBy block the API returns: which
+  // connections (with provider) and provider strategies still pin the pool.
+  function describeUsedBy(data: any): string {
+    const parts: string[] = []
+    const conns = data?.usedBy?.connections as Array<{ name?: string; provider?: string; id?: string }> | undefined
+    for (const c of conns ?? []) {
+      const label = c.name || c.id || 'connection'
+      parts.push(c.provider ? `connection "${label}" (${c.provider})` : `connection "${label}"`)
+    }
+    const provs = data?.usedBy?.providers as string[] | undefined
+    for (const p of provs ?? []) parts.push(`provider strategy "${p}"`)
+    return parts.join(', ')
+  }
+
   async function disablePools(ids: string[]): Promise<BulkOutcome> {
-    const outcome: BulkOutcome = { ok: 0, blocked: 0, failed: 0 }
+    const outcome: BulkOutcome = { ok: 0, blocked: 0, failed: 0, blockedBy: [] }
     for (const id of ids) {
       try {
         await api.updateProxyPool(id, { isActive: false })
@@ -480,7 +509,10 @@
   // active keeps carrying live traffic, and the user needs to see that.
   function reportBulk(outcome: BulkOutcome, verb: string) {
     const parts = [`${verb} ${outcome.ok}`]
-    if (outcome.blocked > 0) parts.push(`${outcome.blocked} still in use`)
+    if (outcome.blocked > 0) {
+      const who = outcome.blockedBy.length > 0 ? ` (${outcome.blockedBy[0]}${outcome.blockedBy.length > 1 ? ', …' : ''})` : ''
+      parts.push(`${outcome.blocked} still in use${who}`)
+    }
     if (outcome.failed > 0) parts.push(`${outcome.failed} failed`)
     const summary = parts.join(', ')
     if (outcome.blocked === 0 && outcome.failed === 0) notifications.success(summary)
@@ -552,7 +584,7 @@
       const dead = deadIds.length
       confirmState = {
         title: 'Delete Dead Proxies',
-        message: `Alive: ${alive}, Dead: ${dead}.\n\nDead pools were deactivated by the check. Delete ${dead} dead ${dead === 1 ? 'proxy' : 'proxies'}? Pools still in use (a connection, provider strategy or active rotation) are kept.`,
+        message: `Alive: ${alive}, Dead: ${dead}.\n\nDead pools were deactivated by the check. Delete ${dead} dead ${dead === 1 ? 'proxy' : 'proxies'}? Pools pinned by a connection or provider strategy are kept.`,
         confirmText: 'Delete Dead',
         onConfirm: async () => {
           confirmState = null
@@ -588,27 +620,33 @@
   }
 
   function handleDeleteFailed() {
-    const failed = proxyPools.filter(isFailedStatus)
-    if (failed.length === 0) {
+    const { deletable, bound } = partitionFailedPools(proxyPools)
+    if (deletable.length === 0 && bound.length === 0) {
       notifications.info('No failed proxies to delete')
       return
     }
     confirmState = {
       title: 'Delete Failed Proxies',
-      message: `Are you sure you want to delete ${failed.length} failed proxy pool${failed.length === 1 ? '' : 's'}? This action cannot be undone.`,
-      confirmText: 'Delete Failed',
+      message:
+        bound.length > 0
+          ? `${deletable.length} of ${deletable.length + bound.length} failed proxy pool${deletable.length + bound.length === 1 ? '' : 's'} can be deleted. ${bound.length} ${bound.length === 1 ? 'is' : 'are'} still bound to a connection or provider strategy and will be kept.`
+          : `Are you sure you want to delete ${deletable.length} failed proxy pool${deletable.length === 1 ? '' : 's'}? This action cannot be undone.`,
+      confirmText: deletable.length > 0 ? 'Delete Failed' : 'Close',
       onConfirm: async () => {
         confirmState = null
+        if (deletable.length === 0) {
+          boundFailedPools = bound
+          return
+        }
         bulkBusy = true
         try {
-          // A failed pool recorded before the health check deactivated on
-          // failure can still be active; an active pool is a rotation member
-          // and the delete guard refuses it. Park them first so a pool nobody
-          // pins is not reported "still in use" purely for being active.
-          await disablePools(failed.map((p) => p.id))
-          const outcome = await deletePools(failed.map((p) => p.id))
+          // Bound pools are skipped entirely: DELETE answers 409 for them, and
+          // disabling them first would only mutate their state for nothing.
+          await disablePools(deletable.map((p) => p.id))
+          const outcome = await deletePools(deletable.map((p) => p.id))
           await fetchProxyPools()
           reportBulk(outcome, 'Deleted')
+          if (bound.length > 0) boundFailedPools = bound
         } finally {
           bulkBusy = false
         }
@@ -1520,6 +1558,31 @@ http://host:port
         </Button>
       {/snippet}
       <p class="text-text-muted whitespace-pre-wrap">{confirmState?.message}</p>
+    </Modal>
+
+    <Modal
+      isOpen={boundFailedPools.length > 0}
+      title="Failed proxies still in use"
+      size="lg"
+      onClose={() => (boundFailedPools = [])}
+    >
+      {#snippet footer()}
+        <Button variant="ghost" onclick={() => (boundFailedPools = [])}>{t('Close')}</Button>
+      {/snippet}
+      <p class="text-text-muted">
+        {t('These failed proxy pools were kept because a connection or provider strategy still uses them. Unbind them first, then run Delete Failed again.')}
+      </p>
+      <ul class="mt-3 max-h-64 space-y-2 overflow-auto">
+        {#each boundFailedPools as pool (pool.id)}
+          <li class="rounded-lg border border-border p-2 text-xs">
+            <p class="font-medium text-text-main">{pool.name}</p>
+            <p class="break-all text-text-muted">{pool.proxyUrl}</p>
+            <p class="text-text-muted">
+              {describeUsedBy(pool.usedBy) || `${pool.boundConnectionCount || 0} binding(s)`}
+            </p>
+          </li>
+        {/each}
+      </ul>
     </Modal>
   </div>
 {/if}

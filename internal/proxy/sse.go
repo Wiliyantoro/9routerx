@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // WriteSSEHeaders sets standard SSE headers on the response and writes HTTP 200.

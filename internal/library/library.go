@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"9routerx/proxy/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
 )
 
 // Server is one MCP server definition: a stdio command a client starts.

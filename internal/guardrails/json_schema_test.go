@@ -98,3 +98,16 @@ func TestSchemaParseBadJSON(t *testing.T) {
 	}
 	_ = json.Marshal
 }
+
+// TestUnsupportedSchemaNodeStillEnforcesSiblings pins the lenient runtime
+// parse: a stored schema with one unsupported node must still enforce its
+// valid constraints instead of being dropped as a whole.
+func TestUnsupportedSchemaNodeStillEnforcesSiblings(t *testing.T) {
+	engine := NewEngineWithCustom([]string{"json_schema"}, ActionBlock, []CustomPattern{
+		{Name: "json_schema", Regex: `{"type":"object","required":["answer"],"properties":{"answer":{"type":"string"},"count":{"type":"integer"}}}`},
+	})
+	_, decision := engine.ScanJSON(map[string]any{"answer": 42})
+	if !decision.Blocked() {
+		t.Fatal("valid sibling constraint stopped enforcing when another node used an unsupported type")
+	}
+}

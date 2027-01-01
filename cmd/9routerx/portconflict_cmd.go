@@ -15,7 +15,7 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 
-	"9routerx/proxy/internal/daemon"
+	"github.com/yanstd888/9routerx/internal/daemon"
 )
 
 func firstRunConflict(c *cli.Context, target string) (bool, error) {

@@ -11,9 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // Plan CRUD (F-3) — the dashboard surface for reusable policy templates.
@@ -93,9 +94,10 @@ func (h *DashboardHandler) HandleListPlans(w http.ResponseWriter, r *http.Reques
 // HandleCreatePlan handles POST /api/plans. The id is generated here, so a
 // client cannot collide with an existing plan or pin a reserved name.
 func (h *DashboardHandler) HandleCreatePlan(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
@@ -150,9 +152,10 @@ func (h *DashboardHandler) HandleUpdatePlan(w http.ResponseWriter, r *http.Reque
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing plan id")
 		return
 	}
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()

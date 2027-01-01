@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestFreepiDeviceFlowHandler(t *testing.T) {
@@ -130,7 +130,10 @@ func TestSaveDeviceConnectionCodeBuddyPersistsExpiry(t *testing.T) {
 	defer cleanup()
 	handler := NewOAuthHandler(db.NewRepo(database))
 	before := time.Now()
-	conn := handler.saveDeviceConnection("codebuddy-cn", deviceTokens{access: "access", refresh: "refresh", expiresIn: 3600})
+	conn, err := handler.saveDeviceConnection("codebuddy-cn", deviceTokens{access: "access", refresh: "refresh", expiresIn: 3600})
+	if err != nil {
+		t.Fatalf("save device connection: %v", err)
+	}
 	if conn.id == "" {
 		t.Fatal("CodeBuddy connection not saved")
 	}
@@ -166,6 +169,45 @@ func TestKimiHeaders_deviceId(t *testing.T) {
 	h := kimiHeaders("dev-1")
 	if h["X-Msh-Device-Id"] != "dev-1" || h["X-Msh-Platform"] != "9router" {
 		t.Errorf("bad kimi headers: %v", h)
+	}
+}
+
+// A failed connection write must not echo the database/upsert error to the
+// client; the detail belongs in the log and the response stays generic.
+func TestHandleDevicePoll_SaveFailureDoesNotLeakDetail(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	handler := NewOAuthHandler(db.NewRepo(database))
+	cleanup() // closed database: the connection write fails
+
+	original := deviceClient.Transport
+	deviceClient.Transport = deviceRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		if req.URL.Path != "/auth/token" {
+			t.Errorf("unexpected FreePI path %s", req.URL.Path)
+			rec.WriteHeader(http.StatusNotFound)
+			return rec.Result(), nil
+		}
+		_, _ = rec.WriteString(`{"access_token":"fixture-access","refresh_token":"fixture-refresh","expires_in":899}`)
+		return rec.Result(), nil
+	})
+	t.Cleanup(func() { deviceClient.Transport = original })
+
+	rec := httptest.NewRecorder()
+	handler.HandleDevicePoll(rec, httptest.NewRequest(http.MethodPost, "/api/oauth/device/poll",
+		strings.NewReader(`{"provider":"freepi","device_code":"fixture-session"}`)))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, leak := range []string{"sql:", "database", "save freepi connection", "upsert"} {
+		if strings.Contains(strings.ToLower(body), leak) {
+			t.Fatalf("client response leaked %q: %s", leak, body)
+		}
+	}
+	if !strings.Contains(body, "Failed to save OAuth connection") {
+		t.Fatalf("expected generic save error, got: %s", body)
 	}
 }
 

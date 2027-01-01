@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/tunnel"
+	"github.com/yanstd888/9routerx/internal/tunnel"
 )
 
 // The live Cloudflare hostname lives in the tunnel state file, not the

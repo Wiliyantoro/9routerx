@@ -4,7 +4,7 @@ package dashboard
 import (
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // CodeBuddy-family model discovery.
@@ -36,7 +36,7 @@ var codebuddyNonChatTokens = []string{
 // any CodeBuddy variant or WorkBuddy.
 func isCodebuddyFamily(providerID string) bool {
 	switch strings.ToLower(strings.TrimSpace(providerID)) {
-	case "codebuddy-cn", "codebuddy-intl", "cbcn", "cbai":
+	case "codebuddy-cn", "codebuddy-intl", "cbcn", "cbai", "cd":
 		return true
 	default:
 		return false

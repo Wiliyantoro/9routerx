@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // statusWriter wraps http.ResponseWriter to capture the status code

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 // setupProbeTestDB adds the tables the connection probe needs on top of the
@@ -150,6 +150,42 @@ func TestTestConnection_OpenAICompatibleNodeRejectsBadKey(t *testing.T) {
 	}
 	if updated["lastErrorAt"] == nil {
 		t.Error("expected lastErrorAt to be set on failure")
+	}
+}
+
+func TestTestConnection_Quota429KeepsConnectionActive(t *testing.T) {
+	repo, cleanup := setupProbeTestDB(t)
+	defer cleanup()
+
+	const id = "openai-compatible-chat-probe-quota"
+	data := `{"apiKey":"sk-quota","providerSpecificData":{"baseUrl":"https://node.example.com/v1"}}`
+	if err := repo.CreateProviderConnectionFull(id, id, "apikey", "Node", nil, data); err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	stubProbeDo(t, func(string, string) (int, []byte) {
+		return http.StatusTooManyRequests, []byte(`{"error":{"message":"quota exhausted"}}`)
+	})
+
+	status, body := postTestConnection(t, repo, id)
+	if status != http.StatusOK || body["valid"] != false {
+		t.Fatalf("status/body = %d %v", status, body)
+	}
+	if body["error"] != "Quota Exhausted (429)" {
+		t.Errorf("error = %v, want Quota Exhausted (429)", body["error"])
+	}
+	updated := readConnectionData(t, repo, id)
+	if updated["testStatus"] != "error" || updated["lastError"] != "Quota Exhausted (429)" {
+		t.Errorf("unexpected write-back: %v", updated)
+	}
+	if got := updated["errorCode"]; got != float64(http.StatusTooManyRequests) {
+		t.Errorf("errorCode = %v, want 429", got)
+	}
+	conn, err := repo.GetProviderConnectionByID(id)
+	if err != nil || conn == nil {
+		t.Fatalf("read connection: %v", err)
+	}
+	if conn.IsActive != 1 {
+		t.Error("429 probe deactivated the connection")
 	}
 }
 

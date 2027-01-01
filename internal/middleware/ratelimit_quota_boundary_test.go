@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 // TestQuotaAndTPMCoexistOnOneRequest proves a key bounded on both axes charges

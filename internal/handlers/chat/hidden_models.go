@@ -4,16 +4,17 @@ package chat
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/models"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/models"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // FASE 10.3 model visibility. Hidden is the third axis of per-key model
@@ -75,7 +76,9 @@ func newHiddenPolicyCache(ttl time.Duration, capacity int) *hiddenPolicyCache {
 	}
 }
 
-// get returns the cached list for keyID when present and unexpired.
+// get returns the cached list for keyID when present and unexpired. The list is
+// copied: callers get a slice they own, so mutating it (sorting, appending)
+// cannot corrupt the cache or race another reader.
 func (c *hiddenPolicyCache) get(keyID string) ([]string, bool) {
 	if c == nil {
 		return nil, false
@@ -90,7 +93,7 @@ func (c *hiddenPolicyCache) get(keyID string) ([]string, bool) {
 		c.removeLocked(keyID)
 		return nil, false
 	}
-	return e.patterns, true
+	return slices.Clone(e.patterns), true
 }
 
 // set stores the list under keyID, dropping expired entries and, when still
@@ -104,7 +107,7 @@ func (c *hiddenPolicyCache) set(keyID string, patterns []string) {
 	if _, exists := c.entries[keyID]; !exists {
 		c.order = append(c.order, keyID)
 	}
-	c.entries[keyID] = hiddenPolicyEntry{patterns: patterns, expires: time.Now().Add(c.ttl)}
+	c.entries[keyID] = hiddenPolicyEntry{patterns: slices.Clone(patterns), expires: time.Now().Add(c.ttl)}
 	now := time.Now()
 	live := c.order[:0]
 	for _, k := range c.order {
@@ -168,32 +171,38 @@ func (h *ChatHandler) effectiveHiddenModels(keyID string) []string {
 	if cached, ok := defaultHiddenPolicyCache.get(keyID); ok {
 		return cached
 	}
-	merged := h.loadHiddenModels(keyID)
-	defaultHiddenPolicyCache.set(keyID, merged)
+	merged, ok := h.loadHiddenModels(keyID)
+	if ok {
+		defaultHiddenPolicyCache.set(keyID, merged)
+	}
 	return merged
 }
 
 // loadHiddenModels reads the two halves fresh. Both halves degrade to ""
 // individually: a failed per-key read must not wipe the global list, and vice
-// versa.
-func (h *ChatHandler) loadHiddenModels(keyID string) []string {
+// versa. ok is false when either read failed, so the caller can skip caching a
+// partial answer; the current request still fails open (hidden is cosmetic).
+func (h *ChatHandler) loadHiddenModels(keyID string) ([]string, bool) {
 	if h == nil || h.Repo == nil {
-		return nil
+		return nil, true
 	}
+	ok := true
 	own := ""
 	if keyID != "" {
 		stored, err := h.Repo.GetApiKeyHiddenModels(keyID)
 		if err != nil {
-			log.Error("chat", "hidden models read failed, fail-open", "error", err, "apiKeyId", keyID)
+			ok = false
+			log.Error("chat", "hidden models read failed, fail-open for this request", "error", err, "apiKeyId", keyID)
 		} else {
 			own = stored
 		}
 	}
 	global, err := h.Repo.GetHiddenModels()
 	if err != nil {
-		log.Error("chat", "global hidden models read failed, fail-open", "error", err)
+		ok = false
+		log.Error("chat", "global hidden models read failed, fail-open for this request", "error", err)
 	}
-	return mergeHiddenPatterns(own, global)
+	return mergeHiddenPatterns(own, global), ok
 }
 
 // mergeHiddenPatterns parses two stored JSON arrays of model patterns into one

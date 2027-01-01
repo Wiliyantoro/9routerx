@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/web"
+	"github.com/yanstd888/9routerx/web"
 )
 
 // The dashboard bundle is served from the gateway itself, so the bytes cross

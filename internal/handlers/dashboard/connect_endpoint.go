@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"9routerx/proxy/internal/clientconfig"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleConnectClient runs the clientconfig adapter logic server-side: the
@@ -31,6 +31,10 @@ func (h *DashboardHandler) HandleConnectClient(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest,
 			"unknown client: "+body.Client+" (the nine adapters are listed in the picker)")
+		return
+	}
+	if strings.TrimSpace(body.APIKey) == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "apiKey is required")
 		return
 	}
 	if required, ok := adapter.(clientconfig.ModelRequiredAdapter); ok && required.RequiresModel() && strings.TrimSpace(body.Model) == "" {
@@ -65,6 +69,13 @@ func (h *DashboardHandler) HandleConnectClient(w http.ResponseWriter, r *http.Re
 	for _, plan := range plans {
 		for _, edit := range plan.Edits {
 			value := edit.Value
+			// ValueJSON carries a whole container (droid's merged provider
+			// list, MCP env blocks) and can embed credentials, including ones
+			// already on disk. Never echo it: the key path is not a redaction
+			// boundary for nested fields, so a dry run shows the edit only.
+			if edit.ValueJSON != "" {
+				value = ""
+			}
 			lower := strings.ToLower(strings.Join(edit.KeyPath, "."))
 			if strings.Contains(lower, "token") || strings.Contains(lower, "auth") || strings.Contains(lower, "api") {
 				if len(value) > 8 {

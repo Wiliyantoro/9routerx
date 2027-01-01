@@ -7,12 +7,11 @@ import (
 	"time"
 )
 
-// apiKeyUsageFlushInterval bounds how long per-key usage increments are
-// aggregated before an authenticated request writes them. One second turns a
+// ApiKeyUsageFlushInterval bounds how long per-key usage increments are
+// aggregated before the background ticker writes them. One second turns a
 // burst of hundreds of requests per second into one UPDATE per key per second,
-// while a quiet install still writes on its next request: the first increment
-// after the interval flushes immediately.
-const apiKeyUsageFlushInterval = time.Second
+// while the shutdown hook still drains the last batch on exit.
+const ApiKeyUsageFlushInterval = time.Second
 
 // apiKeyUsageDelta is one key's unwritten usage: how many authenticated
 // requests arrived and the newest of their timestamps.
@@ -23,11 +22,10 @@ type apiKeyUsageDelta struct {
 
 // RecordApiKeyUsage counts one authenticated request for keyID.
 //
-// The increment is aggregated in memory and written by the first request that
-// lands after apiKeyUsageFlushInterval — one UPDATE per key per interval
-// instead of one per request, which is what the auth middleware used to pay on
-// every call. The returned error is a flush error, not a lost count: a batch
-// that could not be written stays pending and the next request retries it.
+// The increment is aggregated in memory and written by the background ticker
+// (internal/app/server.go) every ApiKeyUsageFlushInterval — one UPDATE per key
+// per interval instead of one per request, which is what the auth middleware
+// used to pay on every call. It never writes on the request path.
 func (r *Repo) RecordApiKeyUsage(keyID string) error {
 	if r == nil || keyID == "" {
 		return nil
@@ -44,25 +42,30 @@ func (r *Repo) RecordApiKeyUsage(keyID string) error {
 	}
 	d.count++
 	d.lastUsed = now.Format(time.RFC3339)
-	due := r.apiKeyUsageLastFlush.IsZero() || now.Sub(r.apiKeyUsageLastFlush) >= apiKeyUsageFlushInterval
 	r.apiKeyUsageMu.Unlock()
-	if !due {
-		return nil
-	}
-	return r.FlushApiKeyUsage()
+	// F2: the request path only accumulates. Flushing happens on the background
+	// ticker (internal/app/server.go) and on shutdown, so a request never pays a
+	// SQLite write; the worst-case loss window is one flush interval (1 s).
+	return nil
 }
 
 // FlushApiKeyUsage writes every pending increment as one UPDATE per key and
-// clears the batch. A key whose write fails stays pending, and the flush clock
-// is reset so the next request retries it immediately.
+// clears the batch. A key whose write fails stays pending, so the next tick
+// retries it.
 func (r *Repo) FlushApiKeyUsage() error {
+	return r.FlushApiKeyUsageContext(context.Background())
+}
+
+// FlushApiKeyUsageContext is FlushApiKeyUsage with cancellation. When ctx is
+// canceled, the unwritten deltas stay pending for the next flush (or the final
+// shutdown drain) instead of being lost.
+func (r *Repo) FlushApiKeyUsageContext(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
 	r.apiKeyUsageMu.Lock()
 	batch := r.apiKeyUsagePending
 	r.apiKeyUsagePending = nil
-	r.apiKeyUsageLastFlush = time.Now().UTC()
 	r.apiKeyUsageMu.Unlock()
 	if len(batch) == 0 {
 		return nil
@@ -71,9 +74,33 @@ func (r *Repo) FlushApiKeyUsage() error {
 	var firstErr error
 	var failed map[string]*apiKeyUsageDelta
 	for keyID, d := range batch {
-		if _, err := r.db.ExecContext(context.Background(),
-			`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
-			d.lastUsed, d.count, keyID); err != nil {
+		if err := ctx.Err(); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			if failed == nil {
+				failed = make(map[string]*apiKeyUsageDelta)
+			}
+			failed[keyID] = d
+			continue
+		}
+		err := func() error {
+			tx, err := r.db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			// Rollback is a no-op after a successful Commit. If cancellation
+			// wins before Commit, the UPDATE is rolled back instead of being
+			// replayed by the final drain.
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
+				d.lastUsed, d.count, keyID); err != nil {
+				return err
+			}
+			return tx.Commit()
+		}()
+		if err != nil {
 			if failed == nil {
 				failed = make(map[string]*apiKeyUsageDelta)
 			}
@@ -99,8 +126,6 @@ func (r *Repo) FlushApiKeyUsage() error {
 			cp := *d
 			r.apiKeyUsagePending[keyID] = &cp
 		}
-		// Retry on the very next request instead of waiting out the interval.
-		r.apiKeyUsageLastFlush = time.Time{}
 		r.apiKeyUsageMu.Unlock()
 	}
 	return firstErr

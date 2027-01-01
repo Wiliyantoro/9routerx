@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 )
 
 // Free-tier live tracking (FASE 10.1) — dashboard surface.

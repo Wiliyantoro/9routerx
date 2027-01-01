@@ -82,7 +82,10 @@ func (r *Repo) SaveJailbreakDoc(d *JailbreakDoc) error {
 func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 	if id == "" || id == "default" {
 		doc, err := r.getJailbreakDocByKey(jailbreakDocKey)
-		if err == nil && doc.Prompt != "" {
+		if err != nil {
+			return nil, err
+		}
+		if doc.Prompt != "" {
 			doc.ID = "default"
 			if doc.Name == "" {
 				doc.Name = "Default"
@@ -90,7 +93,10 @@ func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 			return doc, nil
 		}
 		doc, err = r.getJailbreakDocByKey(jailbreakDocPrefix + "default")
-		if err == nil && doc.Prompt != "" {
+		if err != nil {
+			return nil, err
+		}
+		if doc.Prompt != "" {
 			doc.ID = "default"
 			if doc.Name == "" {
 				doc.Name = "Default"
@@ -106,6 +112,32 @@ func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 	}
 	doc.ID = id
 	return doc, nil
+}
+
+// JailbreakPresetExists reports whether a preset row is stored under id.
+// Unlike GetJailbreakPreset it does not treat an empty prompt as absent, so a
+// rules-only preset still counts as taken.
+func (r *Repo) JailbreakPresetExists(id string) (bool, error) {
+	keys := []string{jailbreakDocPrefix + id}
+	if id == "default" {
+		// GetJailbreakPreset reads the legacy doc:default row too, so a
+		// duplicate with id "default" must not overwrite either stored preset.
+		keys = []string{jailbreakDocKey, jailbreakDocPrefix + "default"}
+	}
+	for _, key := range keys {
+		var one int
+		err := r.db.QueryRowContext(context.Background(),
+			`SELECT 1 FROM kv WHERE scope = ? AND key = ? LIMIT 1`,
+			jailbreakScope, key,
+		).Scan(&one)
+		if err == nil {
+			return true, nil
+		}
+		if err != sql.ErrNoRows {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 func (r *Repo) getJailbreakDocByKey(key string) (*JailbreakDoc, error) {
@@ -129,6 +161,12 @@ func (r *Repo) getJailbreakDocByKey(key string) (*JailbreakDoc, error) {
 
 // SaveJailbreakPreset saves or updates a preset.
 func (r *Repo) SaveJailbreakPreset(d *JailbreakDoc) error {
+	return r.saveJailbreakPreset(d, false)
+}
+
+// saveJailbreakPreset is SaveJailbreakPreset with an option to keep the
+// existing UpdatedAt stamp; reordering touches Order only.
+func (r *Repo) saveJailbreakPreset(d *JailbreakDoc, keepUpdatedAt bool) error {
 	if d == nil {
 		return fmt.Errorf("nil jailbreak doc")
 	}
@@ -143,7 +181,9 @@ func (r *Repo) SaveJailbreakPreset(d *JailbreakDoc) error {
 			d.CreatedAt = now
 		}
 	}
-	d.UpdatedAt = now
+	if !keepUpdatedAt || d.UpdatedAt == "" {
+		d.UpdatedAt = now
+	}
 	id := d.ID
 	if id == "" {
 		id = "default"
@@ -407,23 +447,25 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 		`SELECT key FROM kv WHERE scope = ? AND (key LIKE ? OR key = ?)`,
 		jailbreakScope, jailbreakDocPrefix+"%", jailbreakDocKey,
 	)
-	if pErr == nil {
-		defer func() { _ = pRows.Close() }()
-		for pRows.Next() {
-			var pk string
-			if pRows.Scan(&pk) == nil {
-				if pk == jailbreakDocKey || pk == jailbreakDocPrefix+"default" {
-					validPresets["default"] = true
-				} else if strings.HasPrefix(pk, jailbreakDocPrefix) {
-					validPresets[pk[len(jailbreakDocPrefix):]] = true
-				}
-			}
+	if pErr != nil {
+		return nil, fmt.Errorf("list jailbreak presets: %w", pErr)
+	}
+	defer func() { _ = pRows.Close() }()
+	for pRows.Next() {
+		var pk string
+		if err := pRows.Scan(&pk); err != nil {
+			return nil, fmt.Errorf("scan jailbreak preset: %w", err)
 		}
-		// A partial read here would silently drop presets from the valid set,
-		// which unbinds every model armed to them. Fail instead.
-		if err := pRows.Err(); err != nil {
-			return nil, fmt.Errorf("list jailbreak presets: %w", err)
+		if pk == jailbreakDocKey || pk == jailbreakDocPrefix+"default" {
+			validPresets["default"] = true
+		} else if strings.HasPrefix(pk, jailbreakDocPrefix) {
+			validPresets[pk[len(jailbreakDocPrefix):]] = true
 		}
+	}
+	// A partial read here would silently drop presets from the valid set,
+	// which unbinds every model armed to them. Fail instead.
+	if err := pRows.Err(); err != nil {
+		return nil, fmt.Errorf("list jailbreak presets: %w", err)
 	}
 
 	rows, err := r.db.QueryContext(
@@ -440,7 +482,7 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 	for rows.Next() {
 		var k, raw string
 		if err := rows.Scan(&k, &raw); err != nil {
-			continue
+			return nil, fmt.Errorf("scan jailbreak model config: %w", err)
 		}
 		var cfg JailbreakModelConfig
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
@@ -460,13 +502,16 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 		// Only the delete button removes a row.
 		out[k[len(jailbreakModelPrefix):]] = cfg
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list jailbreak model configs: %w", err)
+	}
 	for _, k := range orphaned {
 		_, _ = r.db.ExecContext(context.Background(), `DELETE FROM kv WHERE scope = ? AND key = ?`, jailbreakScope, k)
 	}
 	if len(orphaned) > 0 {
 		r.invalidateJailbreakRuleset()
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // GetJailbreakDocForModel returns the resolved preset document for a single
@@ -551,11 +596,11 @@ func (r *Repo) ReorderJailbreakPresets(order []string) error {
 		if err != nil {
 			return err
 		}
-		if doc == nil {
+		if doc == nil || (doc.ID == "" && doc.Prompt == "") {
 			continue // an id that no longer exists is skipped, not an error
 		}
 		doc.Order = i + 1
-		if err := r.SaveJailbreakPreset(doc); err != nil {
+		if err := r.saveJailbreakPreset(doc, true); err != nil {
 			return err
 		}
 	}

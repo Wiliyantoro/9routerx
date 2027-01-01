@@ -4,7 +4,8 @@ package chat
 import (
 	"sync/atomic"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"math"
 )
 
 // Attempt caps for the fallback chain, configurable through the settings key
@@ -33,17 +34,17 @@ func init() {
 // missing levels keep their defaults (exact/provider off, global = baseline).
 func SetRetryAttemptCaps(exact, provider, global int) {
 	if exact > 0 {
-		retryCaps.exact.Store(int32(exact))
+		retryCaps.exact.Store(clampInt32(exact))
 	} else {
 		retryCaps.exact.Store(0)
 	}
 	if provider > 0 {
-		retryCaps.provider.Store(int32(provider))
+		retryCaps.provider.Store(clampInt32(provider))
 	} else {
 		retryCaps.provider.Store(0)
 	}
 	if global > 0 {
-		retryCaps.global.Store(int32(global))
+		retryCaps.global.Store(clampInt32(global))
 	} else {
 		retryCaps.global.Store(maxFallbackAttempts)
 	}
@@ -88,9 +89,14 @@ func fallbackAttemptBudget(body []byte, provider string) (budget int, exhausted 
 	return effective, false
 }
 
-// RecordBodyAttemptsForTest exposes the attempt accounting to package tests.
-func RecordBodyAttemptsForTest(body []byte, n int) {
-	for i := 0; i < n; i++ {
-		proxy.RecordBodyAttempts(body, "deepseek", 1)
+// clampInt32 caps v to the int32 range before an atomic int32 store (L-09): a
+// setting above 2^31 wrapped negative and disabled the cap.
+func clampInt32(v int) int32 {
+	if v > math.MaxInt32 {
+		return math.MaxInt32
 	}
+	if v < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(v)
 }

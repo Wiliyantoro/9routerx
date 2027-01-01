@@ -1060,6 +1060,9 @@
   "Security risk: no password set. You will be asked to set one when logging in remotely.": "Risiko keamanan: tidak ada kata sandi yang diatur. Anda akan diminta untuk mengatur satu saat login secara remote.",
   "Select": "Pilih",
   "Select All": "Pilih Semua",
+  "Select by status": "Pilih berdasarkan status",
+  "Quota Exhausted (429)": "Kuota Habis (429)",
+  "Invalid API key or base URL": "Kunci API atau URL dasar tidak valid",
   "Select Cowork Model": "Pilih Model Cowork",
   "Select Endpoint": "Pilih Titik Akhir",
   "Select Judge Model": "Pilih Model Juri",
@@ -1516,5 +1519,12 @@
   "Some credentials are still encrypted with another machine's key. Set that machine's ROUTER_MASTER_KEY, restore again, then re-seal from the vault page.": "Sebagian kredensial masih terenkripsi dgn key mesin lain. Set ROUTER_MASTER_KEY mesin asal, restore ulang, lalu re-seal dari halaman vault.",
   "Credentials are currently plaintext. Set ROUTER_MASTER_KEY, then re-seal from the vault page.": "Kredensial saat ini plaintext. Set ROUTER_MASTER_KEY, lalu re-seal dari halaman vault.",
   "SSO login is not supported in this build": "SSO login belum didukung di build ini",
-  "Dismiss": "Tutup"
+  "Dismiss": "Tutup",
+  "Response Watermark": "Watermark Respons",
+  "Enable Response Watermark": "Aktifkan Watermark Respons",
+  "Footer text": "Teks footer",
+  "Appends a footer line to the end of every answer on the API-key lanes — Chat Completions, Claude Messages and Responses, streaming and non-streaming alike. Turns that only call tools or reason carry no answer text and are left untouched.": "Menambahkan baris footer di akhir setiap jawaban pada jalur API key — Chat Completions, Claude Messages, dan Responses, streaming maupun non-streaming. Giliran yang hanya memanggil tool atau reasoning tidak membawa teks jawaban dan dibiarkan apa adanya.",
+  "Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.": "Ditampilkan setelah baris kosong dan garis ---. Kosongkan teks untuk menonaktifkan footer tanpa mematikan sakelar.",
+  "Strip provider footers": "Hapus footer provider",
+  "Removes a recognised upstream provider footer from the end of the answer before this footer is added. Streamed answers strip a footer only when it arrives as one whole delta. Defaults to following the watermark switch.": "Menghapus footer provider yang dikenali di akhir jawaban sebelum footer ini ditambahkan. Pada jawaban streaming, footer hanya terhapus bila tiba sebagai satu delta utuh. Default mengikuti sakelar watermark."
 }

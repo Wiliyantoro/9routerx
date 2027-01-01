@@ -8,8 +8,9 @@ import (
 	"net/http"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // Wire shapes and request parsing for the team cost-center handlers
@@ -95,7 +96,7 @@ func teamFromRequest(req teamRequest, base db.Team) (db.Team, error) {
 func readTeamBody(w http.ResponseWriter, r *http.Request) (teamRequest, bool) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
+		middleware.WriteBodyReadError(w, r, err)
 		return teamRequest{}, false
 	}
 	defer func() { _ = r.Body.Close() }()

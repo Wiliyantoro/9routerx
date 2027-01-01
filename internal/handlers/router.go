@@ -2,28 +2,28 @@
 package handlers
 
 import (
-	"9routerx/proxy/internal/a2a"
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/clientconfig"
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/handlers/batches"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlers/dashboard"
-	"9routerx/proxy/internal/handlers/media"
-	"9routerx/proxy/internal/handlers/oauth"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/handlers/sso"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/mcpserver"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/securitylog"
-	"9routerx/proxy/internal/webhooks"
-	"9routerx/proxy/web"
 	json "encoding/json/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/yanstd888/9routerx/internal/a2a"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/handlers/batches"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/dashboard"
+	"github.com/yanstd888/9routerx/internal/handlers/media"
+	"github.com/yanstd888/9routerx/internal/handlers/oauth"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/handlers/sso"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/mcpserver"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/securitylog"
+	"github.com/yanstd888/9routerx/internal/webhooks"
+	"github.com/yanstd888/9routerx/web"
 	"net/http"
 	"net/http/pprof"
 	"os"
@@ -316,6 +316,7 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Post("/api/combos", dashH.HandleCreateCombo)
 	r.Post("/api/combos/auto-free", dashH.HandleAutoFreeCombo)
 	r.Post("/api/combos/auto-family", dashH.HandleAutoFamilyCombos)
+	r.Post("/api/combos/auto-intelligence", dashH.HandleAutoIntelligenceCombo)
 	r.Get("/api/combos/presets", dashH.HandleGetComboPresets)
 	r.Post("/api/combos/presets", dashH.HandleCreateComboPresets)
 	r.Put("/api/combos/{id}", dashH.HandleUpdateCombo)
@@ -379,6 +380,11 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Delete("/api/guardrails/policies/{id}", dashH.HandleDeleteGuardrailPolicy)
 	r.Get("/api/guardrails/logs", dashH.HandleListGuardrailLogs)
 	r.Post("/api/vault/rotate", dashH.HandleRotateVault)
+	// How many models the gateway can call right now, for the providers
+	// overview. Dashboard-scoped because the engine route (GET /api/models)
+	// demands an API key and 401s the SPA's session cookie — a 401 the client
+	// treats as an expired session, bouncing the operator to login.
+	r.Get("/api/models/available", dashH.HandleAvailableModels)
 	r.Get("/api/models/custom", dashH.HandleGetCustomModels)
 	r.Get("/api/models/caps", dashH.HandleGetModelCaps)
 	r.Post("/api/models/custom", dashH.HandleSaveCustomModel)
@@ -683,12 +689,14 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	})
 	// Version info is public (upstream PUBLIC_API_PATHS): the Sidebar polls
 	// /api/version on every dashboard page including /login, before any
-	// session or API key exists.
-	versionH := chat.NewChatHandler(repo, ts)
-	r.Get("/version", versionH.HandleVersion)
-	r.Get("/api/version", versionH.HandleVersion)
-	r.Get("/api/version/status", versionH.HandleVersionStatus)
-	r.Get("/api/version/check", versionH.HandleCheckUpdate)
+	// session or API key exists. The same control-plane handler serves the
+	// admin update/catalog-sync routes below; its handlers read only package
+	// state and Repo, never per-instance caches.
+	controlChatH := chat.NewChatHandler(repo, ts)
+	r.Get("/version", controlChatH.HandleVersion)
+	r.Get("/api/version", controlChatH.HandleVersion)
+	r.Get("/api/version/status", controlChatH.HandleVersionStatus)
+	r.Get("/api/version/check", controlChatH.HandleCheckUpdate)
 	// Embedded Native Dashboard SPA
 	webH := web.Handler()
 	oauthH := oauth.NewOAuthHandler(repo)
@@ -757,9 +765,9 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// Dashboard login session. status/login/logout/require-login are public so
 	// the login page can load before a cookie exists (upstream PUBLIC_API_PATHS).
 	dashH := dashboard.NewDashboardHandler(repo, ts)
-	if versionH != nil {
-		dashH.SemanticCache = versionH.SemanticCache
-		dashH.Resilience = versionH.Resilience
+	if controlChatH != nil {
+		dashH.SemanticCache = controlChatH.SemanticCache
+		dashH.Resilience = controlChatH.Resilience
 	}
 	r.Get("/api/auth/status", dashH.HandleAuthStatus)
 	r.Post("/api/auth/login", dashH.HandleAuthLogin)
@@ -810,15 +818,14 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 			_ = json.MarshalWrite(w, map[string]string{"status": "ok"})
 		})
 
-		chatH := chat.NewChatHandler(repo, ts)
-		r.Post("/api/version/update", chatH.HandleTriggerUpdate)
-		r.Post("/api/version/auto-update", chatH.HandleToggleAutoUpdate)
+		r.Post("/api/version/update", controlChatH.HandleTriggerUpdate)
+		r.Post("/api/version/auto-update", controlChatH.HandleToggleAutoUpdate)
 		r.Post("/api/version/shutdown", HandleShutdown)
 		// Catalog sync rewrites process-wide model state and reports its errors,
 		// so it is a control-plane surface, not something an inference key may
 		// drive. Registered here rather than in SetupRoutes (RequireApiKey).
-		r.Get("/api/models/catalog-sync", chatH.HandleCatalogSyncStatus)
-		r.Post("/api/models/catalog-sync", chatH.HandleCatalogSyncTrigger)
+		r.Get("/api/models/catalog-sync", controlChatH.HandleCatalogSyncStatus)
+		r.Post("/api/models/catalog-sync", controlChatH.HandleCatalogSyncTrigger)
 		// Updater observability: last check, cache, decision, raw response.
 		// Admin session/CLI token AND UPDATE_DEBUG_ENDPOINT=1 — the handler
 		// answers 404 on a default install (internal/handlers/dashboard/update.go).
@@ -878,8 +885,8 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// Wired here because SetupRoutes owns the repo; SetSource is idempotent
 	// per-process so repeated setup in tests stays safe.
 	middleware.SetWatermarkSource(func() middleware.WatermarkConfig {
-		enabled, text := repo.GetWatermarkConfig()
-		return middleware.WatermarkConfig{Enabled: enabled, Text: text}
+		enabled, text, strip := repo.GetWatermarkConfig()
+		return middleware.WatermarkConfig{Enabled: enabled, Text: text, StripProviders: strip}
 	})
 	var engineChatH *chat.ChatHandler
 	r.Group(func(r chi.Router) {
@@ -968,12 +975,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		// resolves the id out of the path, so the adapter table stays the only
 		// place a client is described.
 		cliH := media.NewCLIToolHandler(engineChatH)
-		for _, id := range clientconfig.IDs() {
-			// pi has its own handler above (it merges over a previously saved
-			// block); skip it so the two cannot disagree about the same file.
-			if id == "pi" {
-				continue
-			}
+		for _, id := range cliToolLoopIDs() {
 			route := "/api/cli-tools/" + id + "-settings"
 			r.Get(route, cliH.HandleCLIToolGet)
 			r.Post(route, cliH.HandleCLIToolPost)
@@ -983,4 +985,21 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 
 	SetupConsoleLogRoutes(r, repo)
 	return engineChatH
+}
+
+// cliToolLoopIDs returns the clientconfig adapters the generic CLI-tool loop
+// registers. pi and hermes have explicit handlers registered earlier (pi merges
+// over a saved block; hermes is per-profile) — registering them again through
+// the loop shadowed those handlers on the same method+path (AZ-08), so the loop
+// skips them.
+func cliToolLoopIDs() []string {
+	ids := clientconfig.IDs()
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "pi" || id == "hermes" {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }

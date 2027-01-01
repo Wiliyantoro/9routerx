@@ -6,10 +6,10 @@ import (
 	"sort"
 	"time"
 
-	"9routerx/proxy/internal/analyticsrange"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/analyticsrange"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/pricing"
 )
 
 // HandleGetSavingsSummary aggregates the savings the gateway measures —
@@ -39,7 +39,7 @@ func (h *DashboardHandler) HandleGetSavingsSummary(w http.ResponseWriter, r *htt
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	comp, err := h.Repo.GetCompressionAnalyticsSummaryCached(r.Context(), win, raw)
+	comp, err := h.Repo.GetCompressionAnalyticsSummaryCached(r.Context(), win)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

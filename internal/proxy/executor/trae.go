@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // ForwardTrae routes completions through Trae's SOLO remote agent API
@@ -407,7 +407,7 @@ func traeStreamUpstream(ctx context.Context, client *http.Client, baseURL string
 		return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: body}
 	}
 
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(cappedStream(resp.Body))
 	scanner.Buffer(make([]byte, maxTraeLineBytes), maxTraeLineBytes)
 	ev := ""
 	for scanner.Scan() {

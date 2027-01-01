@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // veoaifree.com free media generator, ported from upstream
@@ -337,7 +337,9 @@ func (h *MediaHandler) handleVeoFreeWebImage(w http.ResponseWriter, r *http.Requ
 		Prompt string `json:"prompt"`
 		Size   string `json:"size"`
 	}
-	_ = json.Unmarshal(body, &req)
+	if err := json.Unmarshal(body, &req); err != nil {
+		return fmt.Errorf("parse veo-free image request: %w", err)
+	}
 	prompt := strings.TrimSpace(req.Prompt)
 	if prompt == "" {
 		return errors.New("missing required field: prompt")
@@ -388,7 +390,9 @@ func (h *MediaHandler) handleVeoFreeWebVideo(w http.ResponseWriter, r *http.Requ
 		Prompt string `json:"prompt"`
 		Size   string `json:"size"`
 	}
-	_ = json.Unmarshal(body, &req)
+	if err := json.Unmarshal(body, &req); err != nil {
+		return fmt.Errorf("parse veo-free video request: %w", err)
+	}
 	prompt := strings.TrimSpace(req.Prompt)
 	if prompt == "" {
 		return errors.New("missing required field: prompt")

@@ -67,6 +67,204 @@ func TestIsRateLimitStatus(t *testing.T) {
 	}
 }
 
+func TestBreakerRecordSuccess(t *testing.T) {
+	tests := []struct {
+		name         string
+		failures     int
+		wantState    State
+		wantFailures int
+	}{
+		{name: "closed resets failure streak", failures: 2, wantState: StateClosed, wantFailures: 0},
+		{name: "degraded resets failure streak", failures: 4, wantState: StateDegraded, wantFailures: 0},
+		{name: "open preserves failure streak", failures: 5, wantState: StateOpen, wantFailures: 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ResetAllBreakers()
+			b := BreakerFor(t.Name(), BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+			for range tt.failures {
+				b.RecordFailure()
+			}
+			b.RecordSuccess()
+			if got := b.State(); got != tt.wantState {
+				t.Fatalf("state after success = %s, want %s", got, tt.wantState)
+			}
+			if got := b.failureCount; got != tt.wantFailures {
+				t.Fatalf("failureCount after success = %d, want %d", got, tt.wantFailures)
+			}
+		})
+	}
+}
+
+func TestBreakerDegradedRequiresFreshSuccesses(t *testing.T) {
+	ResetAllBreakers()
+	b := BreakerFor("test-degraded-fresh", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+
+	// Earlier successes in CLOSED must not let the first success after
+	// degrading close the breaker.
+	for range 10 {
+		b.RecordSuccess()
+	}
+	for range 4 {
+		b.RecordFailure()
+	}
+	if got := b.State(); got != StateDegraded {
+		t.Fatalf("state after 4/5 failures = %s, want DEGRADED", got)
+	}
+	b.RecordSuccess()
+	if got := b.State(); got != StateDegraded {
+		t.Fatalf("state after first success in DEGRADED = %s, want DEGRADED", got)
+	}
+	for range 4 {
+		b.RecordSuccess()
+	}
+	if got := b.State(); got != StateClosed {
+		t.Fatalf("state after 5 fresh successes = %s, want CLOSED", got)
+	}
+}
+
+func TestBreakerReleaseProbeReturnsHalfOpenSlot(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-release-probe", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	allowed, probe := b.AllowProbe()
+	if !allowed || probe == nil {
+		t.Fatalf("AllowProbe() = (%v, %v), want (true, probe)", allowed, probe)
+	}
+	probe.Release()
+	allowed, probe = b.AllowProbe()
+	if !allowed || probe == nil {
+		t.Fatalf("AllowProbe() after Release = (%v, %v), want (true, probe)", allowed, probe)
+	}
+	if b.openCycleCount != 0 {
+		t.Fatalf("openCycleCount = %d, want 0 (neutral probe release must not escalate)", b.openCycleCount)
+	}
+}
+
+func TestBreakerStaleProbeReleaseDoesNotFreeNewCycle(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-stale-probe", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second, HalfOpenRequests: 1})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	_, stale := b.AllowProbe()
+	// The probe fails, reopening the breaker and ending its HALF_OPEN cycle.
+	b.RecordFailure()
+	clock = base.Add(4 * time.Second)
+	allowed, fresh := b.AllowProbe()
+	if !allowed || fresh == nil {
+		t.Fatalf("AllowProbe() in new cycle = (%v, %v), want (true, probe)", allowed, fresh)
+	}
+	stale.Release()
+	// The stale release must not add a slot to the new cycle.
+	if allowed, extra := b.AllowProbe(); allowed || extra != nil {
+		t.Fatalf("stale Release freed a slot in the new cycle: (%v, %v)", allowed, extra)
+	}
+}
+
+func TestBreakerProbeSuccessAfterResetKeepsAccounting(t *testing.T) {
+	ResetAllBreakers()
+	b := BreakerFor("test-probe-reset", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+	base := time.Now()
+	clock := base
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+	for range 5 {
+		b.RecordFailure()
+	}
+	clock = base.Add(2 * time.Second)
+	_, probe := b.AllowProbe()
+	if probe == nil {
+		t.Fatal("AllowProbe() did not return a probe token")
+	}
+	// An operator reset closes the breaker while the probe is still in flight.
+	b.Reset()
+	for range 2 {
+		b.RecordFailure()
+	}
+	b.RecordProbeSuccess(probe)
+	if got := b.State(); got != StateClosed {
+		t.Fatalf("state after late probe success = %s, want CLOSED", got)
+	}
+	if got := b.failureCount; got != 0 {
+		t.Fatalf("failureCount after late probe success = %d, want 0", got)
+	}
+}
+
+func TestBreakerProbeFailureDoesNotReopenNewCycle(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-probe-failure-cycle", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second, HalfOpenRequests: 1})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	_, stale := b.AllowProbe()
+	if stale == nil {
+		t.Fatal("first probe not admitted")
+	}
+	// The watchdog gives up on the silent probe and opens a new cooldown.
+	b.mu.Lock()
+	b.openCycleCount++
+	b.transition(StateOpen)
+	b.mu.Unlock()
+	clock = base.Add(4 * time.Second)
+	_, fresh := b.AllowProbe()
+	if fresh == nil {
+		t.Fatal("second probe not admitted")
+	}
+	b.RecordProbeFailure(stale)
+	if got := b.State(); got != StateHalfOpen {
+		t.Fatalf("stale probe failure changed state to %s, want HALF_OPEN", got)
+	}
+	b.RecordProbeFailure(fresh)
+	if got := b.State(); got != StateOpen {
+		t.Fatalf("fresh probe failure state = %s, want OPEN", got)
+	}
+}
+
+func TestBreakerHalfOpenClosesOnlyOnProbeSuccess(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-probe-success", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	_, probe := b.AllowProbe()
+	if probe == nil {
+		t.Fatal("AllowProbe() did not return a probe token")
+	}
+	// A straggler admitted before the breaker opened must not close it.
+	b.RecordSuccess()
+	if got := b.State(); got != StateHalfOpen {
+		t.Fatalf("state after straggler success = %s, want HALF_OPEN", got)
+	}
+	b.RecordProbeSuccess(probe)
+	if got := b.State(); got != StateClosed {
+		t.Fatalf("state after probe success = %s, want CLOSED", got)
+	}
+}
+
 func TestBreakerOpensAfterThreshold(t *testing.T) {
 	ResetAllBreakers()
 	b := BreakerFor("test-open", BreakerOptions{FailureThreshold: 3, ResetTimeout: time.Second})
@@ -125,13 +323,14 @@ func TestBreakerHalfOpenClosesOnSuccess(t *testing.T) {
 	// Advance the clock past the reset timeout.
 	clock = base.Add(2 * time.Second)
 
-	if !b.Allow() {
+	allowed, probe := b.AllowProbe()
+	if !allowed || probe == nil {
 		t.Fatal("breaker did not admit a probe after the reset timeout")
 	}
 	if got := b.State(); got != StateHalfOpen {
 		t.Errorf("state after probe admission = %s, want HALF_OPEN", got)
 	}
-	b.RecordSuccess()
+	b.RecordProbeSuccess(probe)
 	if got := b.State(); got != StateClosed {
 		t.Errorf("state after probe success = %s, want CLOSED", got)
 	}

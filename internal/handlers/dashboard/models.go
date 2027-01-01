@@ -10,9 +10,10 @@ import (
 	"sort"
 	"strings"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/modelhealth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/modelhealth"
 )
 
 // HandleGetCustomModels handles GET /api/models/custom.
@@ -42,9 +43,10 @@ func (h *DashboardHandler) HandleGetCustomModels(w http.ResponseWriter, r *http.
 // HandleSaveCustomModel handles POST /api/models/custom.
 // Saves a custom model definition to kv scope customModels.
 func (h *DashboardHandler) HandleSaveCustomModel(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
@@ -306,9 +308,10 @@ func (h *DashboardHandler) HandleSaveDisabledModels(w http.ResponseWriter, r *ht
 		return
 	}
 
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
@@ -464,9 +467,10 @@ func (h *DashboardHandler) HandleGetModelAliases(w http.ResponseWriter, r *http.
 
 // HandleSetModelAlias handles PUT /api/models/alias.
 func (h *DashboardHandler) HandleSetModelAlias(w http.ResponseWriter, r *http.Request) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()

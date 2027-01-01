@@ -21,9 +21,11 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 const (
@@ -58,7 +60,7 @@ func (h *Handler) HandleOidcTest(w http.ResponseWriter, r *http.Request) {
 		ClientSecret string `json:"clientSecret"`
 	}
 	// Next treats a missing/invalid body as {}.
-	decodeJSONBody(r, &body)
+	decodeJSONBody(w, r, &body)
 
 	settings, _ := h.Repo.GetSettingsRaw()
 	if settings == nil {
@@ -140,7 +142,7 @@ func (h *Handler) HandleSamlTest(w http.ResponseWriter, r *http.Request) {
 		SamlIssuer     string `json:"samlIssuer"`
 		SamlCert       string `json:"samlCert"`
 	}
-	decodeJSONBody(r, &body)
+	decodeJSONBody(w, r, &body)
 
 	settings, _ := h.Repo.GetSettingsRaw()
 	if settings == nil {
@@ -446,9 +448,11 @@ func formatCertificate(cert string) []byte {
 
 // decodeJSONBody parses the request body, tolerating a missing or invalid body
 // the way Next's body.json().catch(() => ({})) does.
-func decodeJSONBody(r *http.Request, dst any) {
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) {
+	middleware.CapBody(w, r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	_ = json.Unmarshal(body, dst)
@@ -481,12 +485,10 @@ func publicOrigin(r *http.Request) string {
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto != "" {
-		if p := strings.ToLower(strings.Split(proto, ",")[0]); p == "https" || p == "http" {
-			scheme = p
-		}
+	if p := strings.ToLower(auth.ForwardedHeader(r, "X-Forwarded-Proto")); p == "https" || p == "http" {
+		scheme = p
 	}
-	host := r.Header.Get("X-Forwarded-Host")
+	host := auth.ForwardedHeader(r, "X-Forwarded-Host")
 	if host == "" {
 		host = r.Host
 	}

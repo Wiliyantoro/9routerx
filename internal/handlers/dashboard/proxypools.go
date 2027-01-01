@@ -13,67 +13,142 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
-// countProxyPoolBindings counts, per pool, what still points at it. A pool is
-// in use by a connection that pins it, by a provider strategy that pins it, or
-// by any provider rotating across the active pools — the last case covers every
-// pool rotation would pick, so none of them can be deleted underneath it.
-func (h *DashboardHandler) countProxyPoolBindings() map[string]int {
-	boundCounts := make(map[string]int)
+// poolConnectionRef names one connection that pins a pool, so the delete
+// refusal can tell the operator WHICH connection to unbind instead of only how
+// many things point at the pool.
+type poolConnectionRef struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
+}
+
+// poolUsage is everything that pins a pool: a connection (single proxyPoolId or
+// the ordered proxyPoolIds binding) and a provider strategy that names the pool.
+//
+// Rotation across the active pools is deliberately NOT a pin: the operator can
+// delete any pool rotation draws from and the next request rotates over the
+// remaining ones. Counting every active pool as "in use" whenever a provider
+// rotated made failed pools undeletable, and the 409 named nobody.
+type poolUsage struct {
+	Connections []poolConnectionRef
+	Providers   []string
+}
+
+func (u *poolUsage) count() int {
+	if u == nil {
+		return 0
+	}
+	return len(u.Connections) + len(u.Providers)
+}
+
+func (u *poolUsage) addConn(ref poolConnectionRef) {
+	for _, existing := range u.Connections {
+		if existing.ID == ref.ID {
+			return
+		}
+	}
+	u.Connections = append(u.Connections, ref)
+}
+
+func (u *poolUsage) addProvider(provider string) {
+	for _, existing := range u.Providers {
+		if existing == provider {
+			return
+		}
+	}
+	u.Providers = append(u.Providers, provider)
+}
+
+// proxyPoolUsage builds the per-pool pin report: every connection that names
+// the pool (top-level proxyPoolId, providerSpecificData.proxyPoolId, or the
+// multi-pool proxyPoolIds list) and every provider strategy whose proxyPoolId
+// pins it.
+func (h *DashboardHandler) proxyPoolUsage() map[string]*poolUsage {
+	usage := make(map[string]*poolUsage)
+	get := func(id string) *poolUsage {
+		u := usage[id]
+		if u == nil {
+			u = &poolUsage{}
+			usage[id] = u
+		}
+		return u
+	}
 	conns, _ := h.Repo.GetProviderConnections("", false)
 	for _, c := range conns {
 		if c == nil {
 			continue
 		}
+		ref := poolConnectionRef{ID: c.ID, Provider: c.Provider}
+		if c.Name != nil {
+			ref.Name = *c.Name
+		}
 		var dataMap map[string]any
 		if c.Data != "" {
 			_ = json.Unmarshal([]byte(c.Data), &dataMap)
 		}
-		poolID := handlerutil.GetString(dataMap, "proxyPoolId")
-		if poolID == "" {
+		id := handlerutil.GetString(dataMap, "proxyPoolId")
+		if id == "" {
 			if psd, ok := dataMap["providerSpecificData"].(map[string]any); ok {
-				poolID = handlerutil.GetString(psd, "proxyPoolId")
+				id = handlerutil.GetString(psd, "proxyPoolId")
+				switch ids := psd["proxyPoolIds"].(type) {
+				case []any:
+					for _, raw := range ids {
+						if s, ok := raw.(string); ok && s != "" && s != "__none__" {
+							get(s).addConn(ref)
+						}
+					}
+				case []string:
+					for _, s := range ids {
+						if s != "" && s != "__none__" {
+							get(s).addConn(ref)
+						}
+					}
+				}
 			}
 		}
-		if poolID != "" {
-			boundCounts[poolID]++
+		if id != "" && id != "__none__" {
+			get(id).addConn(ref)
 		}
 	}
 	if h.Repo == nil {
-		return boundCounts
+		return usage
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil || settings == nil {
-		return boundCounts
+		return usage
 	}
-	rotating := false
 	for provider, strat := range settings.ProviderStrategies {
-		// Same gate the chat path applies: only a NoAuth provider's
-		// `rotateStrategy` means pool rotation, so counting rotation usage for
-		// a keyed provider would refuse deletion of pools nobody rotates over.
-		if db.IsProxyPoolRotation(strat.ProxyRotateStrategy) && providers.IsNoAuthProvider(provider) {
-			rotating = true
-		}
 		if strat.ProxyPoolID != "" && strat.ProxyPoolID != "__none__" {
-			boundCounts[strat.ProxyPoolID]++
+			get(strat.ProxyPoolID).addProvider(provider)
 		}
 	}
-	if rotating {
-		// Rotation draws from every active pool, so each one counts as in use —
-		// but only when nothing else already counts it. A pinned pool must not
-		// read as two bindings, and a provider rotating over the pool it also
-		// pins is still one binding.
-		for _, id := range h.Repo.ActivePoolIDs() {
-			if boundCounts[id] == 0 {
-				boundCounts[id] = 1
-			}
+	return usage
+}
+
+// poolInUseMessage renders the 409 message: which connections (with provider)
+// and which provider strategies still pin the pool. The old message named a
+// count only, so "in use" never told the operator what to unbind.
+func poolInUseMessage(u *poolUsage) string {
+	parts := make([]string, 0, len(u.Connections)+len(u.Providers))
+	for _, c := range u.Connections {
+		label := c.Name
+		if label == "" {
+			label = c.ID
+		}
+		if c.Provider != "" {
+			parts = append(parts, fmt.Sprintf("connection %q (%s)", label, c.Provider))
+		} else {
+			parts = append(parts, fmt.Sprintf("connection %q", label))
 		}
 	}
-	return boundCounts
+	for _, p := range u.Providers {
+		parts = append(parts, fmt.Sprintf("provider strategy %q", p))
+	}
+	return "Proxy pool is still used by " + strings.Join(parts, ", ") + ". Unbind it there first, then delete the pool."
 }
 
 // HandleGetProxyPools handles GET /api/proxy-pools.
@@ -86,11 +161,19 @@ func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Re
 	}
 
 	if includeUsage {
-		boundCounts := h.countProxyPoolBindings()
-
+		usage := h.proxyPoolUsage()
 		for _, p := range pools {
-			if id, ok := p["id"].(string); ok {
-				p["boundConnectionCount"] = boundCounts[id]
+			id, ok := p["id"].(string)
+			if !ok {
+				continue
+			}
+			u := usage[id]
+			p["boundConnectionCount"] = u.count()
+			if u != nil && u.count() > 0 {
+				p["usedBy"] = map[string]any{
+					"connections": u.Connections,
+					"providers":   u.Providers,
+				}
 			}
 		}
 	}
@@ -203,6 +286,10 @@ func (h *DashboardHandler) HandleUpdateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	if _, ok := updates["relaySecret"]; ok {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "relaySecret is managed by relay deploy")
+		return
+	}
 
 	if rawURL, ok := updates["proxyUrl"].(string); ok {
 		if err := validateProxyURL(rawURL); err != nil {
@@ -228,10 +315,14 @@ func (h *DashboardHandler) HandleDeleteProxyPool(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if bound := h.countProxyPoolBindings()[id]; bound > 0 {
+	if u := h.proxyPoolUsage()[id]; u != nil && u.count() > 0 {
 		handlerutil.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error":                "Proxy pool is currently in use",
-			"boundConnectionCount": bound,
+			"error":                poolInUseMessage(u),
+			"boundConnectionCount": u.count(),
+			"usedBy": map[string]any{
+				"connections": u.Connections,
+				"providers":   u.Providers,
+			},
 		})
 		return
 	}
@@ -301,11 +392,12 @@ const poolProbeDeadline = 20 * time.Second
 
 // poolProbeResult aggregates one pool test across its member URLs.
 type poolProbeResult struct {
-	OK      bool
-	Alive   int
-	Total   int
-	Latency int64
-	Err     string
+	OK         bool
+	Alive      int
+	Total      int
+	Latency    int64
+	Err        string
+	Incomplete bool
 }
 
 // probePoolURLs probes every given member URL concurrently and folds the
@@ -318,13 +410,14 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 		ok      bool
 		latency int64
 		errStr  string
+		done    bool
 	}
 	outcomes := make([]outcome, len(urls))
 
 	ctx, cancel := context.WithTimeout(ctx, poolProbeDeadline)
 	defer cancel()
 
-	jobs := make(chan int)
+	jobs := make(chan int, len(urls))
 	var wg sync.WaitGroup
 	workers := poolProbeWorkers
 	if workers > len(urls) {
@@ -333,10 +426,11 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("proxypool-probe")
 			defer wg.Done()
 			for idx := range jobs {
 				ok, latency, errStr := h.probePoolMember(ctx, pool, urls[idx])
-				outcomes[idx] = outcome{ok: ok, latency: latency, errStr: errStr}
+				outcomes[idx] = outcome{ok: ok, latency: latency, errStr: errStr, done: true}
 			}
 		}()
 	}
@@ -345,6 +439,13 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 	}
 	close(jobs)
 	wg.Wait()
+	for _, o := range outcomes {
+		if !o.done {
+			res.Incomplete = true
+			res.Err = "probe incomplete: a worker exited before scoring every URL"
+			return res
+		}
+	}
 
 	fastest := int64(-1)
 	lastErr := ""
@@ -383,7 +484,7 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 // through the pool's own proxy with the dual-target fallback.
 func (h *DashboardHandler) probePoolMember(ctx context.Context, pool *db.ProxyPool, rawURL string) (ok bool, latencyMs int64, errStr string) {
 	if pool.IsEdgeRelay() {
-		return probeRelayURL(ctx, rawURL)
+		return probeRelayURL(ctx, rawURL, pool.RelaySecret, pool.AllowedHosts)
 	}
 
 	proxyParsed, err := url.Parse(rawURL)
@@ -481,6 +582,14 @@ func (h *DashboardHandler) persistProbeOutcome(id string, ok bool, latencyMs int
 	}
 	if !ok {
 		updates["isActive"] = false
+		updates["autoDeactivated"] = true
+	} else if pool, perr := h.Repo.GetProxyPool(id); perr == nil && pool != nil && !pool.IsActive && pool.AutoDeactivated {
+		// A failed probe parks the pool out of rotation; a later passing probe
+		// brings it back automatically, so a recovered proxy rejoins the
+		// rotation instead of leaving the provider locked to the pools that
+		// happened to stay active. A pool the operator disabled by hand carries
+		// no autoDeactivated flag and is left disabled.
+		updates["isActive"] = true
 	}
 	_ = h.Repo.UpdateProxyPool(id, updates)
 	return status, errText
@@ -491,6 +600,10 @@ func (h *DashboardHandler) persistProbeOutcome(id string, ok bool, latencyMs int
 // failed pool stores latency 0: an unmeasured value must not be mistaken for a
 // measured fast one.
 func (h *DashboardHandler) writePoolProbeResult(w http.ResponseWriter, id string, res poolProbeResult) {
+	if res.Incomplete {
+		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "proxy probe incomplete; pool not updated")
+		return
+	}
 	status, errText := h.persistProbeOutcome(id, res.OK, res.Latency, res.Err)
 	latency := res.Latency
 	if !res.OK {
@@ -535,14 +648,23 @@ func (h *DashboardHandler) secondaryProbeURL() string {
 // the relay URL with x-relay-target and x-relay-path headers (mirrors
 // testVercelRelay in the Next.js dashboard). A relay answers HTTP requests, not
 // CONNECT tunnels, so it is never dialed through http.ProxyURL.
-func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int64, errStr string) {
+func probeRelayURL(ctx context.Context, relayURL, secret string, allowedHosts []string) (ok bool, latencyMs int64, errStr string) {
 	start := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, relayURL, nil)
 	if err != nil {
 		return false, 0, "invalid relay URL format"
 	}
-	req.Header.Set("x-relay-target", "https://httpbin.org")
-	req.Header.Set("x-relay-path", "/get")
+	targetHost := "httpbin.org"
+	relayPath := "/get"
+	if len(allowedHosts) > 0 {
+		targetHost = strings.TrimSpace(allowedHosts[0])
+		relayPath = "/"
+	}
+	req.Header.Set("x-relay-target", "https://"+targetHost)
+	req.Header.Set("x-relay-path", relayPath)
+	if secret != "" {
+		req.Header.Set("x-relay-secret", secret)
+	}
 	tr := &http.Transport{
 		DisableKeepAlives: true,
 	}
@@ -550,6 +672,9 @@ func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int
 	client := &http.Client{
 		Transport: tr,
 		Timeout:   10 * time.Second,
+		// A relay redirect is not this probe's destination. Refuse to follow
+		// so the allowlist is never bypassed by an intermediate hop.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -562,7 +687,16 @@ func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
-		return false, 0, "relay test failed with status " + resp.Status
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		relayDenied := resp.Header.Get("x-relay-error") != "" ||
+			strings.Contains(string(body), "Unauthorized relay request") ||
+			strings.Contains(string(body), "Target host is not allowed by this relay")
+		// With an allowlist the probe targets a real provider host, whose own
+		// 401/404 still proves the relay forwarded the request. Without one the
+		// historical httpbin probe expects a 2xx.
+		if relayDenied || len(allowedHosts) == 0 {
+			return false, 0, "relay test failed with status " + resp.Status
+		}
 	}
 	return true, time.Since(start).Milliseconds(), ""
 }

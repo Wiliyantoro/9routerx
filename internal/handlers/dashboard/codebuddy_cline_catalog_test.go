@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // CodeBuddy, WorkBuddy and the Cline pair publish no OpenAI-style /models route,
@@ -36,6 +36,11 @@ func TestWriteConnectionModels_NoModelsRouteProviders(t *testing.T) {
 			provider: "cbai",
 			wantID:   "minimax-m3",
 		},
+		{
+			name:     "cd alias resolves to the cn catalogue",
+			provider: "cd",
+			wantID:   "glm-5.2",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,6 +68,22 @@ func TestWriteConnectionModels_NoModelsRouteProviders(t *testing.T) {
 				t.Errorf("catalogue must not offer %q for %s: %s", tt.wantAbsent, tt.provider, body)
 			}
 		})
+	}
+}
+
+// "cd" is the codebuddy-cn alias published in providers/aliases.go, so both the
+// family switch and the listability answer must recognise it, and its catalogue
+// must be the codebuddy-cn one.
+func TestCodebuddyFamilyRecognizesCDAlias(t *testing.T) {
+	if !isCodebuddyFamily("cd") {
+		t.Error(`isCodebuddyFamily("cd") = false, want true`)
+	}
+	if !canListConnectionModels("cd") {
+		t.Error(`canListConnectionModels("cd") = false, want true`)
+	}
+	got, want := codebuddyCatalogModels("cd"), codebuddyCatalogModels("codebuddy-cn")
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("codebuddyCatalogModels(\"cd\") = %v, want the codebuddy-cn catalogue %v", got, want)
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 // xaiClientID is the public OAuth client ID for xAI.
@@ -36,7 +36,7 @@ func refreshXAI(ctx context.Context, p *Params) (*TokenResult, error) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := p.Client.Do(req)
+	resp, err := refreshHTTPClient(p.Client).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("xAI POST: %w", err)
 	}

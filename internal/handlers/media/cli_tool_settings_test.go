@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/clientconfig"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/dbtest"
-	chathandlers "9routerx/proxy/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/clientconfig"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/dbtest"
+	chathandlers "github.com/yanstd888/9routerx/internal/handlers/chat"
 )
 
 // The nine adapters were merged into internal/clientconfig but nothing served
@@ -131,6 +131,64 @@ func TestCLIToolPostRequiresBaseURL(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
+}
+
+// A POST that the caller can fix must answer 400: a missing model or a config
+// shape the patcher refuses used to surface as 500, which reads as a gateway
+// fault and hides the field the user has to change.
+func TestCLIToolPostMapsInputErrorsToBadRequest(t *testing.T) {
+	setupHome := func(t *testing.T) string {
+		t.Helper()
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("XDG_CONFIG_HOME", "")
+		return home
+	}
+	post := func(t *testing.T, tool, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/cli-tools/"+tool+"-settings", strings.NewReader(body))
+		req.URL.Path = "/api/cli-tools/" + tool + "-settings"
+		rec := httptest.NewRecorder()
+		NewCLIToolHandler(nil).HandleCLIToolPost(rec, req)
+		return rec
+	}
+
+	t.Run("missing model", func(t *testing.T) {
+		setupHome(t)
+		rec := post(t, "opencode", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test"}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("malformed toml target", func(t *testing.T) {
+		home := setupHome(t)
+		dir := filepath.Join(home, ".codex")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("model_providers = \"not a table\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := post(t, "codex", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test","model":"gpt-5"}`)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("io failure", func(t *testing.T) {
+		home := setupHome(t)
+		// A directory where the config file belongs makes the read fail with
+		// an I/O error, which is a real server fault.
+		if err := os.MkdirAll(filepath.Join(home, ".config", "opencode", "opencode.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec := post(t, "opencode", `{"baseUrl":"http://localhost:20128","apiKey":"sk-test","model":"claude-sonnet-5"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500; body = %s", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 // The GET response must not carry the credential: it is served to a reader that
@@ -266,5 +324,29 @@ func TestAttachModelLimitsResolvesThroughTheCatalog(t *testing.T) {
 		if got, ok := opts.ModelLimits[absent]; ok {
 			t.Errorf("unknown id %q resolved to %+v", absent, got)
 		}
+	}
+}
+
+func TestOptionsFromQueryReadsProviderAPIKeyHeader(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/cli-tools/claude-settings?apiKey=query-key", nil)
+	req.Header.Set(providerAPIKeyHeader, "header-key")
+	if got := optionsFromQuery(req).APIKey; got != "header-key" {
+		t.Errorf("APIKey = %q, want header-key", got)
+	}
+}
+
+// A response built from a URL that carries the key must not be cached.
+func TestCLIToolGetNoStoreWhenKeySupplied(t *testing.T) {
+	h := NewCLIToolHandler(nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/cli-tools/claude-settings", nil)
+	req.URL.Path = "/api/cli-tools/claude-settings"
+	req.Header.Set(providerAPIKeyHeader, "header-key")
+	rec := httptest.NewRecorder()
+	h.HandleCLIToolGet(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
 	}
 }

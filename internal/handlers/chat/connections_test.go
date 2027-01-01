@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func TestGetProviderConfigCloudflareAccountID(t *testing.T) {
@@ -115,7 +115,7 @@ func TestRelayURLIsPickedOncePerRequest(t *testing.T) {
 		if err != nil {
 			t.Fatalf("request %d: client: %v", i, err)
 		}
-		if want := h.relayClient(cfgURL); client != want {
+		if want := h.relayClient(cfgURL, ""); client != want {
 			t.Fatalf("request %d: client relay differs from config relay %q", i, cfgURL)
 		}
 		seen[cfgURL]++
@@ -147,7 +147,7 @@ func TestRelayURLSkipsDisabledURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
-	if want := h.relayClient(cfgURL); client != want {
+	if want := h.relayClient(cfgURL, ""); client != want {
 		t.Fatalf("client relay differs from config relay %q", cfgURL)
 	}
 }

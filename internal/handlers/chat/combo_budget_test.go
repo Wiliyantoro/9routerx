@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/budget"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/budget"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // comboBudgetTestSetup builds a repo whose combos table carries one budgeted

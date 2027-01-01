@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/vault"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/vault"
 )
 
 // A device-flow login is a credential write like any other: on a vault-enabled
@@ -23,11 +23,14 @@ func TestDeviceConnectionIsSealedAtRest(t *testing.T) {
 	repo.SetVault(v)
 	h := NewOAuthHandler(repo)
 
-	conn := h.saveDeviceConnection("testprovider", deviceTokens{
+	conn, err := h.saveDeviceConnection("testprovider", deviceTokens{
 		access:  "access-secret",
 		refresh: "refresh-secret",
 		email:   "user@example.com",
 	})
+	if err != nil {
+		t.Fatalf("save device connection: %v", err)
+	}
 	if conn.id == "" {
 		t.Fatal("device connection was not saved")
 	}

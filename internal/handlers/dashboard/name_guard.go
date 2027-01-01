@@ -2,10 +2,11 @@
 package dashboard
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // nameNamespace labels one of the three user-editable spaces a bare model
@@ -45,9 +46,14 @@ const (
 // not refuse either. It guards the write only, so rows that already collide
 // keep working — nothing is migrated or hidden.
 //
-// Returns true when it has already written the 409 and the caller must return.
+// Returns true when it has already written a response (the 409 or a 500 for a
+// failed lookup) and the caller must return.
 func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, name string) bool {
-	code, detail, conflict := h.nameConflict(namespace, name)
+	code, detail, conflict, err := h.nameConflict(namespace, name)
+	if err != nil {
+		handlerutil.WriteInternalError(w, "dashboard", "failed to check name collision", err)
+		return true
+	}
 	if !conflict {
 		return false
 	}
@@ -56,37 +62,49 @@ func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, 
 }
 
 // nameConflict answers what writing name into namespace would collide with,
-// without writing anything.
+// without writing anything. A non-nil error means the answer is unknown (a
+// lookup failed), so the caller must refuse rather than assume no collision.
 //
 // It is the one definition of the rules, split out of guardNameCollision because
 // the bulk save (POST /api/models/custom with a `models` array) reports one
 // refused line per entry instead of answering one 409: sharing this decision is
 // what keeps a batch from being refused by a rule the single save would not
 // apply, or the other way round.
-func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail string, conflict bool) {
+// A lookup error is returned, never folded into "no conflict": an unreadable
+// repo must refuse the write, or the guard silently stops guarding exactly when
+// the database is unhealthy.
+func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail string, conflict bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || namespace == nsCustomModel {
-		return "", "", false
+		return "", "", false, nil
 	}
 
 	if namespace != nsCombo {
-		if combo, err := h.Repo.GetComboByName(name); err == nil && combo != nil {
+		combo, err := h.Repo.GetComboByName(name)
+		if err != nil {
+			return "", "", false, fmt.Errorf("check combo name %q: %w", name, err)
+		}
+		if combo != nil {
 			return "COMBO_NAME_CONFLICT",
 				"a combo named \"" + name + "\" already answers to this name, and a bare request for \"" + name +
 					"\" is the combo, so the " + namespaceLabel(namespace) + " would never be reached; rename one of them",
-				true
+				true, nil
 		}
 	}
 
 	if namespace != nsModelAlias {
-		if target, err := h.Repo.GetModelAlias(name); err == nil && target != "" {
+		target, err := h.Repo.GetModelAlias(name)
+		if err != nil {
+			return "", "", false, fmt.Errorf("check model alias %q: %w", name, err)
+		}
+		if target != "" {
 			return "MODEL_ALIAS_CONFLICT",
 				"a model alias \"" + name + "\" already resolves this name, and an alias is consulted before a combo, so the combo would be unreachable; rename one of them",
-				true
+				true, nil
 		}
 	}
 
-	return "", "", false
+	return "", "", false, nil
 }
 
 // namespaceLabel names the bare-name space the caller is writing into, so a

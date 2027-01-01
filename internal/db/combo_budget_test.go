@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/budget"
+	"github.com/yanstd888/9routerx/internal/budget"
 )
 
 // The N3 combo budget: the ceiling persists on the combo row, the spend

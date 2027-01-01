@@ -2,15 +2,17 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/guardrails"
-	"9routerx/proxy/internal/semanticcache"
-	"9routerx/proxy/internal/translator"
+	"github.com/yanstd888/9routerx/internal/guardrails"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/semanticcache"
+	"github.com/yanstd888/9routerx/internal/translator"
 )
 
 // countingFlusher counts flushes and delegates writing to an
@@ -79,9 +81,86 @@ func TestStoreStreamCacheSkipsWhenOutboundPolicyActive(t *testing.T) {
 
 	metrics := &streamMetrics{}
 	metrics.ResponseBuf.Write([]byte("data: BLOCKME\n\n"))
-	storeStreamCache(ctx, h, metrics)
+	storeStreamCache(ctx, h, metrics, true)
 
 	if _, _, hit := cache.Lookup(ctx, req); hit {
 		t.Fatal("a stream judged by an outbound policy was stored and would replay unchecked")
+	}
+}
+
+// A capture that is only a prefix must never be stored: the replay path serves
+// it as a whole answer. Both partial shapes are refused (a stream cut before its
+// terminator, a capture truncated at the size cap) while a complete payload is
+// still stored, so the negative assertions cannot pass vacuously.
+func TestStoreStreamCacheRefusesPartialPayload(t *testing.T) {
+	t.Setenv("9ROUTERX_STREAMING_SEMANTIC_CACHE", "1")
+	req := &translator.OpenAIRequest{
+		Model:    "m",
+		Messages: []translator.OpenAIMessage{{Role: "user", Content: "hi"}},
+		Stream:   true,
+	}
+	complete := []byte("data: {\"a\":1}\n\ndata: [DONE]\n\n")
+	truncated := bytes.Repeat([]byte("x"), shared.ResponseCaptureMax+1)
+
+	cases := []struct {
+		name       string
+		body       []byte
+		complete   bool
+		wantStored bool
+	}{
+		{"complete", complete, true, true},
+		{"unfinished stream", complete, false, false},
+		{"capture truncated at cap", truncated, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := semanticcache.New(semanticcache.Config{Enabled: true}, semanticcache.NewLRUStore(10, time.Minute))
+			cache.SetStreamingEnabled(true)
+			h := &ChatHandler{SemanticCache: cache}
+			ctx := semanticcache.WithCachedRequest(context.Background(), req)
+			metrics := &streamMetrics{}
+			_, _ = metrics.ResponseBuf.Write(tc.body)
+
+			storeStreamCache(ctx, h, metrics, tc.complete)
+
+			if _, _, hit := cache.Lookup(ctx, req); hit != tc.wantStored {
+				t.Fatalf("lookup hit = %v, want %v", hit, tc.wantStored)
+			}
+		})
+	}
+}
+
+// The passthrough stream lane must hand storeStreamCache whether it actually
+// saw the [DONE] terminator: EOF without one is a truncated answer.
+func TestHandleStreamResponseCachesOnlyAfterTerminator(t *testing.T) {
+	t.Setenv("9ROUTERX_STREAMING_SEMANTIC_CACHE", "1")
+	cases := []struct {
+		name       string
+		body       string
+		wantStored bool
+	}{
+		{"complete", "data: {\"a\":1}\n\ndata: [DONE]\n\n", true},
+		{"no terminator", "data: {\"a\":1}\n\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, cleanup := setupHandlerForForward(t)
+			defer cleanup()
+			cache := semanticcache.New(semanticcache.Config{Enabled: true}, semanticcache.NewLRUStore(10, time.Minute))
+			cache.SetStreamingEnabled(true)
+			h.SemanticCache = cache
+			req := &translator.OpenAIRequest{
+				Model:    "m",
+				Messages: []translator.OpenAIMessage{{Role: "user", Content: "hi"}},
+				Stream:   true,
+			}
+			ctx := semanticcache.WithCachedRequest(context.Background(), req)
+			if err := h.handleStreamResponse(ctx, httptest.NewRecorder(), strings.NewReader(tc.body), false, time.Now(), &streamMetrics{}); err != nil {
+				t.Fatalf("handleStreamResponse: %v", err)
+			}
+			if _, _, hit := cache.Lookup(ctx, req); hit != tc.wantStored {
+				t.Fatalf("lookup hit = %v, want %v", hit, tc.wantStored)
+			}
+		})
 	}
 }

@@ -387,38 +387,12 @@ func WithHeader(headers map[string]string, key, value string) map[string]string 
 	return res
 }
 
-// MergeHeaderOverrides returns a copy of headers with the operator's
-// per-provider overrides applied on top. It is the Go shape of upstream's
-// `Object.assign(headers, providerOverrides.headers)`
-// (decolua/9router v0.5.95, open-sse/executors/base.js:132) — an override
-// wins over what the registry set, which is the whole point: the operator is
-// correcting a header the gateway sends, not adding a second opinion.
-//
-// The registry's header map is shared by every request, so this copies rather
-// than mutating, for the same reason WithHeader copies.
-func MergeHeaderOverrides(headers, overrides map[string]string) map[string]string {
-	if len(overrides) == 0 {
-		return headers
-	}
-	res := make(map[string]string, len(headers)+len(overrides))
-	for k, v := range headers {
-		res[k] = v
-	}
-	for k, v := range overrides {
-		res[k] = v
-	}
-	return res
-}
-
 // ApplyHeaderOverrides returns a copy of headers with the operator's overrides
 // applied last, matching an existing name case-insensitively.
 //
-// MergeHeaderOverrides replaces by exact key, which is enough for the generic
-// forward path because both sides spell the header the same way. An executor
-// that assembles its own map is the different case: CodeBuddy writes
-// `X-IDE-Type` while an operator's entry may be `x-ide-type`, and a
-// case-sensitive set would leave both keys in the map, where which one wins
-// depends on map iteration order. Matching the key already present keeps
+// A case-sensitive set would leave both keys in the map, where which one wins
+// depends on map iteration order: CodeBuddy writes `X-IDE-Type` while an
+// operator's entry may be `x-ide-type`. Matching the key already present keeps
 // exactly one entry per name, which is what the operator's correction means.
 func ApplyHeaderOverrides(headers, overrides map[string]string) map[string]string {
 	if len(overrides) == 0 {
@@ -841,6 +815,9 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.perplexity.ai/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+		StaticHeaders: map[string]string{
+			"X-Pplx-Integration": "9routerx",
+		},
 	},
 	"xai": {
 		BaseURL:    "https://api.x.ai/v1/chat/completions",
@@ -2300,6 +2277,9 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Format:     "openai-responses",
+		StaticHeaders: map[string]string{
+			"X-Pplx-Integration": "9routerx",
+		},
 	},
 	"command-code": {
 		BaseURL:    "https://api.commandcode.ai",

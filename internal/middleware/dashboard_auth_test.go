@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/auth"
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/auth"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 func okHandler() http.HandlerFunc {
@@ -291,9 +291,14 @@ func TestRequireDashboardAuthChecksOriginOnOAuthProxyControlGETs(t *testing.T) {
 			t.Errorf("same-origin GET %s = %d, want 200", path, code)
 		}
 	}
-	// A read-only proxy GET is not a side effect and stays reachable.
-	if code := serve("/api/oauth/codex/poll-status", map[string]string{"Origin": "https://evil.example"}); code != http.StatusOK {
-		t.Errorf("cross-site GET poll-status = %d, want 200", code)
+	// AZ-06: poll-status clears a completed state on read, so it is treated
+	// like a write for CSRF now — a cross-site GET is refused, same-origin
+	// stays reachable.
+	if code := serve("/api/oauth/codex/poll-status", map[string]string{"Origin": "https://evil.example"}); code != http.StatusForbidden {
+		t.Errorf("cross-site GET poll-status = %d, want 403", code)
+	}
+	if code := serve("/api/oauth/codex/poll-status", map[string]string{"Origin": "http://example.com"}); code != http.StatusOK {
+		t.Errorf("same-origin GET poll-status = %d, want 200", code)
 	}
 }
 

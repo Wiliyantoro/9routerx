@@ -1,7 +1,6 @@
 <!-- 9RouterX — ported & modified by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script module lang="ts">
   import { t } from '../../lib/i18n.svelte'
-  import type { ResolvedPickerExtras } from './pickerExtras'
   let cachedPickerExtras: ResolvedPickerExtras | null = null
 </script>
 

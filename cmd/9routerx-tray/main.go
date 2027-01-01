@@ -27,8 +27,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/tray"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/tray"
 )
 
 func main() {

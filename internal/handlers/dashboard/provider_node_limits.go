@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/middleware"
 )
 
 // Provider-node capacity limits (docs/provider-limits-plan.md, PR4).
@@ -103,7 +103,7 @@ func (h *DashboardHandler) HandleUpdateProviderNodeLimits(w http.ResponseWriter,
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		middleware.WriteBodyReadError(w, r, err)
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
@@ -125,7 +125,7 @@ func (h *DashboardHandler) HandleUpdateProviderNodeLimits(w http.ResponseWriter,
 
 	node, _, err := h.Repo.GetProviderNodeByID(id)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "provider limits", "failed to load provider node", err, "id", id)
 		return
 	}
 	if node == nil {
@@ -134,54 +134,58 @@ func (h *DashboardHandler) HandleUpdateProviderNodeLimits(w http.ResponseWriter,
 	}
 
 	ctx := r.Context()
-	current, err := h.Repo.GetProviderLimits(ctx, id)
+	// The merge runs against the row as stored inside one transaction, so a
+	// concurrent edit of another field cannot be written back from a stale read.
+	// The callback can run again after a SQLITE_BUSY retry: it starts from the
+	// limits it is handed and rebuilds merged from them each time.
+	var merged db.ProviderLimits
+	err = h.Repo.MutateProviderLimits(ctx, id, func(current *db.ProviderLimits) error {
+		merged = *current
+		pairs := []struct {
+			field  string
+			patch  *int
+			target *int
+		}{
+			{"rpm", patch.RPM, &merged.RPM},
+			{"tpm", patch.TPM, &merged.TPM},
+			{"concurrency", patch.Concurrency, &merged.Concurrency},
+			{"tokenQuota", patch.TokenQuota, &merged.TokenQuota},
+			{"queueTimeoutMs", patch.QueueTimeoutMs, &merged.QueueTimeoutMs},
+		}
+		for _, p := range pairs {
+			v, err := mergeLimit(p.patch, p.target)
+			if err != nil {
+				return &limitPatchError{field: p.field, err: err}
+			}
+			*p.target = v
+		}
+		if patch.ContractExpiresAt != nil {
+			expires, err := normalizeContractExpiry(*patch.ContractExpiresAt)
+			if err != nil {
+				return &limitPatchError{field: "contractExpiresAt", err: err}
+			}
+			merged.ContractExpiresAt = expires
+		}
+		*current = merged
+		return nil
+	})
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	merged := current
-	pairs := []struct {
-		field  string
-		patch  *int
-		target *int
-	}{
-		{"rpm", patch.RPM, &merged.RPM},
-		{"tpm", patch.TPM, &merged.TPM},
-		{"concurrency", patch.Concurrency, &merged.Concurrency},
-		{"tokenQuota", patch.TokenQuota, &merged.TokenQuota},
-		{"queueTimeoutMs", patch.QueueTimeoutMs, &merged.QueueTimeoutMs},
-	}
-	for _, p := range pairs {
-		v, err := mergeLimit(p.patch, p.target)
-		if err != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadRequest, p.field+": "+err.Error())
+		var patchErr *limitPatchError
+		if errors.As(err, &patchErr) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, patchErr.Error())
 			return
 		}
-		*p.target = v
-	}
-
-	if patch.ContractExpiresAt != nil {
-		expires, err := normalizeContractExpiry(*patch.ContractExpiresAt)
-		if err != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadRequest, "contractExpiresAt: "+err.Error())
-			return
-		}
-		merged.ContractExpiresAt = expires
-	}
-
-	if err := h.Repo.SetProviderLimits(ctx, id, merged); err != nil {
 		if errors.Is(err, db.ErrNoSuchProviderNode) {
 			handlerutil.WriteJSONError(w, http.StatusNotFound, "provider node not found")
 			return
 		}
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "provider limits", "failed to save provider limits", err, "id", id)
 		return
 	}
 
 	res, err := h.providerNodeLimits(ctx, id, merged)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "provider limits", "failed to load provider usage", err, "id", id)
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
@@ -190,6 +194,16 @@ func (h *DashboardHandler) HandleUpdateProviderNodeLimits(w http.ResponseWriter,
 		"limits": res,
 	})
 }
+
+// limitPatchError carries one refused patch field out of the retryable mutate
+// callback, so the handler can answer 400 with the field name instead of a 500.
+type limitPatchError struct {
+	field string
+	err   error
+}
+
+func (e *limitPatchError) Error() string { return e.field + ": " + e.err.Error() }
+func (e *limitPatchError) Unwrap() error { return e.err }
 
 // normalizeContractExpiry validates the operator's timestamp and stores it in the
 // canonical shape the dispatch gate parses (RFC3339 UTC, or "" for no expiry).
@@ -233,13 +247,13 @@ func (h *DashboardHandler) HandleResetProviderNodeQuota(w http.ResponseWriter, r
 			handlerutil.WriteJSONError(w, http.StatusNotFound, "provider node not found")
 			return
 		}
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "provider limits", "failed to reset provider quota", err, "id", id)
 		return
 	}
 
 	limits, err := h.Repo.GetProviderLimits(ctx, id)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		handlerutil.WriteInternalError(w, "provider limits", "failed to load provider limits", err, "id", id)
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{

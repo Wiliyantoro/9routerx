@@ -15,31 +15,31 @@ import (
 
 	"go.uber.org/fx"
 
-	"9routerx/proxy/internal/a2a"
-	"9routerx/proxy/internal/backup"
-	"9routerx/proxy/internal/config"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/freeresilience"
-	"9routerx/proxy/internal/handlers/chat"
-	"9routerx/proxy/internal/handlers/dashboard"
-	"9routerx/proxy/internal/handoff"
-	appLog "9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/mcpserver"
-	"9routerx/proxy/internal/notifications"
-	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/proxy"
-	"9routerx/proxy/internal/proxy/executor"
-	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/proxypool_daemon"
-	"9routerx/proxy/internal/proxypool_sweeper"
-	"9routerx/proxy/internal/resilience"
-	"9routerx/proxy/internal/schedule"
-	"9routerx/proxy/internal/shutdown"
-	"9routerx/proxy/internal/tlsstealth"
-	"9routerx/proxy/internal/updater"
-	"9routerx/proxy/internal/uptime"
-	"9routerx/proxy/internal/webexec"
-	"9routerx/proxy/internal/webhooks"
+	"github.com/yanstd888/9routerx/internal/a2a"
+	"github.com/yanstd888/9routerx/internal/backup"
+	"github.com/yanstd888/9routerx/internal/config"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/freeresilience"
+	"github.com/yanstd888/9routerx/internal/handlers/chat"
+	"github.com/yanstd888/9routerx/internal/handlers/dashboard"
+	"github.com/yanstd888/9routerx/internal/handoff"
+	appLog "github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/mcpserver"
+	"github.com/yanstd888/9routerx/internal/notifications"
+	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/proxy/executor"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/proxypool_daemon"
+	"github.com/yanstd888/9routerx/internal/proxypool_sweeper"
+	"github.com/yanstd888/9routerx/internal/resilience"
+	"github.com/yanstd888/9routerx/internal/schedule"
+	"github.com/yanstd888/9routerx/internal/shutdown"
+	"github.com/yanstd888/9routerx/internal/tlsstealth"
+	"github.com/yanstd888/9routerx/internal/updater"
+	"github.com/yanstd888/9routerx/internal/uptime"
+	"github.com/yanstd888/9routerx/internal/webexec"
+	"github.com/yanstd888/9routerx/internal/webhooks"
 )
 
 // ServerModule provides *http.Server and manages its lifecycle and background tasks.
@@ -124,6 +124,7 @@ func ProvideServer(p ServerParams) *http.Server {
 	}
 
 	var notifScanner *notifications.ConditionScanner
+	var stopUsageFlush func()
 
 	p.Lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
@@ -290,41 +291,27 @@ func ProvideServer(p ServerParams) *http.Server {
 
 			log.Printf("9RouterX Proxy (%s) starting on port %d", updater.CurrentVersion, p.Config.Port)
 
+			ln, err := listenServer(addr)
+			if err != nil {
+				return fmt.Errorf("listen on %s: %w", addr, err)
+			}
+
 			go func() {
-				// With the handoff opted in, the listener is created here so a
-				// copy can stay open across the next restart; a socket taken
-				// from the process before is served on directly, so the port
-				// never closes between them.
-				var err error
-				switch ln := handoff.ServeListener(); {
-				case ln != nil:
-					if holdErr := handoff.Hold(ln); holdErr != nil {
-						log.Printf("[handoff] cannot keep the taken socket: %v", holdErr)
-					}
-					err = server.Serve(ln)
-				case handoff.Active():
-					var lc net.ListenConfig
-					ln, lerr := lc.Listen(context.Background(), "tcp", addr)
-					if lerr != nil {
-						log.Fatalf("Server failed: %v", lerr)
-					}
-					if holdErr := handoff.Hold(ln); holdErr != nil {
-						log.Printf("[handoff] cannot keep the socket for a restart: %v", holdErr)
-					}
-					err = server.Serve(ln)
-				default:
-					err = server.ListenAndServe()
-				}
-				if err != nil && err != http.ErrServerClosed {
-					log.Fatalf("Server failed: %v", err)
+				if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
+					log.Printf("Server failed: %v", err)
+					shutdown.RequestStop()
 				}
 			}()
 
 			_, _ = fmt.Fprintf(os.Stdout, "\n  🚀 9RouterX Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
 			log.Printf("Server is ready to handle requests at %s", addr)
+			stopUsageFlush = startApiKeyUsageFlush(p.Repo)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
+			if stopUsageFlush != nil {
+				stopUsageFlush()
+			}
 			_, _ = fmt.Fprintln(os.Stdout, "\n  Shutting down...")
 			notifScanner.Stop()
 			// Shut the tunnel watchdog down before the repositories close, so a final tick never runs against a closed database.
@@ -364,6 +351,63 @@ func ProvideServer(p ServerParams) *http.Server {
 	})
 
 	return server
+}
+
+// listenServer acquires the listener before the serve goroutine starts, so a
+// bind failure is returned from the Fx OnStart hook instead of terminating the
+// process from a goroutine.
+func listenServer(addr string) (net.Listener, error) {
+	// With the handoff opted in, a socket taken from the previous process is
+	// served on directly, so the port never closes between them.
+	if ln := handoff.ServeListener(); ln != nil {
+		if holdErr := handoff.Hold(ln); holdErr != nil {
+			log.Printf("[handoff] cannot keep the taken socket: %v", holdErr)
+		}
+		return ln, nil
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	if handoff.Active() {
+		if holdErr := handoff.Hold(ln); holdErr != nil {
+			log.Printf("[handoff] cannot keep the socket for a restart: %v", holdErr)
+		}
+	}
+	return ln, nil
+}
+
+// startApiKeyUsageFlush flushes the per-key usage counters on a background
+// ticker until the returned stop function is called.
+func startApiKeyUsageFlush(repo *db.Repo) (stop func()) {
+	return startApiKeyUsageFlushWith(repo.FlushApiKeyUsageContext, db.ApiKeyUsageFlushInterval)
+}
+
+// startApiKeyUsageFlushWith is startApiKeyUsageFlush with injectable dependencies
+// so tests can prove that stop waits for an in-flight flush.
+func startApiKeyUsageFlushWith(flush func(context.Context) error, interval time.Duration) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := flush(ctx); err != nil && ctx.Err() == nil {
+					log.Printf("API key usage flush failed: %v", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // startWebExecHealthJob boots the FASE 10.0 web-executor session pool: the

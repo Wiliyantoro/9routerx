@@ -14,12 +14,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const maxLineBytes = 16 << 20
+
+// defaultOutputDrainTimeout bounds how long waitLoop waits for the stdout and
+// stderr readers after the child exits. A descendant can keep the pipe write
+// ends open, so an unbounded wait would keep Done open forever.
+const defaultOutputDrainTimeout = 5 * time.Second
 
 // RPCMessage is the envelope exchanged with an ACP subprocess.
 type RPCMessage struct {
@@ -74,6 +81,9 @@ type Client struct {
 	notifyCh chan Notification
 	done     chan struct{}
 	waitDone chan struct{}
+	readers  sync.WaitGroup
+
+	drainTimeout time.Duration
 
 	handlerMu sync.RWMutex
 	handler   RequestHandler
@@ -89,24 +99,36 @@ func Start(cmd *exec.Cmd) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("acp stdin pipe: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	// Own the read ends of stdout/stderr instead of using StdoutPipe and
+	// StderrPipe: exec.Cmd.Wait closes the descriptors those hand out as soon
+	// as the process exits, discarding output the readers have not consumed.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		_ = stdin.Close()
 		return nil, fmt.Errorf("acp stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
+		_ = stdoutW.Close()
 		return nil, fmt.Errorf("acp stderr pipe: %w", err)
 	}
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderrW
 	configureProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
+		_ = stdoutW.Close()
 		_ = stderr.Close()
+		_ = stderrW.Close()
 		return nil, fmt.Errorf("acp start: %w", err)
 	}
+	// The child owns duplicated write ends now; keeping ours open would hide
+	// EOF from the readers.
+	_ = stdoutW.Close()
+	_ = stderrW.Close()
 	c := &Client{
 		cmd:      cmd,
 		stdin:    stdin,
@@ -116,10 +138,13 @@ func Start(cmd *exec.Cmd) (*Client, error) {
 		notifyCh: make(chan Notification, 256),
 		done:     make(chan struct{}),
 		waitDone: make(chan struct{}),
+
+		drainTimeout: defaultOutputDrainTimeout,
 	}
+	c.readers.Add(2)
 	go c.readLoop()
-	go c.waitLoop()
 	go c.drainStderr()
+	go c.waitLoop()
 	return c, nil
 }
 
@@ -137,6 +162,7 @@ func (c *Client) getHandler() RequestHandler {
 }
 
 func (c *Client) drainStderr() {
+	defer c.readers.Done()
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := c.stderr.Read(buf)
@@ -165,8 +191,37 @@ func (c *Client) waitLoop() {
 	c.errMu.Lock()
 	c.exitErr = err
 	c.errMu.Unlock()
-	close(c.waitDone)
+	// cmd.Wait releases the descriptors exec created, so the stdout reader
+	// and the stderr drainer must have seen EOF first or the process's final
+	// output is dropped. The pipes belong to the client (see Start), so Wait
+	// cannot close them here; readers reach EOF once the process is gone.
+	// A descendant can inherit the write ends and outlive the child, so the
+	// drain is bounded and the client-owned read ends are closed on timeout.
+	c.drainReaders()
 	c.closeDone()
+	close(c.waitDone)
+}
+
+// drainReaders waits for the stdout and stderr readers, closing the
+// client-owned read ends if they are still blocked after drainTimeout.
+func (c *Client) drainReaders() {
+	drained := make(chan struct{})
+	go func() {
+		c.readers.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(c.drainTimeout):
+		// Unblock a reader stuck on a full notification queue or on a pipe
+		// held open by a descendant, then let it finish.
+		c.closeDone()
+		_ = c.stdout.Close()
+		_ = c.stderr.Close()
+		<-drained
+	}
+	_ = c.stdout.Close()
+	_ = c.stderr.Close()
 }
 
 func (c *Client) closeDone() {
@@ -180,12 +235,16 @@ func (c *Client) closeDone() {
 }
 
 func (c *Client) readLoop() {
+	defer c.readers.Done()
 	defer c.closeDone()
 	scanner := bufio.NewScanner(c.stdout)
 	scanner.Buffer(make([]byte, 64*1024), maxLineBytes)
 	for scanner.Scan() {
 		c.dispatch(scanner.Bytes())
 	}
+	// Any stdout termination, clean EOF included, means no further
+	// responses can arrive; release callers instead of waiting for a process
+	// that may keep running. Lines already scanned were dispatched above.
 }
 
 func (c *Client) dispatch(line []byte) {
@@ -201,7 +260,19 @@ func (c *Client) dispatch(line []byte) {
 		n := Notification{Method: msg.Method, Params: msg.Params}
 		select {
 		case c.notifyCh <- n:
+			return
+		default:
+		}
+		select {
+		case c.notifyCh <- n:
 		case <-c.done:
+			// Done and a free queue slot can be ready together, and Go
+			// picks randomly; give delivery one last non-blocking try
+			// before dropping during shutdown.
+			select {
+			case c.notifyCh <- n:
+			default:
+			}
 		}
 		return
 	}
@@ -265,15 +336,25 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 
 	select {
 	case resp := <-ch:
-		if resp.Error != nil {
-			return nil, resp.Error
-		}
-		return resp.Result, nil
+		return rpcResponse(resp)
 	case <-c.done:
+		// A response and Done can be ready together; prefer the response.
+		select {
+		case resp := <-ch:
+			return rpcResponse(resp)
+		default:
+		}
 		return nil, c.ProcessError()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func rpcResponse(resp RPCMessage) (json.RawMessage, error) {
+	if resp.Error != nil {
+		return nil, resp.Error
+	}
+	return resp.Result, nil
 }
 
 // Respond writes a response to a server-initiated request.
@@ -299,7 +380,9 @@ func (c *Client) Respond(id json.RawMessage, result any, rpcErr *RPCError) error
 // silently dropping stream text.
 func (c *Client) Notifications() <-chan Notification { return c.notifyCh }
 
-// Done is closed when the subprocess has exited.
+// Done is closed when the stdout transport ends, the subprocess has exited,
+// or Close is called. It does not drain notifications already queued on
+// Notifications; a consumer that returns on Done can drop them.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
 // ProcessError describes why the subprocess is gone.

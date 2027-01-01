@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestMcpGuide enumerates all 14 tools from the source dispatch table and
+// TestMcpGuide enumerates all 10 tools from the source dispatch table and
 // requires each one to be documented in wiki/mcp.md. The guide must describe
 // the code, not a remembered list.
 func TestMcpGuide(t *testing.T) {
@@ -35,8 +35,8 @@ func TestMcpGuide(t *testing.T) {
 		}
 	}
 	sort.Strings(tools)
-	if len(tools) != 14 {
-		t.Fatalf("parsed %d tools from source, want 14", len(tools))
+	if len(tools) != 10 {
+		t.Fatalf("parsed %d tools from source, want 10", len(tools))
 	}
 	doc, err := os.ReadFile("../../wiki/mcp.md")
 	if err != nil {

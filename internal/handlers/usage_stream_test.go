@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/usagetracker"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 func TestHandleUsageStream(t *testing.T) {

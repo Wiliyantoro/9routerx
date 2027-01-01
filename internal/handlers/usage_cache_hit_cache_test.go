@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/db"
+	"github.com/yanstd888/9routerx/internal/db"
 )
 
 // seedCacheHitRow writes one usageHistory row with the token payload the
@@ -71,12 +71,31 @@ func TestCacheHitTotalsCachedAdvancesByDelta(t *testing.T) {
 		t.Errorf("total = %d, want 1500", total3)
 	}
 
+	// Two inserts in the same second share a timestamp watermark: the second
+	// one must still invalidate the cached totals.
+	sameSecond := now.Add(-3 * time.Hour)
+	seedCacheHitRow(t, repo, sameSecond, 200, 100, 0)
+	if _, _, err := cachedUsageCacheHitTotals(repo, weekAgo); err != nil {
+		t.Fatalf("read after first same-second row: %v", err)
+	}
+	seedCacheHitRow(t, repo, sameSecond, 200, 150, 0)
+	hit4, total4, err := cachedUsageCacheHitTotals(repo, weekAgo)
+	if err != nil {
+		t.Fatalf("read after second same-second row: %v", err)
+	}
+	if hit4 != 800+300+100+150 {
+		t.Errorf("hit = %d, want 1350 (same-second insert must invalidate)", hit4)
+	}
+	if total4 != 1000+500+200+200 {
+		t.Errorf("total = %d, want 1900", total4)
+	}
+
 	// Parity with the uncached read on the same data.
 	freshHit, freshTotal, err := repo.GetUsageCacheHitTotalsSince(weekAgo)
 	if err != nil {
 		t.Fatalf("fresh read: %v", err)
 	}
-	if freshHit != hit3 || freshTotal != total3 {
-		t.Errorf("cached %d/%d diverges from fresh %d/%d", hit3, total3, freshHit, freshTotal)
+	if freshHit != hit4 || freshTotal != total4 {
+		t.Errorf("cached %d/%d diverges from fresh %d/%d", hit4, total4, freshHit, freshTotal)
 	}
 }

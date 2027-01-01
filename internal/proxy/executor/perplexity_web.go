@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/proxy"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // perplexity.ai's web chat (schematized SSE API), ported from the upstream
@@ -454,7 +454,7 @@ func pplxCleanResponse(text string, strip bool) string {
 // on `event: end_of_stream`, a [DONE] sentinel, or EOF. Events that are not
 // JSON are skipped.
 func pplxScanSSE(upstream io.Reader, fn func(event map[string]any) bool) error {
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	var dataLines []string
 	flush := func() bool {

@@ -6,7 +6,7 @@
 
 **9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover.**
 
-**<!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->14<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
+**<!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
 
 <a href="https://trendshift.io/repositories/348263?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-348263" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/348263/daily?language=Go" alt="yanstd888%2F9routerx | Trendshift" width="250" height="55"/></a> <br>
 [![CI](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml/badge.svg)](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml)
@@ -18,7 +18,7 @@
 
 [Quick Start](#quick-start) • [Clients](#supported-ai-coding-clients) • [Capabilities](#core-capabilities) • [Free Models](#free-ai-providers-and-keyless-models-catalog) • [Comparison](#how-9routerx-compares) • [Deployment](#deployment) • [FAQ](#frequently-asked-questions-faq) • [Docs](#documentation) • [Wiki](https://9routerx.yanstd.dev/)
 
-**Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) • [Español](docs/i18n/es/README.md) • [Português](docs/i18n/pt-BR/README.md)
+**Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [Русский](docs/i18n/ru/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) • [Español](docs/i18n/es/README.md) • [Português](docs/i18n/pt-BR/README.md) • [Deutsch](docs/i18n/de/README.md) • [Français](docs/i18n/fr/README.md) • [Türkçe](docs/i18n/tr/README.md) • [العربية](docs/i18n/ar/README.md)
 
 </div>
 
@@ -104,14 +104,14 @@ Cline, Cursor and Roo Code take the same base URL (`http://127.0.0.1:20128/v1`) 
 
 | Capability | What it does | Guide |
 | :--- | :--- | :--- |
-| Combo routing and failover | Ordered model chains with <!-- GEN:PROVIDERCOUNT comboStrategies -->16<!-- /GEN --> strategy options (fallback, round-robin, sticky TTL, fusion, quota-aware and more), health probes and a circuit breaker | [Combos](https://9routerx.yanstd.dev/combos.html), [Failover](https://9routerx.yanstd.dev/failover-rate-limits.html) |
+| Combo routing and failover | Ordered model chains with <!-- GEN:PROVIDERCOUNT comboStrategies -->17<!-- /GEN --> strategy options (fallback, round-robin, sticky TTL, fusion, quota-aware and more), health probes and a circuit breaker | [Combos](https://9routerx.yanstd.dev/combos.html), [Failover](https://9routerx.yanstd.dev/failover-rate-limits.html) |
 | Token Saver | RTK tool-output compression, 50+ per-tool filters, GCF headroom, context squeezing and output-style directives | [Token Saver](https://9routerx.yanstd.dev/token-saver.html) |
 | Reversible compaction | Parks oversized payloads under a `[9rx-ref:<id>]` marker the model can recall with `get_original_context` | [Reversible Compaction](https://9routerx.yanstd.dev/reversible-compaction.html) |
 | Per-key governance | Daily USD cutoffs checked at request start, rate limits, CIDR allowlists, per-key system prompts, plan templates | [Governance](https://9routerx.yanstd.dev/governance.html), [Plans](https://9routerx.yanstd.dev/advanced-features.html) |
 | Caching | Semantic cache, prompt-cache passthrough and cache-aware sticky TTL routing | [Usage Analytics](https://9routerx.yanstd.dev/usage-analytics.html), [Combos](https://9routerx.yanstd.dev/combos.html) |
 | Security | Loopback bind by default, credential vault, guardrails, SSRF dispatch guard, opt-in PII masking, security log | [Security](https://9routerx.yanstd.dev/security.html) |
 | Observability | Request and payload inspector, usage analytics, uptime, webhooks and Telegram alerts | [Usage Analytics](https://9routerx.yanstd.dev/usage-analytics.html) |
-| MCP server | <!-- GEN:PROVIDERCOUNT mcpTools -->14<!-- /GEN --> MCP tools over JSON-RPC 2.0 (stdio and `POST /api/mcp`), enabled only when `ROUTERX_MCP_TOKEN` is set | [MCP](https://9routerx.yanstd.dev/mcp.html) |
+| MCP server | <!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN --> MCP tools over JSON-RPC 2.0 (stdio and `POST /api/mcp`), enabled only when `ROUTERX_MCP_TOKEN` is set | [MCP](https://9routerx.yanstd.dev/mcp.html) |
 
 Cost and account-protection controls ship **off by default** and change nothing until an operator enables them: cache-aware sticky TTL (a combo strategy), windowed-LRU rotation (`ROTATION_WINDOW`), dead-credential auto-prune (`AUTOPRUNE_ENABLED`) and account burn-in protection (`BURNIN_ENABLED`). See [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
 
@@ -119,10 +119,10 @@ Cost and account-protection controls ship **off by default** and change nothing 
 
 The <!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN --> built-in entries fall into these catalog categories (four credential groups plus one sponsored placement). These are catalog groupings, not authentication-flow counts: follow each provider's own credential form.
 
-- **<!-- GEN:PROVIDERCOUNT apikey -->324<!-- /GEN --> API-key entries:** OpenAI, Anthropic, Gemini, DeepSeek, Groq and other API services.
+- **<!-- GEN:PROVIDERCOUNT apikey -->323<!-- /GEN --> API-key entries:** OpenAI, Anthropic, Gemini, DeepSeek, Groq and other API services.
 - **<!-- GEN:PROVIDERCOUNT oauth -->41<!-- /GEN --> OAuth-category entries:** browser, device-code, token-import and some API-key forms (for example `muse`), so this is not a count of one-click logins.
 - **<!-- GEN:PROVIDERCOUNT freeAll -->37<!-- /GEN --> free-category entries:** <!-- GEN:PROVIDERCOUNT freeTier -->22<!-- /GEN --> `CategoryFreeTier` plus <!-- GEN:PROVIDERCOUNT free -->15<!-- /GEN --> `CategoryFree`. Quotas belong to the upstream service and can change.
-- **<!-- GEN:PROVIDERCOUNT webCookie -->13<!-- /GEN --> web-cookie entries:** browser-session lanes that stay off until enabled; see [Security and Privacy](#security-and-privacy).
+- **<!-- GEN:PROVIDERCOUNT webCookie -->14<!-- /GEN --> web-cookie entries:** browser-session lanes that stay off until enabled; see [Security and Privacy](#security-and-privacy).
 - **<!-- GEN:PROVIDERCOUNT sponsorship -->1<!-- /GEN --> sponsored placement:** a marked paid slot, never counted as a free-tier or OAuth lane.
 
 Any OpenAI- or Anthropic-compatible server (vLLM, Ollama, llama.cpp, LM Studio, LiteLLM or a private gateway) can be added under **Providers → Add Custom**, with custom headers and per-connection proxy pools. The Providers page also hosts marked sponsored placements; they are never counted as free-tier or OAuth lanes (contact [@yanstd888 on Telegram](https://t.me/yanstd888)). Credential forms per provider: [Providers](https://9routerx.yanstd.dev/providers.html).
@@ -286,7 +286,7 @@ Download `9routerx-linux-amd64`, `9routerx-linux-arm64`, `9routerx-darwin-amd64`
 | Windows | `%APPDATA%\9router` (opens `%APPDATA%\9router\db\data.sqlite`) |
 | Docker | mount `~/.9router:/data` and set `DATA_DIR=/data` |
 
-Never run 9Router and 9RouterX against the same SQLite file at once. Stop the old process or run `9routerx service take-over`, and back up `data.sqlite` first. Guide: [Migration](https://9routerx.yanstd.dev/migration.html). Runtime environment variables are listed in [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
+Never run 9Router and 9RouterX against the same SQLite file at once. Stop the old process or run `9routerx service take-over`, and back up `data.sqlite` first. That default directory is shared with **any** other application that uses the same `~/.9router` path (not only legacy 9Router): if a different tool — for example one with a different app version — already stores data there, point 9RouterX at its own directory with `DATA_DIR` (recommended) or open a specific database file with `DB_PATH`. A refusal reading `core schema: database schemaVersion ... is newer than this binary supports` usually means this path conflict with another application, not that the 9RouterX build is old. Guide: [Migration](https://9routerx.yanstd.dev/migration.html). Runtime environment variables are listed in [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
 
 ## Security and Privacy
 

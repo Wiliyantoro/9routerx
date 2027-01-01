@@ -26,7 +26,7 @@ var markedFiles []byte // sorted repo-relative paths of every layer-1 marked fil
 
 // buildEpoch is stamped at release time via:
 //
-//	go build -ldflags "-X 9routerx/proxy/internal/brand.buildEpoch=<unix>"
+//	go build -ldflags "-X github.com/yanstd888/9routerx/internal/brand.buildEpoch=<unix>"
 //
 // Untagged developer builds keep the empty default — which is itself part of
 // the fingerprint (a build without the injection is distinguishable from one

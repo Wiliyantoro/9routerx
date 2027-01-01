@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"9routerx/proxy/internal/models"
+	"github.com/yanstd888/9routerx/internal/models"
 )
 
 func testUsageConn(provider, authType string) *models.ProviderConnection {
@@ -176,5 +176,35 @@ func TestUsageDo_SendsNonGoUserAgent(t *testing.T) {
 				t.Errorf("User-Agent = %q must not be the Go default", gotUA)
 			}
 		})
+	}
+}
+
+func TestRunUsageFetchSendsFailureOnPanic(t *testing.T) {
+	ch := make(chan usageFetchReply, 1)
+	runUsageFetch(ch, "usage-providers", func() usageFetchReply { panic("boom") })
+	select {
+	case got := <-ch:
+		if got.err == nil {
+			t.Fatalf("got %+v, want non-nil err after panic", got)
+		}
+		if got.status != 0 || got.out != nil {
+			t.Fatalf("got %+v, want only err set", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runUsageFetch did not send after a worker panic")
+	}
+}
+
+func TestRunUsageFetchPassesReplyThrough(t *testing.T) {
+	ch := make(chan usageFetchReply, 1)
+	want := usageFetchReply{status: 200, out: []byte(`{}`)}
+	runUsageFetch(ch, "usage-providers", func() usageFetchReply { return want })
+	select {
+	case got := <-ch:
+		if got.status != want.status || string(got.out) != string(want.out) || got.err != nil {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runUsageFetch did not send on success")
 	}
 }

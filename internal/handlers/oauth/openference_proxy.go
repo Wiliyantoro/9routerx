@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 const openferenceRedirectURI = "http://127.0.0.1:56123/callback"

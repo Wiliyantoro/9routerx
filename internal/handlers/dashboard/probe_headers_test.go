@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"9routerx/proxy/internal/proxy/oauth"
+	"github.com/yanstd888/9routerx/internal/proxy/oauth"
 )
 
 func TestProbeRetryKeepsRotatedTokenOnRejection(t *testing.T) {

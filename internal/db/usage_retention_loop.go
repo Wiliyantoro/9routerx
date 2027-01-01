@@ -94,7 +94,14 @@ func runRetentionPass(ctx context.Context, repo *Repo, defaultRetention time.Dur
 	retention := defaultRetention
 	maxRows := 0
 	ledgerDays := 0
-	if s, err := repo.GetSettings(); err == nil && s != nil {
+	s, err := repo.GetSettings()
+	if err != nil {
+		// A transient settings failure must not fall back to the defaults:
+		// that would prune rows the operator asked to keep.
+		log.Printf("[retention] settings read failed, skipping pass: %v", err)
+		return
+	}
+	if s != nil {
 		if s.RetentionDays > 0 {
 			retention = time.Duration(s.RetentionDays) * 24 * time.Hour
 		}

@@ -2,8 +2,8 @@
 package chat
 
 import (
-	json "9routerx/proxy/internal/fastjson"
 	"fmt"
+	json "github.com/yanstd888/9routerx/internal/fastjson"
 )
 
 // repairToolCallIDsInMap ensures every role: "tool" message has a valid tool_call_id (PR #4090).
@@ -86,7 +86,7 @@ func repairToolCallIDsInMap(body map[string]any) {
 // repairToolCallIDsInJSON repairs missing tool_call_id directly on raw JSON body if it contains messages.
 func repairToolCallIDsInJSON(body []byte) []byte {
 	var m map[string]any
-	if err := json.Unmarshal(body, &m); err != nil {
+	if err := json.UnmarshalNumbered(body, &m); err != nil {
 		return body
 	}
 	if _, ok := m["messages"]; ok {
