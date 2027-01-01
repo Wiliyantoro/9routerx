@@ -21,7 +21,7 @@
 **Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [Русский](docs/i18n/ru/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) • [Español](docs/i18n/es/README.md) • [Português](docs/i18n/pt-BR/README.md) • [Deutsch](docs/i18n/de/README.md) • [Français](docs/i18n/fr/README.md) • [Türkçe](docs/i18n/tr/README.md) • [العربية](docs/i18n/ar/README.md)
 
 <p align="center"><sub>Sponsored</sub></p>
-<p align="center"> <a href="https://browser302.com/?ref=50474696b3c16fb46e&utm_source=github&utm_campaign=9routerx" rel="sponsored"> <picture> <source media="(prefers-color-scheme: dark)" srcset="https://browser302.com/assets/sponsors/github-sponsor-en-dark.png"> <source media="(prefers-color-scheme: light)" srcset="https://browser302.com/assets/sponsors/github-sponsor-en-light.png"> <img alt="Sponsored by Browser302 x Proxy302 — Cloud Chromium, 32-Tool Remote MCP & 1:1 Dedicated Residential IPs" src="https://browser302.com/assets/sponsors/github-sponsor-en-light.png" width="100%"> </picture> </a> </p>
+<p align="center"> <a href="https://browser302.com/?ref=9routerx&utm_source=github&utm_campaign=9routerx" rel="sponsored"> <picture> <source media="(prefers-color-scheme: dark)" srcset="https://browser302.com/assets/sponsors/github-sponsor-en-dark.png"> <source media="(prefers-color-scheme: light)" srcset="https://browser302.com/assets/sponsors/github-sponsor-en-light.png"> <img alt="Sponsored by Browser302 x Proxy302 — Cloud Chromium, 32-Tool Remote MCP & 1:1 Dedicated Residential IPs" src="https://browser302.com/assets/sponsors/github-sponsor-en-light.png" width="100%"> </picture> </a> </p>
 
 </div>
 
