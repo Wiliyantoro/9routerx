@@ -15,18 +15,19 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"9routerx/proxy/internal/constants"
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/detection"
-	"9routerx/proxy/internal/fairshare"
-	"9routerx/proxy/internal/handlers/shared"
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/middleware"
-	"9routerx/proxy/internal/observ"
-	"9routerx/proxy/internal/pricing"
-	"9routerx/proxy/internal/translator"
-	"9routerx/proxy/internal/usagetracker"
+	"database/sql"
+	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/detection"
+	"github.com/yanstd888/9routerx/internal/fairshare"
+	"github.com/yanstd888/9routerx/internal/handlers/shared"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/middleware"
+	"github.com/yanstd888/9routerx/internal/observ"
+	"github.com/yanstd888/9routerx/internal/pricing"
+	"github.com/yanstd888/9routerx/internal/translator"
+	"github.com/yanstd888/9routerx/internal/usagetracker"
 )
 
 // requestDetailSeq disambiguates ids minted within one millisecond.
@@ -40,22 +41,26 @@ func requestDetailID(model string, now time.Time) string {
 	return fmt.Sprintf("%d-%s-%d", now.UnixMilli(), model, requestDetailSeq.Add(1))
 }
 
-// shouldLogRequestDetail checks if request detail logging is enabled by settings.
-func shouldLogRequestDetail(repo *db.Repo, isError bool) bool {
+// requestDetailPolicy decides whether a request-detail row is recorded and,
+// when it is, whether its payload skips the capture-time truncation limits.
+// DisablePayloadTruncation defaults false; an unreadable or missing settings
+// row keeps logging on with truncation on.
+func requestDetailPolicy(repo *db.Repo, isError bool) (logDetail, fullPayload bool) {
 	if repo == nil {
-		return true
+		return true, false
 	}
 	settings, err := repo.GetSettings()
 	if err != nil || settings == nil {
-		return true
+		return true, false
 	}
+	fullPayload = settings.DisablePayloadTruncation
 	if settings.ObservabilityMode == "off" {
-		return false
+		return false, fullPayload
 	}
 	if settings.ObservabilityMode == "errors_only" && !isError {
-		return false
+		return false, fullPayload
 	}
-	return true
+	return true, fullPayload
 }
 
 var dailyUsageMu sync.Mutex
@@ -63,7 +68,9 @@ var dailyUsageMu sync.Mutex
 const maxPersistedErrorLen = 512
 
 // LogFailure persists a bounded, credential-free diagnostic for a failed or
-// aborted request. It intentionally does not touch usageHistory/daily totals.
+// aborted request, and (F-17) a usageHistory row with status "error" when the
+// attempt had already consumed upstream tokens — cost 0 and no client
+// attribution, so the operator sees the cost while the client is not charged.
 //
 // ctx is the request context, and it is not optional: the abort verdict is
 // taken from it, so a call site that passes a nil context records a client
@@ -86,6 +93,27 @@ func (h *ChatHandler) LogFailure(
 	}
 	now := time.Now().UTC()
 	reqID := requestDetailID(info.Model, now)
+	logDetail, fullPayload := requestDetailPolicy(h.Repo, true)
+	// F-17: an attempt that failed after the upstream had already generated
+	// tokens is still a generation the operator paid for. Record it as an
+	// error-status ledger row (tokens kept, cost 0, no client attribution) so
+	// it is visible in usage history without charging the client's budget —
+	// the client pays for the attempt that answered.
+	if usage.PromptTokens+usage.CompletionTokens > 0 {
+		failRepo := h.Repo
+		failProvider, failModel := info.Provider, info.Model
+		failConn, failKey, failEndpoint := info.ConnectionID, maskAPIKey(info.APIKey), info.Endpoint
+		failPrompt, failCompletion := usage.PromptTokens, usage.CompletionTokens
+		failTotal := failPrompt + failCompletion
+		failTokensJSON := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"cache_creation_input_tokens":%d,"reasoning_tokens":%d}`,
+			failPrompt, failCompletion, failTotal, usage.GetCachedTokens(), usage.CacheCreationInputTokens, usage.ReasoningTokens())
+		enqueueCriticalUsageWrite(func() {
+			if err := failRepo.InsertUsageHistory(failProvider, failModel, failConn, failKey, failEndpoint,
+				failPrompt, failCompletion, 0, "error", failTotal, "{}", failTokensJSON, "", "", ""); err != nil {
+				log.Error("usage", "insert failed-attempt usage row failed", "error", err)
+			}
+		})
+	}
 	tokens := map[string]int{
 		"prompt_tokens":               usage.PromptTokens,
 		"completion_tokens":           usage.CompletionTokens,
@@ -119,10 +147,7 @@ func (h *ChatHandler) LogFailure(
 	message = sanitizeDetailError(message)
 	var responseContent string
 	if metrics != nil {
-		responseContent = metrics.ResponseBuf.String()
-		if len(responseContent) > constants.MaxResponseContentLen {
-			responseContent = truncateDetailText(responseContent, constants.MaxResponseContentLen, "...[truncated]")
-		}
+		responseContent = boundResponseContent(metrics.ResponseBuf.String(), fullPayload)
 	}
 	startedAt := info.StartedAt
 	if startedAt.IsZero() {
@@ -162,7 +187,7 @@ func (h *ChatHandler) LogFailure(
 			"total": latencyMs,
 		},
 		"tokens":   tokens,
-		"request":  map[string]any{"messages": extractMessagesForLogging(openaiReq.Messages)},
+		"request":  map[string]any{"messages": extractMessagesForLogging(openaiReq.Messages, fullPayload)},
 		"response": map[string]any{"error": message, "status": statusCode, "content": responseContent},
 	}
 	if len(findings) > 0 {
@@ -195,8 +220,6 @@ func (h *ChatHandler) LogFailure(
 	if caller := middleware.AuthenticatedApiKeyFromContext(ctx); caller != nil {
 		failureCallerID = caller.ID
 	}
-
-	logDetail := shouldLogRequestDetail(h.Repo, true)
 
 	enqueueUsageWrite(func() {
 		if logDetail {
@@ -324,6 +347,31 @@ func truncateDetailText(s string, max int, suffix string) string {
 // isInvalidRune reports whether r is a byte sequence Go could not decode.
 func isInvalidRune(r rune) bool { return r == utf8.RuneError }
 
+// boundResponseContent applies the stored response-content limit. With
+// fullPayload on, the text is kept whole but still passed through the UTF-8
+// scrubber; with it off, the historical truncation path runs unchanged.
+func boundResponseContent(content string, fullPayload bool) string {
+	if fullPayload {
+		return truncateDetailText(content, len(content), "...[truncated]")
+	}
+	if len(content) > constants.MaxResponseContentLen {
+		return truncateDetailText(content, constants.MaxResponseContentLen, "...[truncated]")
+	}
+	return content
+}
+
+// estimateCompletionTokens is the fallback when the upstream reported no
+// completion count: chars/4 of the BOUNDED response view. Measuring the full
+// payload would let a debug setting inflate the estimate and the cost derived
+// from it, so the estimate is the same whether truncation is on or off.
+func estimateCompletionTokens(responseContent string) int {
+	n := CountValueChars(boundResponseContent(responseContent, false)) / 4
+	if n == 0 {
+		return 1
+	}
+	return n
+}
+
 // LogUsage is the exported method to persist a usage record and update connection metadata.
 func (h *ChatHandler) LogUsage(ctx context.Context, info *UsageLogInfo, usage *translator.OpenAIUsage, latencyMs int64, requestBody []byte, metrics *streamMetrics) {
 	h.logUsage(ctx, info, usage, latencyMs, requestBody, metrics)
@@ -334,6 +382,7 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	if usage == nil {
 		usage = &translator.OpenAIUsage{}
 	}
+	logDetail, fullPayload := requestDetailPolicy(h.Repo, false)
 	// The upstream response is untrusted: a negative counter would flow into
 	// the cost formula, the stored ledger row and the daily totals, understating
 	// what the turn cost.
@@ -343,10 +392,7 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	var respContent string
 	if metrics != nil {
 		ttftMs = metrics.TTFT
-		respContent = metrics.ResponseBuf.String()
-		if len(respContent) > constants.MaxResponseContentLen {
-			respContent = truncateDetailText(respContent, constants.MaxResponseContentLen, "...[truncated]")
-		}
+		respContent = boundResponseContent(metrics.ResponseBuf.String(), fullPayload)
 	}
 
 	// Fallback token estimation if upstream emitted zero tokens
@@ -356,14 +402,17 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 			usage.PromptTokens = 1
 		}
 	}
-	if usage.CompletionTokens == 0 && len(respContent) > 0 {
-		usage.CompletionTokens = CountValueChars(respContent) / 4
-		if usage.CompletionTokens == 0 {
-			usage.CompletionTokens = 1
-		}
+	// A reported reasoning count means completion usage was reported too:
+	// an all-reasoning turn legitimately has zero visible completion
+	// tokens, and estimating from the buffer would invent some.
+	if usage.CompletionTokens == 0 && usage.ReasoningTokens() == 0 && len(respContent) > 0 {
+		usage.CompletionTokens = estimateCompletionTokens(respContent)
 	}
 
-	totalTokens := usage.PromptTokens + usage.CompletionTokens
+	// CompletionTokens excludes reasoning (pricing charges it separately),
+	// but aggregate accounting — TPM settlement, fair-share, the ledger
+	// total — must count every token the turn actually used.
+	totalTokens := usage.PromptTokens + usage.CompletionTokens + usage.ReasoningTokens()
 	cachedTokens := usage.GetCachedTokens()
 	cacheCreationTokens := usage.CacheCreationInputTokens
 
@@ -438,7 +487,11 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	// combo budget's spend read sees it. Read before the enqueue: the
 	// closure must not depend on the request context outliving the response.
 	usageCombo := comboDispatchFrom(ctx)
-	enqueueUsageWrite(func() {
+	// F-18: the usageHistory row is the ledger the periodic budget, combo
+	// budget and lifetime quota read. It goes through the non-droppable enqueue
+	// (inline when the queue is full) — only request-detail and the daily
+	// aggregate stay on the dropping path below.
+	enqueueCriticalUsageWrite(func() {
 		if repo == nil {
 			return
 		}
@@ -466,6 +519,9 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	if callerID != "" {
 		day := time.Now().UTC().Format("2006-01-02")
 		enqueueCriticalUsageWrite(func() {
+			if repo == nil {
+				return
+			}
 			if err := repo.BumpApiKeyCostSpent(callerID, cost, day); err != nil {
 				log.Error("usage", "key cost bump failed", "error", err, "key", callerID)
 			}
@@ -521,7 +577,7 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	tools := detection.ExtractToolCallsFromOpenAIMessages(openaiReq.Messages)
 	findings := detection.DetectLoops(tools, "")
 	var loopWarning string
-	reqMsgs := extractMessagesForLogging(openaiReq.Messages)
+	reqMsgs := extractMessagesForLogging(openaiReq.Messages, fullPayload)
 
 	tokensMap := map[string]int{
 		"prompt_tokens":               usage.PromptTokens,
@@ -579,8 +635,8 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 		log.Error("usage", "marshal request detail failed", "error", err)
 		return
 	}
-	// The settings read decides the row's fate now; only the write leaves.
-	if shouldLogRequestDetail(h.Repo, false) {
+	// The policy read at the top decided the row's fate; only the write leaves.
+	if logDetail {
 		detailRepo := h.Repo
 		detailID, detailProvider := reqID, info.Provider
 		detailModel, detailConn := info.Model, info.ConnectionID
@@ -620,17 +676,21 @@ func extractRequestMessages(body []byte) []map[string]string {
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil
 	}
-	return extractMessagesForLogging(req.Messages)
+	return extractMessagesForLogging(req.Messages, false)
 }
 
-func extractMessagesForLogging(messages []translator.OpenAIMessage) []map[string]string {
+func extractMessagesForLogging(messages []translator.OpenAIMessage, fullPayload bool) []map[string]string {
 	if len(messages) == 0 {
 		return nil
 	}
 	msgs := make([]map[string]string, 0, len(messages))
 	for _, m := range messages {
 		content := extractContent(m.Content)
-		content = truncateDetailText(content, constants.MaxMessageContentLen, "...")
+		maxLen := constants.MaxMessageContentLen
+		if fullPayload {
+			maxLen = len(content)
+		}
+		content = truncateDetailText(content, maxLen, "...")
 		entry := map[string]string{"role": m.Role, "content": content}
 		if len(m.ToolCalls) > 0 {
 			names := make([]string, 0, len(m.ToolCalls))
@@ -641,7 +701,7 @@ func extractMessagesForLogging(messages []translator.OpenAIMessage) []map[string
 		}
 		msgs = append(msgs, entry)
 	}
-	if len(msgs) > constants.MaxLoggedMessages {
+	if !fullPayload && len(msgs) > constants.MaxLoggedMessages {
 		msgs = msgs[len(msgs)-constants.MaxLoggedMessages:]
 	}
 	return msgs
@@ -684,9 +744,19 @@ func (h *ChatHandler) upsertDailyUsage(provider, model, endpoint, connectionID, 
 	defer dailyUsageMu.Unlock()
 
 	dateKey := time.Now().UTC().Format("2006-01-02")
-	existing, _ := h.Repo.GetUsageDaily(dateKey)
-
-	data := parseDailyData(existing)
+	// CCE-04: only a missing row is a fresh day. Any other read failure (busy,
+	// closed DB, I/O) must skip the update — writing an aggregate built from an
+	// empty map would overwrite the whole day with one request.
+	existing, err := h.Repo.GetUsageDaily(dateKey)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Warn("usage", "daily usage read failed, skipping aggregate update", "date", dateKey, "error", err)
+		return
+	}
+	data, perr := parseDailyData(existing)
+	if perr != nil {
+		log.Warn("usage", "daily usage aggregate corrupt, skipping update", "date", dateKey, "error", perr)
+		return
+	}
 
 	data["requests"] = getJSONInt(data, "requests") + 1
 	data["promptTokens"] = getJSONInt(data, "promptTokens") + promptTokens
@@ -813,16 +883,22 @@ func (h *ChatHandler) upsertDailyUsage(provider, model, endpoint, connectionID, 
 	}
 }
 
-// parseDailyData parses an existing daily JSON string into a mutable map.
-func parseDailyData(raw string) map[string]any {
+// parseDailyData parses an existing daily JSON string into a mutable map. An
+// empty string is a fresh day; a non-empty value that does not parse as a JSON
+// object is an error (CCE-04) — the old code silently returned an empty map,
+// which turned a corrupt aggregate into a fresh one on the next upsert.
+func parseDailyData(raw string) (map[string]any, error) {
 	if raw == "" {
-		return make(map[string]any)
+		return make(map[string]any), nil
 	}
 	var m map[string]any
-	if err := json.Unmarshal([]byte(raw), &m); err != nil || m == nil {
-		return make(map[string]any)
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, fmt.Errorf("daily usage aggregate is not valid JSON: %w", err)
 	}
-	return m
+	if m == nil {
+		return nil, fmt.Errorf("daily usage aggregate is JSON null, want an object")
+	}
+	return m, nil
 }
 
 // getJSONInt extracts an int from a JSON map (stored as float64 after unmarshal).
@@ -912,8 +988,16 @@ func (h *ChatHandler) upsertDailyUsageError(provider, model, endpoint, connectio
 	dailyUsageMu.Lock()
 	defer dailyUsageMu.Unlock()
 	dateKey := time.Now().UTC().Format("2006-01-02")
-	existing, _ := h.Repo.GetUsageDaily(dateKey)
-	data := parseDailyData(existing)
+	existing, err := h.Repo.GetUsageDaily(dateKey)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Warn("usage", "daily error aggregate read failed, skipping update", "date", dateKey, "error", err)
+		return
+	}
+	data, perr := parseDailyData(existing)
+	if perr != nil {
+		log.Warn("usage", "daily error aggregate corrupt, skipping update", "date", dateKey, "error", perr)
+		return
+	}
 	data["requests"] = getJSONInt(data, "requests") + 1
 	data["totalRequests"] = getJSONInt(data, "totalRequests") + 1
 	data["errors"] = getJSONInt(data, "errors") + 1
@@ -943,5 +1027,7 @@ func (h *ChatHandler) upsertDailyUsageError(provider, model, endpoint, connectio
 	if err != nil {
 		return
 	}
-	_ = h.Repo.UpsertUsageDaily(dateKey, string(updatedJSON))
+	if err := h.Repo.UpsertUsageDaily(dateKey, string(updatedJSON)); err != nil {
+		log.Warn("usage", "daily error aggregate upsert failed", "date", dateKey, "error", err)
+	}
 }
