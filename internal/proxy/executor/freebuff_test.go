@@ -73,6 +73,37 @@ func TestFreebuff_EnsureMarker(t *testing.T) {
 	}
 }
 
+func TestFreebuff_EnsureMarker_PreservesContentParts(t *testing.T) {
+	b := map[string]any{
+		"messages": []any{
+			map[string]any{"role": "system", "content": []any{
+				map[string]any{"type": "text", "text": "keep me"},
+			}},
+		},
+	}
+	ensureFreebuffMarker(b)
+
+	first := b["messages"].([]any)[0].(map[string]any)
+	parts, ok := first["content"].([]any)
+	if !ok {
+		t.Fatalf("content parts were replaced by %T: %v", first["content"], first["content"])
+	}
+	var text string
+	for _, p := range parts {
+		if m, ok := p.(map[string]any); ok {
+			if s, ok := m["text"].(string); ok {
+				text += s
+			}
+		}
+	}
+	if !strings.Contains(text, "keep me") {
+		t.Errorf("original system prompt lost: %q", text)
+	}
+	if !strings.HasPrefix(text, freebuffSystemMarker) {
+		t.Errorf("marker not prepended: %q", text)
+	}
+}
+
 func TestFreebuff_EnsureEndTurnTool(t *testing.T) {
 	// 1. No tools
 	b1 := map[string]any{}
