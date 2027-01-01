@@ -41,6 +41,11 @@ func TestConnectionIDForClaudeWebNeverEchoesKey(t *testing.T) {
 // TestForwardClaudeWebTurnLogHidesKey runs a whole turn without a connection
 // id and asserts the console log never carries the key.
 func TestForwardClaudeWebTurnLogHidesKey(t *testing.T) {
+	// The turn-complete entry is logged at INFO; pin the level so LOG_LEVEL
+	// from the environment cannot hide it.
+	prevLevel := log.GetLevel()
+	log.SetLevel(log.LevelInfo)
+	t.Cleanup(func() { log.SetLevel(prevLevel) })
 	claudeTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("data: {\"completion\":\"ok\"}\n\ndata: [DONE]\n\n"))
 	})
@@ -54,6 +59,10 @@ func TestForwardClaudeWebTurnLogHidesKey(t *testing.T) {
 		APIKey:   secret,
 		ConnData: map[string]any{"sessionKey": secret},
 	}
+	connID := connectionIDForClaudeWeb(req)
+	claudeWebRate.Reset(connID)
+	t.Cleanup(func() { claudeWebRate.Reset(connID) })
+
 	if err := ForwardClaudeWeb(rec, req); err != nil {
 		t.Fatalf("forward: %v", err)
 	}
