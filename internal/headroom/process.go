@@ -264,7 +264,13 @@ func runPip(dataDir, python string, args []string) (int, error) {
 	return -1, err
 }
 
+// runPipFn is runPip; tests swap it to assert the pip invocation without
+// touching the host environment.
+var runPipFn = runPip
+
 // InstallHeadroomExtras installs/upgrades headroom-ai[proxy,<extras>].
+// The headroom binary is not required: pip install is the bootstrap path on a
+// fresh machine, where nothing has installed the CLI yet.
 func InstallHeadroomExtras(dataDir string, extras []string) (map[string]any, error) {
 	requested := filterValidExtras(extras)
 	binary := FindHeadroomBinary(context.Background())
@@ -278,7 +284,7 @@ func InstallHeadroomExtras(dataDir string, extras []string) (map[string]any, err
 	// Built from a closed set (CompressionExtras) — no shell interpolation.
 	extrasList := append([]string{"proxy"}, requested...)
 	spec := "headroom-ai[" + strings.Join(extrasList, ",") + "]"
-	code, err := runPip(dataDir, python, []string{"-m", "pip", "install", "--upgrade", spec})
+	code, err := runPipFn(dataDir, python, []string{"-m", "pip", "install", "--upgrade", spec})
 	if err != nil {
 		return nil, err
 	}

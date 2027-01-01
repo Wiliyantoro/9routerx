@@ -311,3 +311,26 @@ func TestAssertPublicURLFailsClosedOnUnresolvedAddressLikeHost(t *testing.T) {
 		t.Errorf("plain unresolvable hostname = %v, want nil", err)
 	}
 }
+
+// TestAssertPublicURLContextUsesCallerContext pins that the DNS lookup honors
+// the caller's context (redirect guard / request disconnect).
+func TestAssertPublicURLContextUsesCallerContext(t *testing.T) {
+	orig := ResolvePublicAddrs
+	defer func() { ResolvePublicAddrs = orig }()
+
+	seen := make(chan context.Context, 1)
+	ResolvePublicAddrs = func(ctx context.Context, host string) ([]net.IP, error) {
+		seen <- ctx
+		return []net.IP{net.ParseIP("93.184.216.34").To4()}, nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := AssertPublicURLContext(ctx, "http://slow.example.test/"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got := <-seen
+	if got.Err() == nil {
+		t.Fatal("AssertPublicURLContext did not pass the caller context to ResolvePublicAddrs")
+	}
+}

@@ -149,7 +149,8 @@ func hasErrorToolResult(req map[string]any) bool {
 		if isErrorToolResultValue(m["is_error"]) || isErrorStatus(m["status"]) {
 			// Only a tool-carrying message counts; a user message with a stray
 			// "status" field is not a tool failure.
-			if fmtRole(m["role"]) == "tool" || hasType(m["content"], "tool_result") {
+			role := fmtRole(m["role"])
+			if role == "tool" || role == "function" || hasType(m["content"], "tool_result") {
 				return true
 			}
 		}

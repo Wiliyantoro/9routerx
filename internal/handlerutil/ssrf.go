@@ -423,6 +423,13 @@ func assertPublicURLHost(rawURL string) (string, error) {
 // Returns an error if the URL is blocked (SSRF prevention).
 // Matches Next.js assertPublicUrl in src/shared/utils/ssrfGuard.js (hardened #3714).
 func AssertPublicURL(rawURL string) error {
+	return AssertPublicURLContext(context.Background(), rawURL)
+}
+
+// AssertPublicURLContext is AssertPublicURL with a caller context for the DNS
+// lookup, so a redirect or probe stops resolving when the request deadline
+// expires or the client disconnects.
+func AssertPublicURLContext(ctx context.Context, rawURL string) error {
 	normalized, err := assertPublicURLHost(rawURL)
 	if err != nil {
 		return err
@@ -435,7 +442,7 @@ func AssertPublicURL(rawURL string) error {
 	// Non-literal hostname: DNS resolve and check all returned addresses so
 	// DNS-rebinding / wildcard DNS hostnames pointing at private IPs are
 	// rejected too.
-	addrs, err := ResolvePublicAddrs(context.Background(), normalized)
+	addrs, err := ResolvePublicAddrs(ctx, normalized)
 	if err != nil {
 		// An address-shaped host that neither parsed as a literal nor
 		// resolved cannot be judged by anyone downstream, and a dialer may

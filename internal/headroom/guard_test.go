@@ -3,6 +3,18 @@ package headroom
 
 import "testing"
 
+// TestUnsafeForCompression_FunctionRoleError pins that a legacy role:"function"
+// message carrying an error result is treated as a failed tool result under
+// standard intensity, not just under extreme.
+func TestUnsafeForCompression_FunctionRoleError(t *testing.T) {
+	req := map[string]any{"messages": []any{
+		map[string]any{"role": "function", "name": "bash", "is_error": true, "content": "exit status 1"},
+	}}
+	if !unsafeForCompression(req, "standard") {
+		t.Fatal("unsafeForCompression(standard) = false for function-role error result, want true")
+	}
+}
+
 // TestUnsafeForCompression_Extreme pins the extreme-intensity tool guard: any
 // real tool result skips compression, while a null or empty tool field is not
 // a tool result and a legacy role:"function" message is.
