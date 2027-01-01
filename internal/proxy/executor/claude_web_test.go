@@ -5,6 +5,7 @@ import (
 	stdjson "encoding/json"
 	json "encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -271,9 +272,11 @@ func TestForwardClaudeWebErrorLeavesOneJSONBody(t *testing.T) {
 	}
 }
 
-// TestClaudeWebConversationReuse pins the lifecycle: one connection keeps its
-// conversation for later turns, and the queue retires it after the turn.
-func TestClaudeWebConversationReuse(t *testing.T) {
+// TestClaudeWebConversationRetiredAfterTurn pins the lifecycle: a completed
+// turn queues its conversation for deletion, so the next turn creates a fresh
+// one instead of appending to a thread that is about to disappear.
+func TestClaudeWebConversationRetiredAfterTurn(t *testing.T) {
+
 	var creations int
 	site := claudeTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/chat_conversations") && r.Method == http.MethodPost {
@@ -285,8 +288,8 @@ func TestClaudeWebConversationReuse(t *testing.T) {
 	})
 	_ = site
 
-	// With an organization id on the connection, the first turn creates the
-	// conversation and the second reuses it.
+	// Each turn creates its conversation and retires it; the delete queue then
+	// invalidates the cache entry, so the second turn cannot reuse it.
 	rec1 := httptest.NewRecorder()
 	req1 := &Request{Ctx: t.Context(), Body: []byte(`{"messages":[{"role":"user","content":"one"}],"stream":false}`), APIKey: "sk-ant-sid01-abc", ConnectionID: "claude-reuse-test", ConnData: map[string]any{"organizationId": "org-1"}}
 	if err := ForwardClaudeWeb(rec1, req1); err != nil {
@@ -297,10 +300,61 @@ func TestClaudeWebConversationReuse(t *testing.T) {
 	if err := ForwardClaudeWeb(rec2, req2); err != nil {
 		t.Fatalf("turn 2: %v", err)
 	}
-	if creations != 1 {
-		t.Errorf("conversations created = %d, want 1 (second turn must reuse)", creations)
+	if creations != 2 {
+		t.Errorf("conversations created = %d, want 2 (a retired conversation must not be reused)", creations)
 	}
 	claudeWebResetSessionState()
+}
+
+// TestClaudeWebConversationCacheInvalidatedOnDelete pins the cache lifecycle:
+// the id is reused while cached, dropped as soon as it is queued for deletion,
+// and scoped to the connection's organization and cookie.
+func TestClaudeWebConversationCacheInvalidatedOnDelete(t *testing.T) {
+	var creations int
+	claudeTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/chat_conversations") {
+			creations++
+			_, _ = fmt.Fprintf(w, `{"uuid":"conv-%d"}`, creations)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	req := &Request{Ctx: t.Context(), ConnectionID: "claude-cache-test", ConnData: map[string]any{"organizationId": "org-1"}}
+	cookie := "sessionKey=test"
+
+	first, err := ensureClaudeWebConversation(t.Context(), req, cookie, req.ConnectionID)
+	if err != nil || first == "" {
+		t.Fatalf("ensure 1 = %q, %v; want a created id", first, err)
+	}
+	again, err := ensureClaudeWebConversation(t.Context(), req, cookie, req.ConnectionID)
+	if err != nil || again != first {
+		t.Fatalf("ensure 2 = %q, %v; want the cached id %q", again, err, first)
+	}
+	if creations != 1 {
+		t.Fatalf("creations = %d after two ensures, want 1", creations)
+	}
+
+	claudeWebQueueConversationDelete(req, cookie, first)
+	fresh, err := ensureClaudeWebConversation(t.Context(), req, cookie, req.ConnectionID)
+	if err != nil || fresh == "" {
+		t.Fatalf("ensure after delete = %q, %v; want a created id", fresh, err)
+	}
+	if fresh == first {
+		t.Fatalf("ensure after delete returned the queued-for-deletion id %q", first)
+	}
+	if creations != 2 {
+		t.Fatalf("creations = %d after delete, want 2", creations)
+	}
+
+	otherOrgReq := &Request{Ctx: t.Context(), ConnectionID: req.ConnectionID, ConnData: map[string]any{"organizationId": "org-2"}}
+	otherOrg, err := ensureClaudeWebConversation(t.Context(), otherOrgReq, cookie, req.ConnectionID)
+	if err != nil || otherOrg == fresh {
+		t.Fatalf("ensure for another org = %q, %v; want a distinct id", otherOrg, err)
+	}
+	otherCookie, err := ensureClaudeWebConversation(t.Context(), req, "sessionKey=other", req.ConnectionID)
+	if err != nil || otherCookie == fresh {
+		t.Fatalf("ensure for another cookie = %q, %v; want a distinct id", otherCookie, err)
+	}
 }
 
 // TestClaudeWebUsageEstimate checks the estimator bridge.
