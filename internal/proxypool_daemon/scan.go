@@ -65,6 +65,10 @@ func ScanCycle(ctx context.Context, lister PoolLister, deleter PoolDeleter, bind
 		} else if single, ok := pool["proxyUrl"].(string); ok && single != "" {
 			urls = append(urls, single)
 		}
+		if len(urls) == 0 {
+			// Nothing probeable: not evidence of death, so leave the pool alone.
+			continue
+		}
 		res.Checked++
 		alive := false
 		for _, u := range urls {
