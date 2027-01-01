@@ -5,14 +5,15 @@ import (
 	"bytes"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"9routerx/proxy/internal/db"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/db"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 func TestHandleImageEdits_MissingPrompt(t *testing.T) {
@@ -222,14 +223,30 @@ func TestHandleImageEdits_ValidRequest(t *testing.T) {
 }
 
 func TestHandleImageEdits_WithoutOptionalFields(t *testing.T) {
+	var rawBody []byte
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rawBody, _ = io.ReadAll(r.Body)
 		var reqBody struct {
-			Prompt string `json:"prompt"`
-			Image  string `json:"image"`
-			Model  string `json:"model"`
-			N      int    `json:"n,omitempty"`
+			Prompt         string  `json:"prompt"`
+			Image          string  `json:"image"`
+			Model          string  `json:"model"`
+			N              int     `json:"n,omitempty"`
+			Size           *string `json:"size"`
+			ResponseFormat *string `json:"response_format"`
+			Background     *string `json:"background"`
+			Quality        *string `json:"quality"`
 		}
-		_ = json.UnmarshalRead(r.Body, &reqBody)
+		if err := json.Unmarshal(rawBody, &reqBody); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		for name, v := range map[string]*string{
+			"size": reqBody.Size, "response_format": reqBody.ResponseFormat,
+			"background": reqBody.Background, "quality": reqBody.Quality,
+		} {
+			if v != nil {
+				t.Errorf("optional field %q must be omitted when empty, got %q", name, *v)
+			}
+		}
 
 		if reqBody.Prompt != "edit this" {
 			t.Errorf("expected prompt 'edit this', got %q", reqBody.Prompt)
@@ -289,6 +306,23 @@ func TestHandleImageEdits_WithoutOptionalFields(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Optional fields the client did not send must not travel as empty strings:
+	// an empty value overrides the upstream default instead of leaving it unset.
+	var sent map[string]any
+	if err := json.Unmarshal(rawBody, &sent); err != nil {
+		t.Fatalf("parse upstream body: %v", err)
+	}
+	for _, key := range []string{"size", "response_format", "background", "quality", "n", "mask", "images"} {
+		if _, ok := sent[key]; ok {
+			t.Errorf("optional field %q was sent although the client omitted it: %s", key, rawBody)
+		}
+	}
+	for _, key := range []string{"model", "size", "response_format", "background", "quality"} {
+		if v, ok := sent[key]; ok && v == "" {
+			t.Errorf("optional field %q was sent empty: %s", key, rawBody)
+		}
 	}
 }
 
@@ -441,5 +475,58 @@ func TestHandleImageEdits_WhitespacePrompt(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "Missing required field: prompt") {
 		t.Errorf("expected 'Missing required field: prompt' in response, got %s", rec.Body.String())
+	}
+}
+
+func TestHandleImageEdits_ImageOverItemCap(t *testing.T) {
+	old := MediaMaxItemBytes
+	MediaMaxItemBytes = 16
+	defer func() { MediaMaxItemBytes = old }()
+
+	database, cleanup := setupMultimodalTestDB(t)
+	defer cleanup()
+	handler := newTestMediaHandler(db.NewRepo(database))
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("prompt", "make it blue")
+	fw, _ := mw.CreateFormFile("image", "test.png")
+	_, _ = fw.Write(make([]byte, MediaMaxItemBytes+1))
+	_ = mw.Close()
+
+	req := httptest.NewRequest("POST", "/v1/images/edits", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	handler.HandleImageEdits(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for image over cap, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "image exceeds") {
+		t.Errorf("expected cap error, got %s", rec.Body.String())
+	}
+}
+
+func TestFileToDataURI_AtItemCap(t *testing.T) {
+	old := MediaMaxItemBytes
+	MediaMaxItemBytes = 16
+	defer func() { MediaMaxItemBytes = old }()
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("image", "test.png")
+	_, _ = fw.Write(make([]byte, MediaMaxItemBytes))
+	_ = mw.Close()
+	req := httptest.NewRequest("POST", "/v1/images/edits", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if err := req.ParseMultipartForm(1 << 20); err != nil {
+		t.Fatal(err)
+	}
+	uri, err := fileToDataURI(req.MultipartForm.File["image"][0])
+	if err != nil {
+		t.Fatalf("at-cap image rejected: %v", err)
+	}
+	if !strings.HasPrefix(uri, "data:") {
+		t.Errorf("unexpected uri prefix: %.20s", uri)
 	}
 }

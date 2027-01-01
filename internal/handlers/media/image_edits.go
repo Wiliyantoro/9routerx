@@ -12,7 +12,7 @@ import (
 
 	json "encoding/json/v2"
 
-	"9routerx/proxy/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
 )
 
 // HandleImageEdits handles POST /v1/images/edits (multipart/form-data).
@@ -82,13 +82,25 @@ func (h *MediaHandler) HandleImageEdits(w http.ResponseWriter, r *http.Request) 
 	}
 
 	reqBody := map[string]any{
-		"prompt":          prompt,
-		"image":           primaryImage,
-		"model":           model,
-		"size":            size,
-		"response_format": responseFormat,
-		"background":      background,
-		"quality":         quality,
+		"prompt": prompt,
+		"image":  primaryImage,
+	}
+	// Optional fields only travel when the client sent them: an empty string
+	// would override the upstream default instead of leaving it unset.
+	if model != "" {
+		reqBody["model"] = model
+	}
+	if size != "" {
+		reqBody["size"] = size
+	}
+	if responseFormat != "" {
+		reqBody["response_format"] = responseFormat
+	}
+	if background != "" {
+		reqBody["background"] = background
+	}
+	if quality != "" {
+		reqBody["quality"] = quality
 	}
 	if len(images) > 0 {
 		reqBody["images"] = images
@@ -116,9 +128,17 @@ func fileToDataURI(fh *multipart.FileHeader) (string, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	data, err := io.ReadAll(f)
+	// Cap at the same per-item ceiling guardMediaInput enforces downstream
+	// (MediaMaxItemBytes, OpenAI's 25MB per-file limit): this lane serves
+	// gpt-image and other providers past DALL-E 2's 4MB, so a tighter cap
+	// would refuse legitimate edits, but reading uncapped buffered a whole
+	// upload into memory before the guard ever saw it.
+	data, err := io.ReadAll(io.LimitReader(f, MediaMaxItemBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if int64(len(data)) > MediaMaxItemBytes {
+		return "", fmt.Errorf("image exceeds %d bytes", MediaMaxItemBytes)
 	}
 
 	mimeType := fh.Header.Get("Content-Type")
