@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yanstd888/9routerx/internal/db"
 )
@@ -295,5 +296,11 @@ func TestTitleProvider(t *testing.T) {
 	}
 	if titleProvider("other") != "other" {
 		t.Errorf("expected other, got %s", titleProvider("other"))
+	}
+}
+
+func TestKiroSocialHTTPClientHasTimeout(t *testing.T) {
+	if kiroSocialHTTPClient.Timeout != 15*time.Second {
+		t.Fatalf("kiroSocialHTTPClient.Timeout = %v, want 15s like sibling Kiro clients", kiroSocialHTTPClient.Timeout)
 	}
 }
