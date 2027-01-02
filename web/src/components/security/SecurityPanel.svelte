@@ -350,7 +350,7 @@
 
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <!-- Credential vault -->
-    <Card title={t('Credential Vault')} subtitle="Envelope encryption for provider secrets" padding="md" elev>
+    <Card title={t('Credential Vault')} subtitle={t('Envelope encryption for provider secrets')} padding="md" elev>
       {#snippet icon()}
         <Lock size={16} />
       {/snippet}
@@ -376,7 +376,7 @@
               type="password"
               placeholder={t('base64 32-byte key')}
               bind:value={rotateKey}
-              hint="Re-wraps every data key without re-encrypting a secret. Keep ROUTER_MASTER_KEY_PREVIOUS on the old key so this can be undone."
+              hint={t('Re-wraps every data key without re-encrypting a secret. Keep ROUTER_MASTER_KEY_PREVIOUS on the old key so this can be undone.')}
             />
             <Button
               variant="primary"
@@ -392,7 +392,7 @@
     </Card>
 
     <!-- Guardrail enforcement -->
-    <Card title={t('Guardrails')} subtitle="Offline detection, no external service" padding="md" elev>
+    <Card title={t('Guardrails')} subtitle={t('Offline detection, no external service')} padding="md" elev>
       {#snippet icon()}
         <ShieldCheck size={16} />
       {/snippet}
@@ -453,8 +453,7 @@
     {:else if visiblePolicies.length === 0}
       <div class="rounded-[14px] border border-border-subtle bg-surface px-5 py-8 text-center">
         <p class="text-sm text-text-muted">
-          No policy{scopeFilter === 'all' ? '' : ` at ${scopeLabel(scopeFilter)} scope`} —
-          traffic passes through unscanned.
+          {t("No policy")}{scopeFilter === 'all' ? '' : ` at ${scopeLabel(scopeFilter)} scope`} {t("— traffic passes through unscanned.")}
         </p>
       </div>
     {:else}
@@ -524,7 +523,7 @@
         <Activity size={16} class="text-text-muted" />
         <h2 class="text-base font-semibold text-text-main">{t('Audit log')}</h2>
       </div>
-      <span class="font-code text-xs text-text-subtle">Last {logs.length} decisions</span>
+      <span class="font-code text-xs text-text-subtle">{t("Last")} {logs.length} {t("decisions")}</span>
     </div>
 
     {#if logs.length === 0}
