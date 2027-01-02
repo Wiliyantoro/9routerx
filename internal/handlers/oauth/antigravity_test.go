@@ -655,3 +655,73 @@ func TestHandleAntigravityExchange_NormalizesEmailAcrossIdentitySources(t *testi
 		t.Errorf("antigravity rows = %d, want 1", rows)
 	}
 }
+
+// TestHandleAntigravityExchange_RejectsOversizedTokenBody pins that a token
+// response body larger than the 1MB cap is rejected with 502 instead of
+// being read into memory without bound. Padding lives inside the
+// access_token string so the body stays valid JSON at the exact total size.
+func TestHandleAntigravityExchange_RejectsOversizedTokenBody(t *testing.T) {
+	const capBytes = 1 << 20
+	body := `{"access_token":"` + strings.Repeat("a", capBytes+1-len(`{"access_token":""}`)) + `"}`
+	if len(body) != capBytes+1 {
+		t.Fatalf("test body = %d bytes, want %d", len(body), capBytes+1)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	oldTokenURL := googleOAuthTokenURL
+	googleOAuthTokenURL = srv.URL + "/token"
+	defer func() { googleOAuthTokenURL = oldTokenURL }()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/oauth/antigravity/exchange",
+		strings.NewReader(`{"code":"code-123","redirectUri":"http://localhost:20130/callback"}`))
+	rec := httptest.NewRecorder()
+	NewOAuthHandler(nil).HandleAntigravityExchange(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for oversized token body, got %d", rec.Code)
+	}
+	var envelope struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode error envelope: %v", err)
+	}
+	if envelope.Error.Message != "token response body exceeds limit" {
+		t.Fatalf("error.message = %q, want %q", envelope.Error.Message, "token response body exceeds limit")
+	}
+}
+
+// TestHandleAntigravityExchange_TokenBodyAtLimitPasses pins that a token
+// response body exactly at the 1MB cap is still accepted.
+func TestHandleAntigravityExchange_TokenBodyAtLimitPasses(t *testing.T) {
+	const capBytes = 1 << 20
+	// Current main requires an account identity, so carry an id_token and
+	// keep the padding inside access_token at the exact total size.
+	idToken := "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"at-limit@example.com"}`)) + "."
+	skeleton := `{"access_token":"","id_token":"` + idToken + `"}`
+	body := `{"access_token":"` + strings.Repeat("a", capBytes-len(skeleton)) + `","id_token":"` + idToken + `"}`
+	if len(body) != capBytes {
+		t.Fatalf("test body = %d bytes, want %d", len(body), capBytes)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	oldTokenURL := googleOAuthTokenURL
+	googleOAuthTokenURL = srv.URL + "/token"
+	defer func() { googleOAuthTokenURL = oldTokenURL }()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/oauth/antigravity/exchange",
+		strings.NewReader(`{"code":"code-123","redirectUri":"http://localhost:20130/callback"}`))
+	rec := httptest.NewRecorder()
+	NewOAuthHandler(nil).HandleAntigravityExchange(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for token body at cap, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+

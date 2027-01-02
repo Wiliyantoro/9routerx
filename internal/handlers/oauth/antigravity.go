@@ -24,6 +24,10 @@ var (
 
 const defaultAntigravityProjectID = "aicode-consumers"
 
+// antigravityTokenBodyLimit caps the token exchange response body, matching
+// the 1MB LimitReader pattern used across this package.
+const antigravityTokenBodyLimit = 1 << 20
+
 var defaultAntigravityScopes = []string{
 	"openid",
 	"email",
@@ -181,9 +185,13 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 	}
 	defer func() { _ = tokenResp.Body.Close() }()
 
-	respBody, err := io.ReadAll(tokenResp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(tokenResp.Body, antigravityTokenBodyLimit+1))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "failed to read token response")
+		return
+	}
+	if len(respBody) > antigravityTokenBodyLimit {
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "token response body exceeds limit")
 		return
 	}
 
