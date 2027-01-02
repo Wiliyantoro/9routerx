@@ -321,10 +321,10 @@ func TestHandleOAuthKiroSocialExchange_StalledUpstreamTimesOut(t *testing.T) {
 	defer upstream.Close()
 	defer close(release)
 
-	oldURL, oldClient := kiroSocialTokenURL, kiroSocialHTTPClient
-	kiroSocialTokenURL = upstream.URL
+	oldURL, oldClient := kiroSocialExchangeURL, kiroSocialHTTPClient
+	kiroSocialExchangeURL = upstream.URL
 	kiroSocialHTTPClient = &http.Client{Timeout: 100 * time.Millisecond}
-	defer func() { kiroSocialTokenURL, kiroSocialHTTPClient = oldURL, oldClient }()
+	defer func() { kiroSocialExchangeURL, kiroSocialHTTPClient = oldURL, oldClient }()
 
 	handler := NewOAuthHandler(nil)
 	req := httptest.NewRequest("POST", "/api/oauth/kiro/social-exchange",
