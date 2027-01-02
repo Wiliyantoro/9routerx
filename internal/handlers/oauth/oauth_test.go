@@ -304,3 +304,35 @@ func TestKiroSocialHTTPClientHasTimeout(t *testing.T) {
 		t.Fatalf("kiroSocialHTTPClient.Timeout = %v, want 15s like sibling Kiro clients", kiroSocialHTTPClient.Timeout)
 	}
 }
+
+// The handler must actually use the bounded client: a stalled upstream body
+// fails the exchange with 502 instead of hanging until the browser
+// disconnects (which is what http.DefaultClient would do).
+func TestHandleOAuthKiroSocialExchange_StalledUpstreamTimesOut(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		<-release
+	}))
+	defer upstream.Close()
+	defer close(release)
+
+	oldURL, oldClient := kiroSocialTokenURL, kiroSocialHTTPClient
+	kiroSocialTokenURL = upstream.URL
+	kiroSocialHTTPClient = &http.Client{Timeout: 100 * time.Millisecond}
+	defer func() { kiroSocialTokenURL, kiroSocialHTTPClient = oldURL, oldClient }()
+
+	handler := NewOAuthHandler(nil)
+	req := httptest.NewRequest("POST", "/api/oauth/kiro/social-exchange",
+		strings.NewReader(`{"code":"c","codeVerifier":"v","provider":"google"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.HandleOAuthKiroSocialExchange(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 from stalled upstream, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
