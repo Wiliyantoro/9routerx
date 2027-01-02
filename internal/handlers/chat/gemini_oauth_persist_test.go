@@ -109,3 +109,55 @@ func TestOAuthRefreshReportsPersistFailure(t *testing.T) {
 		}
 	})
 }
+
+// Cancelling the request mid-exchange must not discard the rotated
+// credentials: the single-use refresh token is already spent, so the leader
+// has to finish and persist even though its caller went away.
+func TestOAuthRefreshPersistsAfterContextCancel(t *testing.T) {
+	const provider = "cancel-persist-provider"
+	started := make(chan struct{})
+	release := make(chan struct{})
+	oauth.Register(provider, func(ctx context.Context, p *oauth.Params) (*oauth.TokenResult, error) {
+		close(started)
+		<-release
+		return &oauth.TokenResult{AccessToken: "rotated-access", RefreshToken: "rotated-refresh", ExpiresIn: 3600}, nil
+	})
+	t.Cleanup(func() { oauth.Unregister(provider) })
+	oauth.ResetRefreshCache()
+	t.Cleanup(oauth.ResetRefreshCache)
+
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+	data, _ := json.Marshal(map[string]any{
+		"accessToken":  "old-access",
+		"refreshToken": "old-refresh",
+		"expiresAt":    time.Now().Add(-time.Hour).Format(time.RFC3339),
+	})
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('conn-cancel', ?, 'oauth', 'OAuth', 0, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`,
+		provider, string(data)); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	h := NewChatHandler(repo)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := h.refreshOAuthTokenIfExpiredCtx(ctx, "conn-cancel", "old-access")
+		done <- err
+	}()
+	<-started
+	cancel()
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("refresh after cancel: %v", err)
+	}
+	var raw string
+	if err := database.QueryRow(`SELECT data FROM providerConnections WHERE id = 'conn-cancel'`).Scan(&raw); err != nil {
+		t.Fatalf("read connection: %v", err)
+	}
+	if !strings.Contains(raw, "rotated-refresh") {
+		t.Fatalf("rotated credentials not persisted after cancel: %s", raw)
+	}
+}

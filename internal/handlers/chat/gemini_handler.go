@@ -417,7 +417,12 @@ func (h *ChatHandler) refreshOAuthLocked(ctx context.Context, connectionID, curr
 	if raw, ok := connMap["providerSpecificData"].(map[string]any); ok {
 		connPSD = raw
 	}
-	refreshResult, err := oauth.Refresh(ctx, &oauth.Params{
+	// WithoutCancel: this caller is the refresh leader holding the
+	// per-connection lock. If its request goes away mid-exchange, the
+	// rotated credentials must still be persisted below — the single-use
+	// refresh token is already spent. Waiters on the dedup flight can
+	// still abandon via their own context.
+	refreshResult, err := oauth.Refresh(context.WithoutCancel(ctx), &oauth.Params{
 		Client:               h.Client,
 		Provider:             provider,
 		RefreshToken:         oauthData.RefreshToken,
@@ -517,7 +522,9 @@ func (h *ChatHandler) forceRefreshLocked(ctx context.Context, connectionID strin
 	if raw, ok := connMap["providerSpecificData"].(map[string]any); ok {
 		forcePSD = raw
 	}
-	result, err := oauth.Refresh(ctx, &oauth.Params{
+	// WithoutCancel: same leader guarantee as the lazy path — a cancelled
+	// request must not discard rotated credentials before persist.
+	result, err := oauth.Refresh(context.WithoutCancel(ctx), &oauth.Params{
 		Client:               h.Client,
 		Provider:             provider,
 		RefreshToken:         oauthData.RefreshToken,
