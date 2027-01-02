@@ -47,7 +47,7 @@ var autoclawOAuthOrigin = "https://autoglm-api.autoglm.ai"
 
 // autoclawOAuthClient is a variable so tests can point the flow at an
 // httptest server; production keeps the SSRF-safe direct transport.
-var autoclawOAuthClient = &http.Client{Transport: proxy.NewDirectSafeTransport()}
+var autoclawOAuthClient = &http.Client{Timeout: 15 * time.Second, Transport: proxy.NewDirectSafeTransport()}
 
 // autoclawOAuthPost mirrors the desktop client's identity_gateway calls:
 //
