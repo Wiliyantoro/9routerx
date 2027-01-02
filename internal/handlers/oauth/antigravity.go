@@ -2,7 +2,6 @@
 package oauth
 
 import (
-	"context"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -12,19 +11,22 @@ import (
 	"strings"
 	"time"
 
-	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/log"
-	"9routerx/proxy/internal/providers"
+	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/providers"
 )
 
 var (
-	googleOAuthAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
-	googleOAuthTokenURL = "https://oauth2.googleapis.com/token"
+	googleOAuthAuthURL     = "https://accounts.google.com/o/oauth2/v2/auth"
+	googleOAuthTokenURL    = "https://oauth2.googleapis.com/token"
+	googleOAuthUserInfoURL = "https://www.googleapis.com/oauth2/v1/userinfo"
 )
 
 const defaultAntigravityProjectID = "aicode-consumers"
 
 var defaultAntigravityScopes = []string{
+	"openid",
+	"email",
 	"https://www.googleapis.com/auth/cloud-platform",
 	"https://www.googleapis.com/auth/userinfo.email",
 	"https://www.googleapis.com/auth/userinfo.profile",
@@ -85,9 +87,9 @@ func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http
 		scopes = strings.Split(customScope, " ")
 	}
 
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 
 	params := url.Values{
@@ -179,7 +181,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 	}
 	defer func() { _ = tokenResp.Body.Close() }()
 
-	respBody, err := io.ReadAll(tokenResp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(tokenResp.Body, 1<<20))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "failed to read token response")
 		return
@@ -216,15 +218,25 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 	if tokenData.IDToken != "" {
 		email = extractEmailFromJWT(tokenData.IDToken)
 	}
-
-	connID := ""
-	if email != "" {
-		connID = "ag-" + shortHash(email)
-	} else if tokenData.RefreshToken != "" {
-		connID = "ag-" + shortHash(tokenData.RefreshToken)
-	} else {
-		connID = "ag-" + randomString(12)
+	// Without openid Google returns no id_token. The refresh token rotates on
+	// every consent, so it is never a stable connection key: recover the
+	// account email from userinfo instead, and refuse to guess when that fails.
+	if email == "" {
+		infoURL := googleOAuthUserInfoURL + "?access_token=" + url.QueryEscape(tokenData.AccessToken)
+		if info, err := fetchOAuthUserInfo(r.Context(), infoURL, tokenData.AccessToken, nil); err == nil {
+			if v, ok := info["email"].(string); ok {
+				email = v
+			}
+		}
 	}
+	// Both identity sources must derive the same connection id for one account.
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "could not identify antigravity account from token response")
+		return
+	}
+
+	connID := "ag-" + shortHash(email)
 
 	connName := connectionDisplayName("antigravity", "", email, "Antigravity")
 
@@ -259,7 +271,26 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 
 	if h.Repo != nil && h.Repo.RawDB() != nil {
 		var existingDataStr string
-		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existingDataStr)
+		var existingProvider string
+		err := h.Repo.RawDB().QueryRowContext(r.Context(),
+			"SELECT data, provider FROM providerConnections WHERE id = ?", connID,
+		).Scan(&existingDataStr, &existingProvider)
+		// The id is derived from the account email, so it is predictable. A row
+		// of another provider (the dashboard accepts an explicit connection id)
+		// can already own it: rewriting that row would land the Google token in
+		// a foreign connection's payload and drop its credential. Mint a fresh
+		// id for this account instead of ever touching a row we do not own.
+		if err == nil && existingProvider != "" && existingProvider != "antigravity" {
+			log.Warn("oauth", "antigravity connection id owned by another provider, allocating a new id",
+				"conn", connID, "owner", existingProvider)
+			connSuffix := randomStringOr500(w, 12)
+			if connSuffix == "" {
+				return
+			}
+			connID = "ag-" + connSuffix
+			err = nil
+			existingDataStr = ""
+		}
 		if err == nil && existingDataStr != "" {
 			var existingData map[string]any
 			if err := json.Unmarshal([]byte(existingDataStr), &existingData); err == nil {
@@ -277,8 +308,8 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 				}
 			}
 			dataBytes, _ = json.Marshal(dataMap)
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
-				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?",
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
+				"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ? AND provider = 'antigravity'",
 				connName, string(dataBytes), now, connID,
 			)
 		} else {
@@ -286,7 +317,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 			if h.Repo != nil {
 				priority = h.Repo.ResolveDefaultPriority("antigravity")
 			}
-			_, err = h.Repo.RawDB().ExecContext(context.Background(),
+			_, err = h.Repo.RawDB().ExecContext(r.Context(),
 				"INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, 'antigravity', 'oauth', ?, ?, 1, ?, ?, ?)",
 				connID, connName, priority, string(dataBytes), now, now,
 			)
