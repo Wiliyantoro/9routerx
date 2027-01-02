@@ -655,3 +655,31 @@ func TestHandleAntigravityExchange_NormalizesEmailAcrossIdentitySources(t *testi
 		t.Errorf("antigravity rows = %d, want 1", rows)
 	}
 }
+
+func TestHandleAntigravityExchangeCapsTokenResponseBody(t *testing.T) {
+	// Valid JSON whose unknown-field padding pushes the body past the 1MiB
+	// cap the sibling token exchanges enforce: the capped read must fail
+	// to decode instead of allocating the whole upstream body.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"email":"user@example.com"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"at-1","pad":"` + strings.Repeat("a", 1<<20) + `","expires_in":3600}`))
+	}))
+	defer srv.Close()
+	oldTokenURL, oldUserInfoURL := googleOAuthTokenURL, googleOAuthUserInfoURL
+	googleOAuthTokenURL = srv.URL
+	googleOAuthUserInfoURL = srv.URL
+	defer func() { googleOAuthTokenURL, googleOAuthUserInfoURL = oldTokenURL, oldUserInfoURL }()
+
+	handler := NewOAuthHandler(nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/oauth/antigravity/exchange",
+		strings.NewReader(`{"code":"code-123","redirectUri":"http://localhost:20130/callback"}`))
+	rec := httptest.NewRecorder()
+	handler.HandleAntigravityExchange(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("oversized token response: status = %d, want 502: %s", rec.Code, rec.Body.String())
+	}
+}

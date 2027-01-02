@@ -181,7 +181,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 	}
 	defer func() { _ = tokenResp.Body.Close() }()
 
-	respBody, err := io.ReadAll(tokenResp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(tokenResp.Body, 1<<20))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "failed to read token response")
 		return
