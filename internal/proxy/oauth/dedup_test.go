@@ -244,6 +244,9 @@ func TestDedupRefresh_AliasSharesCache(t *testing.T) {
 }
 
 func TestDedupRefreshWaiterAbandonsOnContextCancel(t *testing.T) {
+	ResetRefreshCache()
+	defer ResetRefreshCache()
+
 	release := make(chan struct{})
 	started := make(chan struct{})
 	fn := func(ctx context.Context) (*TokenResult, error) {
@@ -251,7 +254,9 @@ func TestDedupRefreshWaiterAbandonsOnContextCancel(t *testing.T) {
 		<-release
 		return &TokenResult{AccessToken: "fresh"}, nil
 	}
+	leaderDone := make(chan struct{})
 	go func() {
+		defer close(leaderDone)
 		_, _ = DedupRefresh(context.Background(), "test-waiter", "old-token", false, fn)
 	}()
 	<-started
@@ -271,4 +276,5 @@ func TestDedupRefreshWaiterAbandonsOnContextCancel(t *testing.T) {
 		t.Fatal("waiter did not abandon flight after context cancel")
 	}
 	close(release)
+	<-leaderDone
 }
