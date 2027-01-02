@@ -220,6 +220,20 @@ func TestLogUsageTotalIncludesReasoning(t *testing.T) {
 			}
 			assertStoredInt(t, stored, "completion_tokens", tt.wantCompletion)
 			assertStoredInt(t, stored, "total_tokens", tt.wantTotal)
+			// Quota/budget readers sum the promptTokens+completionTokens
+			// columns, so the stored completion column must carry reasoning
+			// too or those readers under-count the turn.
+			var colPrompt, colCompletion int
+			if err := database.QueryRow(`
+				SELECT promptTokens, completionTokens FROM usageHistory
+				WHERE connectionId = 'conn-total-reasoning'
+				ORDER BY rowid DESC LIMIT 1
+			`).Scan(&colPrompt, &colCompletion); err != nil {
+				t.Fatalf("query usageHistory columns: %v", err)
+			}
+			if colPrompt+colCompletion != tt.wantTotal {
+				t.Errorf("ledger columns prompt+completion = %d, want total %d", colPrompt+colCompletion, tt.wantTotal)
+			}
 		})
 	}
 }

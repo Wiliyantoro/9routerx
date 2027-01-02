@@ -193,7 +193,9 @@ func TestOpenCodeServerBlockingMessage(t *testing.T) {
 		t.Fatalf("message = %+v", message)
 	}
 	usage, _ := answer["usage"].(map[string]any)
-	if usage["prompt_tokens"] != float64(16) || usage["completion_tokens"] != float64(10) {
+	// completion_tokens excludes the 3 reasoning tokens, which ride in
+	// completion_tokens_details; totals add them back once.
+	if usage["prompt_tokens"] != float64(16) || usage["completion_tokens"] != float64(7) {
 		t.Fatalf("usage = %+v", usage)
 	}
 }

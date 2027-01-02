@@ -72,13 +72,11 @@ func ParseResponsesUsage(body []byte) *OpenAIUsage {
 	}
 	if reasoning > 0 {
 		out.CompletionTokensDetails = &CompletionTokensDetails{ReasoningTokens: reasoning}
-		// Responses output_tokens already includes reasoning, while the Chat
-		// completion_tokens fallback excludes it. Only the Responses form is
-		// adjusted, so pricing.CalculateCost charging ReasoningTokens
-		// separately does not double-charge every reasoning turn.
-		if u.OutputTokens > 0 {
-			out.CompletionTokens = max(out.CompletionTokens-reasoning, 0)
-		}
+		// Both wire forms nest reasoning inside the completion count:
+		// Responses output_tokens and the Chat completion_tokens fallback
+		// alike. Excluding it here keeps pricing.CalculateCost, which
+		// charges ReasoningTokens separately, from double-charging.
+		out.CompletionTokens = max(out.CompletionTokens-reasoning, 0)
 	}
 	return out
 }

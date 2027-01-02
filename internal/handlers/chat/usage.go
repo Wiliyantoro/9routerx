@@ -481,7 +481,12 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	repo := h.Repo
 	usageProvider, usageModel := info.Provider, info.Model
 	usageConnID, usageAPIKey, usageEndpoint := info.ConnectionID, info.APIKey, info.Endpoint
-	usagePrompt, usageCompletion := usage.PromptTokens, usage.CompletionTokens
+	usagePrompt := usage.PromptTokens
+	// The ledger completionTokens column carries visible completion plus
+	// reasoning: quota, budget and chart readers sum prompt+completion
+	// columns, so storing the pricing split there would under-count every
+	// reasoning turn. The tokens JSON keeps the split.
+	usageCompletion := usage.CompletionTokens + usage.ReasoningTokens()
 	usageTotal := totalTokens
 	// N3: the combo the request walked, stamped on the ledger row so the
 	// combo budget's spend read sees it. Read before the enqueue: the
@@ -650,7 +655,8 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 
 	dailyProvider, dailyModel, dailyEndpoint := info.Provider, info.Model, info.Endpoint
 	dailyConn, dailyAPIKey := info.ConnectionID, info.APIKey
-	dailyPrompt, dailyCompletion, dailyCached := usage.PromptTokens, usage.CompletionTokens, cachedTokens
+	dailyPrompt, dailyCached := usage.PromptTokens, cachedTokens
+	dailyCompletion := usage.CompletionTokens + usage.ReasoningTokens() // same ledger-column contract as usageCompletion
 	enqueueUsageWrite(func() {
 		h.upsertDailyUsage(dailyProvider, dailyModel, dailyEndpoint, dailyConn, dailyAPIKey, dailyPrompt, dailyCompletion, dailyCached, cost)
 	})

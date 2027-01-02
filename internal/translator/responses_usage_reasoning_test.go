@@ -88,8 +88,8 @@ func TestParseResponsesUsageCachedAndReasoning(t *testing.T) {
 // TestParseResponsesUsageReasoningExcludesFromCompletion verifies reasoning
 // nested inside Responses output_tokens is excluded from CompletionTokens, so
 // pricing.CalculateCost (which charges ReasoningTokens separately) does not
-// double-charge it. The Chat completion_tokens fallback already excludes
-// reasoning and must stay untouched.
+// double-charge it. The Chat completion_tokens fallback nests reasoning the
+// same way, so it is adjusted too.
 func TestParseResponsesUsageReasoningExcludesFromCompletion(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -101,7 +101,7 @@ func TestParseResponsesUsageReasoningExcludesFromCompletion(t *testing.T) {
 		{"zero reasoning", `{"usage":{"input_tokens":100,"output_tokens":34}}`, 34, 0},
 		{"reasoning equals output", `{"usage":{"input_tokens":100,"output_tokens":40,"output_tokens_details":{"reasoning_tokens":40}}}`, 0, 40},
 		{"reasoning exceeds output clamps", `{"usage":{"input_tokens":100,"output_tokens":10,"output_tokens_details":{"reasoning_tokens":40}}}`, 0, 40},
-		{"chat completion form untouched", `{"usage":{"prompt_tokens":100,"completion_tokens":100,"completion_tokens_details":{"reasoning_tokens":40}}}`, 100, 40},
+		{"chat completion form includes reasoning", `{"usage":{"prompt_tokens":100,"completion_tokens":100,"completion_tokens_details":{"reasoning_tokens":40}}}`, 60, 40},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,5 +116,25 @@ func TestParseResponsesUsageReasoningExcludesFromCompletion(t *testing.T) {
 				t.Errorf("ReasoningTokens() = %d, want %d", got.ReasoningTokens(), tt.wantReasoning)
 			}
 		})
+	}
+}
+
+// TestParseResponseUsageChatReasoningExcludesFromCompletion pins the Chat
+// Completions contract: completion_tokens already includes the nested
+// reasoning_tokens, so the normalized usage must exclude reasoning from
+// CompletionTokens or logUsage's total and CalculateCost count it twice.
+func TestParseResponseUsageChatReasoningExcludesFromCompletion(t *testing.T) {
+	got := ParseResponseUsage([]byte(`{"usage":{"prompt_tokens":100,"completion_tokens":100,"total_tokens":200,"completion_tokens_details":{"reasoning_tokens":40}}}`))
+	if got == nil {
+		t.Fatal("expected usage, got nil")
+	}
+	if got.CompletionTokens != 60 {
+		t.Errorf("CompletionTokens = %d, want 60", got.CompletionTokens)
+	}
+	if got.ReasoningTokens() != 40 {
+		t.Errorf("ReasoningTokens() = %d, want 40", got.ReasoningTokens())
+	}
+	if total := got.PromptTokens + got.CompletionTokens + got.ReasoningTokens(); total != 200 {
+		t.Errorf("total = %d, want 200", total)
 	}
 }

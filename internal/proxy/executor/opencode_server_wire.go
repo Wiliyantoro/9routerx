@@ -70,8 +70,10 @@ func (t opencodeServerTokenCounts) usage() *translator.OpenAIUsage {
 		return nil
 	}
 	return &translator.OpenAIUsage{
-		PromptTokens:             t.Input + t.Cache.Read,
-		CompletionTokens:         t.Output + t.Reasoning,
+		PromptTokens: t.Input + t.Cache.Read,
+		// Completion excludes reasoning: logUsage adds ReasoningTokens
+		// back into the total and pricing charges it separately.
+		CompletionTokens:         t.Output,
 		CachedTokens:             t.Cache.Read,
 		CacheCreationInputTokens: t.Cache.Write,
 		PromptTokensDetails:      &translator.PromptTokensDetails{CachedTokens: t.Cache.Read},
