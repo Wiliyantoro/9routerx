@@ -457,7 +457,7 @@
         </p>
       </div>
     {:else}
-      <div class="overflow-hidden rounded-[14px] border border-border-subtle bg-surface">
+      <div class="overflow-x-auto rounded-[14px] border border-border-subtle bg-surface">
         <table class="w-full text-sm">
           <thead class="bg-surface-2 text-text-muted">
             <tr>
@@ -532,7 +532,7 @@
           <KeyRound size={15} />{t('No guardrail decisions recorded yet.')}</p>
       </div>
     {:else}
-      <div class="overflow-hidden rounded-[14px] border border-border-subtle bg-surface">
+      <div class="overflow-x-auto rounded-[14px] border border-border-subtle bg-surface">
         <table class="w-full text-sm">
           <thead class="bg-surface-2 text-text-muted">
             <tr>

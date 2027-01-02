@@ -855,7 +855,7 @@
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
       <div class="flex-1 flex items-center justify-center text-text-muted text-xs">{t('No requests recorded yet.')}</div>
     {:else}
-      <div class="flex-1 overflow-y-auto">
+      <div class="flex-1 overflow-auto">
         <table class="w-full table-fixed min-w-[280px] border-collapse text-xs">
           <colgroup>
             <col class="w-[20px]" />
