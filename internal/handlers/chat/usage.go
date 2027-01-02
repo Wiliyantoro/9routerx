@@ -402,11 +402,17 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 			usage.PromptTokens = 1
 		}
 	}
-	if usage.CompletionTokens == 0 && len(respContent) > 0 {
+	// A reported reasoning count means completion usage was reported too:
+	// an all-reasoning turn legitimately has zero visible completion
+	// tokens, and estimating from the buffer would invent some.
+	if usage.CompletionTokens == 0 && usage.ReasoningTokens() == 0 && len(respContent) > 0 {
 		usage.CompletionTokens = estimateCompletionTokens(respContent)
 	}
 
-	totalTokens := usage.PromptTokens + usage.CompletionTokens
+	// CompletionTokens excludes reasoning (pricing charges it separately),
+	// but aggregate accounting — TPM settlement, fair-share, the ledger
+	// total — must count every token the turn actually used.
+	totalTokens := usage.PromptTokens + usage.CompletionTokens + usage.ReasoningTokens()
 	cachedTokens := usage.GetCachedTokens()
 	cacheCreationTokens := usage.CacheCreationInputTokens
 

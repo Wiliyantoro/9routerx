@@ -155,3 +155,71 @@ func TestLogUsageClampsNegativeUpstreamTokens(t *testing.T) {
 		}
 	}
 }
+
+// TestLogUsageTotalIncludesReasoning pins aggregate accounting after the
+// Responses fix: CompletionTokens excludes reasoning for pricing, but the
+// stored total (TPM settlement, fair-share, ledger) must still count it.
+// An all-reasoning turn reports zero visible completion, which is
+// authoritative and must not be replaced by a response-buffer estimate.
+func TestLogUsageTotalIncludesReasoning(t *testing.T) {
+	tests := []struct {
+		name           string
+		usage          translator.OpenAIUsage
+		respContent    string
+		wantCompletion int
+		wantTotal      int
+	}{
+		{
+			name: "total includes reasoning",
+			usage: translator.OpenAIUsage{
+				PromptTokens:            100,
+				CompletionTokens:        55,
+				CompletionTokensDetails: &translator.CompletionTokensDetails{ReasoningTokens: 65},
+			},
+			wantCompletion: 55,
+			wantTotal:      220,
+		},
+		{
+			name: "all reasoning keeps zero completion",
+			usage: translator.OpenAIUsage{
+				PromptTokens:            100,
+				CompletionTokens:        0,
+				CompletionTokensDetails: &translator.CompletionTokensDetails{ReasoningTokens: 40},
+			},
+			respContent:    "some buffered response text that would estimate above zero",
+			wantCompletion: 0,
+			wantTotal:      140,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			database, cleanup := setupChatTestDB(t)
+			defer cleanup()
+			h := NewChatHandler(db.NewRepo(database))
+			usage := tt.usage
+			var metrics *streamMetrics
+			if tt.respContent != "" {
+				metrics = &streamMetrics{}
+				_, _ = metrics.ResponseBuf.Write([]byte(tt.respContent))
+			}
+			h.LogUsage(context.Background(), &UsageLogInfo{
+				Provider: "test-provider", Model: "test-model", ConnectionID: "conn-total-reasoning",
+			}, &usage, 120, []byte(`{"messages":[{"role":"user","content":"test"}]}`), metrics)
+
+			var tokensJSON string
+			if err := database.QueryRow(`
+				SELECT tokens FROM usageHistory
+				WHERE connectionId = 'conn-total-reasoning'
+				ORDER BY rowid DESC LIMIT 1
+			`).Scan(&tokensJSON); err != nil {
+				t.Fatalf("query usageHistory: %v", err)
+			}
+			var stored map[string]any
+			if err := json.Unmarshal([]byte(tokensJSON), &stored); err != nil {
+				t.Fatalf("unmarshal stored tokens: %v", err)
+			}
+			assertStoredInt(t, stored, "completion_tokens", tt.wantCompletion)
+			assertStoredInt(t, stored, "total_tokens", tt.wantTotal)
+		})
+	}
+}
